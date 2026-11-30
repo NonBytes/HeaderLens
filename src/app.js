@@ -25,6 +25,8 @@ const ICONS = {
   search: svgWrap('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>'),
   activity: svgWrap('<path d="M3 12h4l3 8 4-16 3 8h4"/>'),
   code: svgWrap('<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>'),
+  lock: svgWrap('<rect x="4.5" y="11" width="15" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/><circle cx="12" cy="16" r="1.3"/>'),
+  key: svgWrap('<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 6.5l2.5 2.5M18.5 4l2 2"/>'),
 };
 
 // --- Theme (two-state override synced with <meta name="color-scheme">) ---
@@ -95,6 +97,8 @@ function updateThemeIcon(theme) {
 
 let scanResult = null;
 let scanDualResult = null;
+let scanTlsResult = null;
+let tlsResult = null;
 let batchResults = null;
 let fileResult = null;
 
@@ -142,6 +146,45 @@ document.getElementById('toggle-headers-btn').addEventListener('click', () => {
 
 // --- Single Scan ---
 
+const scanIncludeTlsEl = document.getElementById('scan-include-tls');
+if (scanIncludeTlsEl) {
+  try {
+    scanIncludeTlsEl.checked = localStorage.getItem('headerlens-scan-include-tls') === '1';
+  } catch {}
+  scanIncludeTlsEl.addEventListener('change', () => {
+    try {
+      localStorage.setItem('headerlens-scan-include-tls', scanIncludeTlsEl.checked ? '1' : '0');
+    } catch {}
+  });
+}
+
+function renderCombinedScanWithTls(headersHTML, tlsRes, headersTabLabel = 'HTTP Headers') {
+  const tlsBadge = tlsRes.error
+    ? 'ERR'
+    : `${tlsRes.score} · ${tlsRes.grade}`;
+  const tlsBody = tlsRes.error
+    ? `<div class="error-message">${ICONS.alert}<span>${esc(tlsRes.error)}</span></div>`
+    : renderTlsResult(tlsRes);
+
+  return `
+    <div class="scan-combined-bar">
+      <span class="scan-combined-label">${ICONS.lock}<span>Combined HTTP Headers + TLS / SSL Security Audit</span></span>
+      <div class="compare-proto-tabs" role="tablist" aria-label="Combined scan view">
+        <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="all" aria-selected="true">All Results</button>
+        <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="headers" aria-selected="false">${esc(headersTabLabel)}</button>
+        <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="tls" aria-selected="false">TLS / SSL <span class="proto-tab-score">${esc(tlsBadge)}</span></button>
+      </div>
+    </div>
+    <div id="scan-combined-headers-pane">${headersHTML}</div>
+    <div id="scan-combined-tls-pane">
+      <div class="scan-tls-divider">
+        <span class="scan-tls-divider-title">${ICONS.lock}<span>TLS / SSL Security Audit — <span class="mono">${esc(tlsRes.host || tlsRes.target || '')}${tlsRes.port ? `:${tlsRes.port}` : ''}</span></span></span>
+        ${tlsRes.error ? '<span class="weak-mark is-cipher">HANDSHAKE ERROR</span>' : `<span class="csp-mini-chip ${tlsRes.grade === 'F' ? 'is-danger' : tlsRes.score >= 85 ? 'is-good' : 'is-risk'}">TLS Score ${tlsRes.score}/100 · Grade ${esc(tlsRes.grade)}</span>`}
+      </div>
+      ${tlsBody}
+    </div>`;
+}
+
 document.getElementById('scan-btn').addEventListener('click', scanSingle);
 document.getElementById('url-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') scanSingle();
@@ -151,6 +194,7 @@ async function scanSingle() {
   const rawInput = document.getElementById('url-input').value.trim();
   if (!rawInput) return;
   const followRedirects = document.getElementById('follow-redirects').checked;
+  const includeTls = Boolean(scanIncludeTlsEl && scanIncludeTlsEl.checked);
   const headersText = document.getElementById('custom-headers').value.trim();
   const customHeaders = headersText ? headersText.split('\n').filter(h => h.trim()) : [];
 
@@ -160,49 +204,66 @@ async function scanSingle() {
 
   if (hasExplicitScheme) {
     scanDualResult = null;
-    if (loadingTextEl) loadingTextEl.textContent = 'Scanning…';
-    if (resultsTitleEl) resultsTitleEl.textContent = 'Results';
+    scanTlsResult = null;
+    if (loadingTextEl) loadingTextEl.textContent = includeTls ? 'Scanning HTTP Headers & TLS/SSL…' : 'Scanning…';
+    if (resultsTitleEl) resultsTitleEl.textContent = includeTls ? 'Results — HTTP Headers + TLS / SSL' : 'Results';
     showLoading('scan');
     try {
-      const result = await invoke('scan_url', { url: rawInput, followRedirects, customHeaders });
+      const tlsTarget = rawInput.replace(/^http:\/\/([^/:]+):80(\/|$)/i, 'https://$1$2');
+      const [result, tlsRes] = await Promise.all([
+        invoke('scan_url', { url: rawInput, followRedirects, customHeaders }),
+        includeTls ? invoke('scan_tls', { target: tlsTarget }) : Promise.resolve(null),
+      ]);
       scanResult = result;
-      if (result.error) {
-        showError('scan', result.error);
+      scanTlsResult = tlsRes;
+      if (result.error && (!tlsRes || tlsRes.error)) {
+        showError('scan', tlsRes && tlsRes.error ? `${result.error}\nTLS/SSL: ${tlsRes.error}` : result.error);
         return;
       }
-      showResults('scan', renderSingleResult(result));
-      await invoke('save_to_history', { url: rawInput, result });
+      const headersHTML = result.error
+        ? `<div class="error-message">${ICONS.alert}<span>${esc(result.error)}</span></div>`
+        : renderSingleResult(result);
+      showResults('scan', tlsRes ? renderCombinedScanWithTls(headersHTML, tlsRes, 'HTTP Headers') : headersHTML);
+      if (!result.error) {
+        await invoke('save_to_history', { url: rawInput, result });
+      }
     } catch (err) {
+      scanTlsResult = null;
       showError('scan', err.toString());
     }
     return;
   }
 
-  // Bare domain / host without http:// or https:// -> scan BOTH HTTP & HTTPS and split side-by-side
+  // Bare domain / host without http:// or https:// -> scan BOTH HTTP & HTTPS and split side-by-side (+ TLS if checked)
   const cleanTarget = rawInput.replace(/^:\/\/+/, '').replace(/^\/+/, '');
   if (!cleanTarget) return;
   const httpUrl = `http://${cleanTarget}`;
   const httpsUrl = `https://${cleanTarget}`;
 
   scanResult = null;
-  if (loadingTextEl) loadingTextEl.textContent = 'Scanning HTTP & HTTPS…';
-  if (resultsTitleEl) resultsTitleEl.textContent = 'Results — HTTP vs HTTPS';
+  scanTlsResult = null;
+  if (loadingTextEl) loadingTextEl.textContent = includeTls ? 'Scanning HTTP, HTTPS & TLS/SSL…' : 'Scanning HTTP & HTTPS…';
+  if (resultsTitleEl) resultsTitleEl.textContent = includeTls ? 'Results — HTTP vs HTTPS + TLS / SSL' : 'Results — HTTP vs HTTPS';
   showLoading('scan');
 
   try {
-    const [httpRes, httpsRes] = await Promise.all([
+    const [httpRes, httpsRes, tlsRes] = await Promise.all([
       invoke('scan_url', { url: httpUrl, followRedirects, customHeaders }),
       invoke('scan_url', { url: httpsUrl, followRedirects, customHeaders }),
+      includeTls ? invoke('scan_tls', { target: cleanTarget }) : Promise.resolve(null),
     ]);
 
-    if (httpRes.error && httpsRes.error) {
+    if (httpRes.error && httpsRes.error && (!tlsRes || tlsRes.error)) {
       scanDualResult = null;
-      showError('scan', `HTTP (${httpUrl}): ${httpRes.error}\nHTTPS (${httpsUrl}): ${httpsRes.error}`);
+      scanTlsResult = null;
+      showError('scan', `HTTP (${httpUrl}): ${httpRes.error}\nHTTPS (${httpsUrl}): ${httpsRes.error}${tlsRes && tlsRes.error ? `\nTLS/SSL: ${tlsRes.error}` : ''}`);
       return;
     }
 
     scanDualResult = { target: cleanTarget, httpUrl, httpsUrl, http: httpRes, https: httpsRes };
-    showResults('scan', renderDualProtocolComparison(scanDualResult));
+    scanTlsResult = tlsRes;
+    const dualHTML = renderDualProtocolComparison(scanDualResult);
+    showResults('scan', tlsRes ? renderCombinedScanWithTls(dualHTML, tlsRes, 'HTTP vs HTTPS') : dualHTML);
     requestAnimationFrame(() => {
       alignPanelElements(document.getElementById('scan-split-http'), document.getElementById('scan-split-https'));
     });
@@ -215,9 +276,54 @@ async function scanSingle() {
     }
   } catch (err) {
     scanDualResult = null;
+    scanTlsResult = null;
     showError('scan', err.toString());
   }
 }
+
+// --- TLS / SSL Native Scanner (Cross-Platform testssl Engine) ---
+
+document.getElementById('tls-scan-btn').addEventListener('click', scanTls);
+document.getElementById('tls-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') scanTls();
+});
+
+async function scanTls() {
+  const rawInput = document.getElementById('tls-input').value.trim();
+  if (!rawInput) return;
+  const titleEl = document.getElementById('tls-results-title');
+  if (titleEl) titleEl.textContent = 'Results — TLS / SSL Audit';
+  showLoading('tls');
+  try {
+    const result = await invoke('scan_tls', { target: rawInput });
+    tlsResult = result;
+    if (result.error) {
+      showError('tls', result.error);
+      return;
+    }
+    if (titleEl) titleEl.textContent = `Results — ${result.host}:${result.port}`;
+    showResults('tls', renderTlsResult(result));
+  } catch (err) {
+    tlsResult = null;
+    showError('tls', err.toString());
+  }
+}
+
+document.getElementById('export-tls-json-btn').addEventListener('click', async () => {
+  if (!tlsResult) return;
+  try {
+    const report = await invoke('export_tls_report', { result: tlsResult, format: 'json' });
+    downloadText(report, `headerlens-tls-${tlsResult.host || 'report'}.json`, 'application/json');
+  } catch (err) { console.error(err); }
+});
+
+document.getElementById('export-tls-md-btn').addEventListener('click', async () => {
+  if (!tlsResult) return;
+  try {
+    const report = await invoke('export_tls_report', { result: tlsResult, format: 'markdown' });
+    downloadText(report, `headerlens-tls-${tlsResult.host || 'report'}.md`, 'text/markdown');
+  } catch (err) { console.error(err); }
+});
 
 // --- Batch Scan (Target file import + Dual HTTP/HTTPS for bare domains + Block UI) ---
 
@@ -549,6 +655,29 @@ function loadDroppedFileName(name, content) {
 // --- Export & copy (scan + file + headers table) ---
 
 document.addEventListener('click', async (e) => {
+  const combinedViewBtn = e.target.closest('.scan-combined-tab');
+  if (combinedViewBtn) {
+    const view = combinedViewBtn.dataset.scanView;
+    const bar = combinedViewBtn.closest('.scan-combined-bar');
+    if (bar) {
+      bar.querySelectorAll('.scan-combined-tab').forEach(b => {
+        b.setAttribute('aria-selected', b === combinedViewBtn ? 'true' : 'false');
+      });
+    }
+    const hPane = document.getElementById('scan-combined-headers-pane');
+    const tPane = document.getElementById('scan-combined-tls-pane');
+    const tDivider = tPane ? tPane.querySelector('.scan-tls-divider') : null;
+    if (hPane) hPane.classList.toggle('hidden', view === 'tls');
+    if (tPane) tPane.classList.toggle('hidden', view === 'headers');
+    if (tDivider) tDivider.classList.toggle('hidden', view === 'tls');
+    if (view !== 'tls') {
+      requestAnimationFrame(() => {
+        alignPanelElements(document.getElementById('scan-split-http'), document.getElementById('scan-split-https'));
+      });
+    }
+    return;
+  }
+
   const jsonBtn = e.target.closest('.export-json-btn');
   if (jsonBtn) {
     const inScanTab = Boolean(jsonBtn.closest('#tab-scan'));
@@ -557,12 +686,18 @@ document.addEventListener('click', async (e) => {
         target: scanDualResult.target,
         http: scanDualResult.http,
         https: scanDualResult.https,
+        ...(scanTlsResult ? { tls_ssl: scanTlsResult } : {}),
       };
-      downloadText(JSON.stringify(payload, null, 2), 'headerlens-http-vs-https.json', 'application/json');
+      downloadText(JSON.stringify(payload, null, 2), scanTlsResult ? 'headerlens-full-audit.json' : 'headerlens-http-vs-https.json', 'application/json');
       return;
     }
     const result = inScanTab ? scanResult : fileResult;
     if (!result) return;
+    if (inScanTab && scanTlsResult) {
+      const payload = { http_headers: result, tls_ssl: scanTlsResult };
+      downloadText(JSON.stringify(payload, null, 2), 'headerlens-full-audit.json', 'application/json');
+      return;
+    }
     try {
       const report = await invoke('export_report', { result, format: 'json' });
       downloadText(report, 'headerlens-report.json', 'application/json');
@@ -575,7 +710,7 @@ document.addEventListener('click', async (e) => {
     const inScanTab = Boolean(mdBtn.closest('#tab-scan'));
     if (inScanTab && scanDualResult) {
       try {
-        let md = `# HeaderLens — HTTP vs HTTPS Comparison (${scanDualResult.target})\n\n`;
+        let md = `# HeaderLens — HTTP vs HTTPS${scanTlsResult ? ' + TLS/SSL' : ''} Audit (${scanDualResult.target})\n\n`;
         md += `## HTTP (${scanDualResult.httpUrl})\n\n`;
         if (scanDualResult.http.error) {
           md += `Error: ${scanDualResult.http.error}\n\n`;
@@ -588,15 +723,27 @@ document.addEventListener('click', async (e) => {
         } else {
           md += (await invoke('export_report', { result: scanDualResult.https, format: 'markdown' })) + '\n';
         }
-        downloadText(md, 'headerlens-http-vs-https.md', 'text/markdown');
+        if (scanTlsResult) {
+          md += `\n---\n\n`;
+          md += scanTlsResult.error
+            ? `## TLS / SSL Audit\n\nError: ${scanTlsResult.error}\n`
+            : (await invoke('export_tls_report', { result: scanTlsResult, format: 'markdown' })) + '\n';
+        }
+        downloadText(md, scanTlsResult ? 'headerlens-full-audit.md' : 'headerlens-http-vs-https.md', 'text/markdown');
       } catch (err) { console.error(err); }
       return;
     }
     const result = inScanTab ? scanResult : fileResult;
     if (!result) return;
     try {
-      const report = await invoke('export_report', { result, format: 'markdown' });
-      downloadText(report, 'headerlens-report.md', 'text/markdown');
+      let report = await invoke('export_report', { result, format: 'markdown' });
+      if (inScanTab && scanTlsResult) {
+        report += `\n\n---\n\n`;
+        report += scanTlsResult.error
+          ? `## TLS / SSL Audit\n\nError: ${scanTlsResult.error}\n`
+          : await invoke('export_tls_report', { result: scanTlsResult, format: 'markdown' });
+      }
+      downloadText(report, inScanTab && scanTlsResult ? 'headerlens-full-audit.md' : 'headerlens-report.md', 'text/markdown');
     } catch (err) { console.error(err); }
     return;
   }
@@ -658,6 +805,20 @@ document.addEventListener('click', async (e) => {
       label.textContent = 'Copied';
       copyBtn.classList.add('copied');
       setTimeout(() => { label.textContent = 'Copy'; copyBtn.classList.remove('copied'); }, 1400);
+    }
+    return;
+  }
+
+  const jumpTlsBtn = e.target.closest('.jump-tls-btn');
+  if (jumpTlsBtn) {
+    const targetUrl = jumpTlsBtn.dataset.tlsTarget || '';
+    const tlsInput = document.getElementById('tls-input');
+    const tlsTab = document.getElementById('tab-btn-tls');
+    if (tlsInput && tlsTab && targetUrl) {
+      tlsInput.value = targetUrl;
+      activateTab(tlsTab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scanTls();
     }
     return;
   }
@@ -1592,6 +1753,11 @@ function renderSingleResult(result) {
     ]);
   }
 
+  const canJumpTls = /^https?:\/\//i.test(result.final_url || '');
+  const transportActions = canJumpTls
+    ? `<div class="section-actions"><button type="button" class="btn-small jump-tls-btn" data-tls-target="${esc(result.final_url)}" title="Run deep TLS/SSL &amp; X.509 certificate audit">${ICONS.lock}<span>Audit TLS / SSL</span></button></div>`
+    : '';
+
   html += renderSection('blue', 'shield', 'Transport Security', result.transport_security.map(t => {
     const chipCls = t.status === 'secure' ? ' is-good' : t.status === 'insecure' ? ' is-danger' : t.status === 'warning' ? ' is-risk' : '';
     return `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="transport" data-inspect-name="${esc(t.label)}" data-inspect-value="${esc(t.value)}" data-inspect-extra="${esc(t.status)}" title="Click to inspect transport check">
@@ -1606,7 +1772,7 @@ function renderSingleResult(result) {
         <span class="csp-mini-chip${chipCls}">${esc(t.value)}</span>
       </div>
     </div>`;
-  }));
+  }), transportActions);
 
   html += renderSection('cyan', 'globe', 'CORS Configuration',
     result.cors.length === 0
@@ -1700,6 +1866,626 @@ function renderSingleResult(result) {
           </div>`;
         })
   );
+
+  return html;
+}
+
+function tlsScoreBlurb(score, grade) {
+  if (grade === 'A+') return 'Exceptional — TLS 1.3, Forward Secrecy, AEAD & trusted certificate.';
+  if (score >= 85) return 'Strong — modern TLS configuration with trusted X.509 chain.';
+  if (score >= 70) return 'Good — minor legacy cipher or protocol hardening recommended.';
+  if (score >= 50) return 'Fair — deprecated protocols or weak ciphers enabled.';
+  return 'Critical — untrusted certificate, expired chain, or severe TLS vulnerability.';
+}
+
+function tlsStatusChipClass(status) {
+  if (status === 'secure') return 'is-good';
+  if (status === 'insecure' || status === 'critical') return 'is-danger';
+  if (status === 'warning') return 'is-risk';
+  return '';
+}
+
+function renderRawTlsSyntax(rawSummary) {
+  const lines = String(rawSummary || '').split(/\r?\n/);
+  let ln = 1;
+  return lines.map((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      return `<div class="raw-http-line"><span class="raw-ln">${ln++}</span><span class="raw-code"></span></div>`;
+    }
+    if (/^\[.+\]$/.test(trimmed)) {
+      return `<div class="raw-http-line is-section"><span class="raw-ln">${ln++}</span><span class="raw-code"><span class="hl-section">${esc(trimmed)}</span></span></div>`;
+    }
+    if (idx < 3 && trimmed.includes(':')) {
+      const colonIdx = line.indexOf(':');
+      const k = line.slice(0, colonIdx);
+      const v = line.slice(colonIdx + 1).trim();
+      return `<div class="raw-http-line${idx === 2 ? ' is-status' : ''}"><span class="raw-ln">${ln++}</span><span class="raw-code"><span class="hl-proto">${esc(k)}</span><span class="hl-colon">: </span><span class="hl-val">${highlightHttpValueSyntax(v)}</span></span></div>`;
+    }
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0 && !trimmed.startsWith('[')) {
+      const k = line.slice(0, colonIdx);
+      const v = line.slice(colonIdx + 1).trim();
+      return `<div class="raw-http-line"><span class="raw-ln">${ln++}</span><span class="raw-code"><span class="hl-key">${esc(k)}</span><span class="hl-colon">: </span><span class="hl-val">${highlightHttpValueSyntax(v)}</span></span></div>`;
+    }
+    return `<div class="raw-http-line"><span class="raw-ln">${ln++}</span><span class="raw-code"><span class="hl-val">${highlightHttpValueSyntax(line)}</span></span></div>`;
+  }).join('');
+}
+
+function renderTlsResult(res) {
+  const score = Number(res.score) || 0;
+  const grade = res.grade || scoreGrade(score);
+  const scoreClass = grade === 'F' ? 'score-bad' : (score >= 70 ? 'score-good' : score >= 45 ? 'score-ok' : 'score-bad');
+  const circumference = 2 * Math.PI * 52;
+  const clamped = Math.min(100, Math.max(0, score));
+  const offset = (circumference * (1 - clamped / 100)).toFixed(1);
+
+  const bpList = res.best_practices || [];
+  const bpPassed = bpList.filter(b => b.passed).length;
+  const bpFailed = bpList.length - bpPassed;
+  const vulnFindings = (res.vulnerabilities || []).filter(v => v.vulnerable && v.severity !== 'info');
+  const criticalVulns = vulnFindings.filter(v => v.severity === 'critical').length;
+  const cert = res.certificate || null;
+  const hsts = res.hsts || { checked: false, present: false, value: '', status: 'info', note: '' };
+
+  const protoModern = res.negotiated_protocol === 'TLS 1.3' || res.negotiated_protocol === 'TLS 1.2';
+  const certOk = cert && cert.trusted && cert.san_match && !cert.is_expired && !cert.is_not_yet_valid;
+  const certPillCls = !cert
+    ? 'mp-red'
+    : (!certOk ? 'mp-red' : (cert.days_remaining < 30 || cert.exceeds_398_days || !cert.chain_complete) ? 'mp-yellow' : 'mp-green');
+  const certPillLabel = !cert
+    ? 'No Certificate'
+    : cert.is_expired
+      ? `Expired (${Math.abs(cert.days_remaining)}d ago)`
+      : cert.is_self_signed && !cert.trusted
+        ? 'Self-Signed Cert'
+        : !cert.trusted
+          ? 'Untrusted CA'
+          : !cert.san_match
+            ? 'SAN Mismatch'
+            : `Valid · ${cert.days_remaining}d left`;
+
+  const hstsPillCls = !hsts.checked
+    ? 'mp-neutral'
+    : hsts.status === 'secure'
+      ? 'mp-green'
+      : hsts.status === 'warning'
+        ? 'mp-yellow'
+        : 'mp-red';
+  const hstsPillLabel = !hsts.checked
+    ? 'HSTS N/A'
+    : hsts.present
+      ? 'HSTS Present'
+      : 'Missing HSTS';
+
+  let html = `
+  <div class="score-hero ${scoreClass}">
+    <div class="score-ring-wrap">
+      <svg class="score-ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+        <circle class="ring-progress" cx="60" cy="60" r="52" stroke-dasharray="${circumference.toFixed(1)}" stroke-dashoffset="${offset}" transform="rotate(-90 60 60)"></circle>
+      </svg>
+      <div class="score-ring-text"><span class="score-num">${score}</span><span class="score-denom">/100</span></div>
+    </div>
+    <div class="score-hero-body">
+      <div class="score-hero-top">
+        <span class="grade-badge ${scoreClass}">${esc(grade)}</span>
+        <div>
+          <div class="score-hero-title">TLS / SSL Security Score</div>
+          <div class="score-hero-sub">${esc(tlsScoreBlurb(score, grade))}</div>
+        </div>
+      </div>
+      <div class="metric-pills">
+        <span class="metric-pill ${protoModern ? 'mp-green' : 'mp-red'}">${ICONS.lock} ${esc(res.negotiated_protocol || 'Unknown')}</span>
+        <span class="metric-pill ${hstsPillCls}">${hsts.present ? ICONS.checkCircle : ICONS.alert} ${esc(hstsPillLabel)}</span>
+        ${bpList.length ? `<span class="metric-pill ${bpFailed === 0 ? 'mp-green' : bpFailed <= 3 ? 'mp-yellow' : 'mp-red'}">${bpFailed === 0 ? ICONS.checkCircle : ICONS.zap} ${bpPassed}/${bpList.length} Best Practices</span>` : ''}
+        <span class="metric-pill ${certPillCls}">${certOk ? ICONS.checkCircle : ICONS.alert} ${esc(certPillLabel)}</span>
+      </div>
+    </div>
+  </div>`;
+
+  html += `<div class="meta-info">
+    <span class="meta-item"><span class="meta-key">Host</span><span class="meta-val mono">${esc(res.host)}:${res.port}</span></span>
+    <span class="meta-item"><span class="meta-key">IP</span><span class="meta-val mono">${esc(res.ip_address || '—')}</span></span>
+    <span class="meta-item"><span class="meta-key">Protocol</span><span class="meta-val mono">${esc(res.negotiated_protocol || '—')}</span></span>
+    <span class="meta-item"><span class="meta-key">Cipher</span><span class="meta-val mono">${esc(res.negotiated_cipher || '—')}</span></span>
+    <span class="meta-item"><span class="meta-key">ALPN</span><span class="meta-val mono">${esc(res.alpn || 'None')}</span></span>
+    <span class="meta-item"><span class="meta-key">HSTS</span><span class="meta-val mono">${esc(hsts.present ? 'Enabled' : (hsts.checked ? 'Missing' : 'N/A'))}</span></span>
+  </div>`;
+
+  // All TLS Telemetry table + <> Raw Data toggle (unified with All Response Headers)
+  const offeredProtos = (res.protocols || []).filter(p => p.supported).map(p => p.protocol);
+  const telemetryRows = [
+    { key: 'endpoint', val: `${res.host}:${res.port} (${res.ip_address})`, chips: [`${res.host}:${res.port}`, res.ip_address], status: 'info', desc: 'Resolved TCP socket endpoint probed by the native TLS engine.' },
+    { key: 'strict-transport-security', val: hsts.present ? hsts.value : `Missing (${hsts.note})`, chips: hsts.present ? [hsts.value] : ['Missing HSTS Header', hsts.status_code ? `HTTP ${hsts.status_code}` : 'Not Set'], status: hsts.status || 'insecure', desc: hsts.note || 'HTTP Strict Transport Security (HSTS) header check over HTTPS.' },
+    { key: 'negotiated-protocol', val: res.negotiated_protocol, chips: [res.negotiated_protocol], status: protoModern ? 'secure' : 'insecure', desc: 'Highest TLS protocol version selected during standard handshake negotiation.' },
+    { key: 'negotiated-cipher', val: res.negotiated_cipher, chips: [res.negotiated_cipher, `ALPN: ${res.alpn}`], status: 'secure', desc: 'Active AEAD/symmetric cipher suite and ALPN protocol negotiated with the server.' },
+    { key: 'offered-protocols', val: offeredProtos.join(', ') || 'None', chips: offeredProtos.length ? offeredProtos : ['None'], status: offeredProtos.some(p => p === 'SSLv2' || p === 'SSLv3' || p === 'TLS 1.0' || p === 'TLS 1.1') ? 'warning' : 'secure', desc: 'All SSL/TLS protocol versions accepted by the target across individual ClientHello probes.' },
+    { key: 'accepted-ciphers', val: `${(res.accepted_ciphers || []).length} cipher suites enumerated`, chips: [`${(res.accepted_ciphers || []).length} total suites`], status: 'info', desc: 'Total distinct cipher suites accepted across all supported SSL/TLS versions.' },
+  ];
+  if (cert) {
+    telemetryRows.push(
+      { key: 'cert-subject', val: cert.common_name, chips: [cert.common_name, `${cert.sans.length} SANs`], status: cert.san_match ? 'secure' : 'insecure', desc: `Leaf X.509 Subject (${cert.subject}).` },
+      { key: 'cert-issuer', val: `${cert.issuer}${cert.issuer_org ? ` (${cert.issuer_org})` : ''}`, chips: [cert.is_self_signed ? 'Self-Signed' : cert.issuer, cert.issuer_org].filter(Boolean), status: cert.trusted && !cert.is_self_signed ? 'secure' : 'insecure', desc: 'Issuing Certificate Authority (CA) that signed the server leaf certificate.' },
+      { key: 'cert-validity', val: `${cert.not_before} -> ${cert.not_after} (Lifespan: ${cert.validity_days}d, ${cert.days_remaining}d left)`, chips: [`Lifespan: ${cert.validity_days}d`, `${cert.days_remaining}d left`], status: (cert.is_expired || cert.exceeds_398_days) ? 'warning' : 'secure', desc: `Certificate validity window: ${cert.not_before} to ${cert.not_after} (${cert.validity_days} days total, max recommended <= 398 days).` },
+      { key: 'cert-chain', val: cert.chain_complete ? `Complete (${(res.cert_chain || []).length} certs)` : cert.chain_issue, chips: [cert.chain_complete ? `Complete (${(res.cert_chain || []).length} certs)` : 'Incomplete Chain'], status: cert.chain_complete ? 'secure' : 'warning', desc: cert.chain_issue || 'Full X.509 Chain of Trust verification.' },
+      { key: 'cert-public-key', val: `${cert.key_algorithm} ${cert.key_bits}-bit (${cert.signature_algorithm})`, chips: [`${cert.key_algorithm} ${cert.key_bits}-bit`, cert.signature_algorithm], status: (cert.key_algorithm === 'RSA' && cert.key_bits > 0 && cert.key_bits < 2048) ? 'insecure' : 'secure', desc: 'Leaf certificate public key algorithm, bit strength, and CA signature hash algorithm.' },
+      { key: 'cert-sha256', val: cert.sha256_fingerprint, chips: [cert.sha256_fingerprint.slice(0, 47) + '…'], status: 'info', desc: 'Cryptographic SHA-256 digest of the DER-encoded leaf X.509 certificate.' }
+    );
+  }
+
+  html += renderSection('blue', 'list', `All TLS Telemetry (${telemetryRows.length})`,
+    [
+      `<div class="table-scroll"><table class="headers-table"><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>${telemetryRows.map(r => {
+        const chipCls = tlsStatusChipClass(r.status);
+        const chipsHTML = r.chips.map((c, idx) => `<span class="csp-mini-chip${idx === 0 && chipCls ? ' ' + chipCls : ''}">${esc(c)}</span>`).join('');
+        return `<tr class="csp-clickable-row" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(r.key)}" data-inspect-value="${esc(r.val)}" data-inspect-extra="${esc(r.status)}||Telemetry Summary||${esc(r.desc)}" title="Click to inspect ${esc(r.key)}">
+          <td>${esc(r.key)}</td>
+          <td data-raw-value="${esc(r.val)}">
+            <div class="raw-cell-wrap">
+              <div class="csp-summary-chips">${chipsHTML}</div>
+              <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+            </div>
+          </td>
+        </tr>`;
+      }).join('')}</tbody></table></div>`,
+      `<div class="raw-http-scroll hidden" data-raw-http="${esc(res.raw_summary || '')}">${renderRawTlsSyntax(res.raw_summary || '')}</div>`,
+    ],
+    `<div class="section-actions">
+      <button type="button" class="btn-small toggle-raw-headers-btn" aria-pressed="false">${ICONS.code}<span class="raw-btn-label">Raw Data</span></button>
+      <button type="button" class="btn-small copy-headers-btn">${ICONS.copy}<span class="copy-label">Copy</span></button>
+    </div>`
+  );
+
+  // 0. 12-Point Security Best Practice & VA Compliance Checklist
+  if (bpList.length > 0) {
+    const bpSecColor = bpFailed === 0 ? 'green' : bpList.some(b => !b.passed && b.severity === 'critical') ? 'red' : 'yellow';
+    html += renderSection(bpSecColor, 'shield', `Security Best Practices & VA Audit (${bpPassed}/${bpList.length} Passed)`, bpList.map(bp => {
+      const iconCls = bp.passed ? 'ok' : 'bad';
+      const iconSvg = bp.passed ? ICONS.check : (bp.severity === 'critical' ? ICONS.xCircle : ICONS.zap);
+      const stateCls = bp.passed ? 'is-good' : (bp.severity === 'critical' ? 'is-danger' : 'is-risk');
+      const evList = bp.evidence || [];
+      const maxEv = 4;
+
+      let weakBadge = '';
+      let rowWeakCls = '';
+      if (!bp.passed) {
+        if (bp.id === 'BP-03-WEAK-CIPHER') {
+          weakBadge = `<span class="weak-mark is-cipher">${ICONS.alert} WEAK CIPHER</span>`;
+          rowWeakCls = ' is-weak-cipher';
+        } else if (['BP-02-LEGACY-TLS', 'BP-04-CBC-MODE', 'BP-05-SHA1-MAC', 'BP-06-DHE-2048', 'BP-10-PFS-RSA'].includes(bp.id)) {
+          weakBadge = `<span class="weak-mark is-alg">${ICONS.zap} WEAK ALGORITHM</span>`;
+          rowWeakCls = bp.severity === 'critical' ? ' is-weak-cipher' : ' is-weak-alg';
+        }
+      }
+
+      const evChipCls = bp.id === 'BP-03-WEAK-CIPHER' ? ' is-danger' : ' is-risk';
+      const evChips = !bp.passed
+        ? evList.slice(0, maxEv).map(ev => `<span class="csp-mini-chip${evChipCls}">${esc(ev)}</span>`).join('')
+          + (evList.length > maxEv ? `<span class="csp-mini-chip is-more">+${evList.length - maxEv} more</span>` : '')
+        : '';
+      const payloadJson = JSON.stringify({
+        id: bp.id,
+        passed: bp.passed,
+        severity: bp.severity,
+        finding: bp.finding,
+        evidence: evList,
+        description: bp.description,
+        remediation: bp.remediation,
+      });
+      return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls-bp" data-inspect-name="${esc(bp.title)}" data-inspect-value="${esc(bp.finding)}" data-inspect-extra="${esc(payloadJson)}" title="Click for full Thai VA description, evidence &amp; remediation">
+        <div class="item-head">
+          <span class="item-title">
+            <span class="item-icon ${iconCls}">${iconSvg}</span>
+            <span class="result-label">${esc(bp.title)}</span>
+          </span>
+          <span class="csp-inspect-chip">${ICONS.search} Inspect${!bp.passed && evList.length > 1 ? ` (${evList.length})` : ''}</span>
+        </div>
+        <div class="result-value csp-summary-chips">
+          <span class="csp-mini-chip ${stateCls}">${bp.passed ? 'PASS' : 'FAIL'}</span>
+          ${weakBadge}
+          <span class="csp-mini-chip${bp.passed ? '' : ' is-rec'}">${esc(bp.finding)}</span>
+          ${evChips}
+        </div>
+      </div>`;
+    }));
+  }
+
+  // 1. HTTP Strict Transport Security (HSTS) Card in TLS/SSL Tab
+  const hstsSectionColor = !hsts.checked ? 'blue' : hsts.present && hsts.status === 'secure' ? 'green' : hsts.present ? 'yellow' : 'red';
+  let hstsRowHTML = '';
+  if (!hsts.checked) {
+    hstsRowHTML = `<div class="section-empty">${ICONS.shield}<span>${esc(hsts.note || 'HSTS check not applicable for non-HTTP TLS service')}</span></div>`;
+  } else if (hsts.present) {
+    const { chipsHTML, count } = buildInlineChipsForHeader('strict-transport-security', hsts.value);
+    hstsRowHTML = `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="present" data-inspect-name="strict-transport-security" data-inspect-value="${esc(hsts.value)}" title="Click to inspect HSTS directives">
+      <div class="item-head">
+        <span class="item-title">
+          <span class="item-icon ok">${ICONS.check}</span>
+          <span class="result-label mono header-present">strict-transport-security</span>
+        </span>
+        <span class="csp-inspect-chip">${ICONS.search} Inspect${count > 1 ? ` (${count})` : ''}</span>
+      </div>
+      <div class="result-value csp-summary-chips">${chipsHTML}</div>
+    </div>`;
+  } else {
+    hstsRowHTML = `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="missing" data-inspect-name="strict-transport-security" data-inspect-value="" data-inspect-extra="${esc(hsts.note)}" title="Click to view HSTS explanation &amp; recommended header">
+      <div class="item-head">
+        <span class="item-title">
+          <span class="item-icon bad">${ICONS.xCircle}</span>
+          <span class="result-label mono header-missing">strict-transport-security</span>
+        </span>
+        <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+      </div>
+      <div class="result-value csp-summary-chips">
+        <span class="csp-mini-chip is-danger">Not Set (HTTP ${hsts.status_code || '—'})</span>
+        <span class="csp-mini-chip is-rec">Recommended: max-age=31536000; includeSubDomains; preload</span>
+      </div>
+    </div>`;
+  }
+  html += renderSection(hstsSectionColor, 'shield', 'HTTP Strict Transport Security (HSTS)', [hstsRowHTML]);
+
+  // 2. Protocol Support (SSLv2 / SSLv3 - TLS 1.3)
+  html += renderSection('blue', 'lock', `Protocol Support (${(res.protocols || []).length})`, (res.protocols || []).map(p => {
+    const chipCls = tlsStatusChipClass(p.status);
+    const stateLabel = p.supported ? 'Offered' : 'Not Offered';
+    const iconCls = p.status === 'secure' ? 'ok' : p.status === 'insecure' ? 'bad' : '';
+    const iconSvg = p.status === 'secure' ? ICONS.check : p.status === 'insecure' ? ICONS.xCircle : ICONS.shield;
+    const isWeakProto = p.supported && ['SSLv2', 'SSLv3', 'TLS 1.0', 'TLS 1.1'].includes(p.protocol);
+    const protoWeakMark = isWeakProto
+      ? `<span class="weak-mark ${p.protocol.startsWith('SSL') ? 'is-cipher' : 'is-alg'}">${ICONS.zap} WEAK PROTOCOL</span>`
+      : '';
+    const rowWeakCls = isWeakProto ? (p.protocol.startsWith('SSL') ? ' is-weak-cipher' : ' is-weak-alg') : '';
+    const rawVal = `${stateLabel}${p.cipher ? ` · ${p.cipher}` : ''}`;
+    return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(p.protocol)}" data-inspect-value="${esc(rawVal)}" data-inspect-extra="${esc(p.status)}||Protocol Version Audit||${esc(p.note)}" title="Click to inspect ${esc(p.protocol)}">
+      <div class="item-head">
+        <span class="item-title">
+          <span class="item-icon ${iconCls}">${iconSvg}</span>
+          <span class="result-label mono">${esc(p.protocol)}</span>
+        </span>
+        <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+      </div>
+      <div class="result-value csp-summary-chips">
+        <span class="csp-mini-chip ${chipCls}">${esc(stateLabel)}</span>
+        ${protoWeakMark}
+        ${p.cipher ? `<span class="csp-mini-chip">${esc(p.cipher)}</span>` : ''}
+        <span class="csp-mini-chip is-rec">${esc(p.note)}</span>
+      </div>
+    </div>`;
+  }));
+
+  // 3. Cipher Suites & Handshake Hardening Summary
+  const handshakeChecks = (res.cipher_checks || []).filter(c => !c.label.startsWith('HSTS Header'));
+  html += renderSection('cyan', 'key', `Cipher & Key Exchange Summary (${handshakeChecks.length})`, handshakeChecks.map(c => {
+    const chipCls = tlsStatusChipClass(c.status);
+    const iconCls = c.status === 'secure' ? 'ok' : c.status === 'insecure' ? 'bad' : '';
+    const iconSvg = c.status === 'secure' ? ICONS.check : c.status === 'insecure' ? ICONS.xCircle : ICONS.key;
+    let weakMark = '';
+    let rowWeakCls = '';
+    if (c.status === 'insecure' || c.status === 'warning') {
+      if (c.label.includes('Weak Encryption')) {
+        weakMark = `<span class="weak-mark is-cipher">${ICONS.alert} WEAK CIPHER</span>`;
+        rowWeakCls = ' is-weak-cipher';
+      } else if (c.label.includes('CBC') || c.label.includes('MAC') || c.label.includes('Diffie-Hellman') || c.label.includes('Forward Secrecy')) {
+        weakMark = `<span class="weak-mark is-alg">${ICONS.zap} WEAK ALGORITHM</span>`;
+        rowWeakCls = c.status === 'insecure' ? ' is-weak-cipher' : ' is-weak-alg';
+      }
+    }
+    return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(c.label)}" data-inspect-value="${esc(c.value)}" data-inspect-extra="${esc(c.status)}||Cipher &amp; Key Exchange Audit||${esc(c.detail)}" title="Click to inspect ${esc(c.label)}">
+      <div class="item-head">
+        <span class="item-title">
+          <span class="item-icon ${iconCls}">${iconSvg}</span>
+          <span class="result-label">${esc(c.label)}</span>
+        </span>
+        <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+      </div>
+      <div class="result-value csp-summary-chips">
+        ${weakMark}
+        <span class="csp-mini-chip ${chipCls}">${esc(c.value)}</span>
+      </div>
+    </div>`;
+  }));
+
+  // 4. Enumerated Accepted Cipher Suites (with explicit WEAK CIPHER / WEAK ALGORITHM marks)
+  const ciphers = res.accepted_ciphers || [];
+  if (ciphers.length > 0) {
+    const strongCount = ciphers.filter(c => c.status === 'secure').length;
+    const weakCipherCount = ciphers.filter(c => c.is_weak_enc).length;
+    const weakAlgCount = ciphers.filter(c => !c.is_weak_enc && (!c.is_pfs || c.is_cbc || c.is_sha1_mac)).length;
+
+    const cipherHeaderBadges = `<div class="section-actions">
+      ${strongCount > 0 ? `<span class="weak-mark is-strong">${strongCount} STRONG</span>` : ''}
+      ${weakAlgCount > 0 ? `<span class="weak-mark is-alg">${weakAlgCount} WEAK ALG</span>` : ''}
+      ${weakCipherCount > 0 ? `<span class="weak-mark is-cipher">${weakCipherCount} WEAK CIPHER</span>` : ''}
+    </div>`;
+
+    html += renderSection('cyan', 'list', `Enumerated Cipher Suites (${ciphers.length})`, ciphers.map(cs => {
+      const iconCls = cs.status === 'secure' ? 'ok' : cs.status === 'insecure' ? 'bad' : '';
+      const iconSvg = cs.status === 'secure' ? ICONS.check : cs.status === 'insecure' ? ICONS.xCircle : ICONS.zap;
+      const kxCls = cs.is_pfs ? 'is-good' : 'is-risk';
+      const encCls = cs.is_weak_enc ? 'is-danger' : cs.is_cbc ? 'is-risk' : 'is-good';
+      const macCls = cs.is_sha1_mac ? 'is-risk' : cs.mac === 'AEAD' ? 'is-good' : '';
+
+      const marks = [];
+      const flags = [];
+      if (cs.is_weak_enc) {
+        marks.push(`<span class="weak-mark is-cipher">${ICONS.alert} WEAK CIPHER · ${esc(cs.enc)}</span>`);
+        flags.push(`Weak cipher (${cs.enc})`);
+      }
+      if (!cs.is_pfs) {
+        marks.push(`<span class="weak-mark is-alg">${ICONS.zap} WEAK KX · ${esc(cs.kx)} (No PFS)</span>`);
+        flags.push('No Forward Secrecy (Static RSA)');
+      }
+      if (cs.is_cbc) {
+        marks.push(`<span class="weak-mark is-alg">${ICONS.zap} WEAK ALG · CBC</span>`);
+        flags.push('Insecure CBC block mode');
+      }
+      if (cs.is_sha1_mac) {
+        marks.push(`<span class="weak-mark is-alg">${ICONS.zap} WEAK ALG · ${esc(cs.mac)} MAC</span>`);
+        flags.push(`Weak ${cs.mac} MAC algorithm`);
+      }
+      if (!marks.length) {
+        marks.push(`<span class="weak-mark is-strong">${ICONS.check} STRONG · AEAD + PFS</span>`);
+      }
+
+      const rowWeakCls = cs.is_weak_enc
+        ? ' is-weak-cipher'
+        : (!cs.is_pfs || cs.is_cbc || cs.is_sha1_mac)
+          ? ' is-weak-alg'
+          : '';
+
+      const detail = flags.length
+        ? `Cipher ${cs.name} (${cs.id_hex}) accepted on ${cs.protocols.join(', ')}. Detected Weaknesses: ${flags.join('; ')}.`
+        : `Modern hardened cipher suite ${cs.name} (${cs.id_hex}) with ephemeral Forward Secrecy and AEAD encryption on ${cs.protocols.join(', ')}.`;
+      const valStr = `ID: ${cs.id_hex} | KX: ${cs.kx} | Enc: ${cs.enc} | MAC: ${cs.mac} | Protocols: ${cs.protocols.join(', ')}${flags.length ? ` | Weaknesses: ${flags.join(', ')}` : ''}`;
+
+      return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(cs.name)}" data-inspect-value="${esc(valStr)}" data-inspect-extra="${esc(cs.status)}||Enumerated Cipher Suite||${esc(detail)}" title="Click to inspect ${esc(cs.name)}">
+        <div class="item-head">
+          <span class="item-title">
+            <span class="item-icon ${iconCls}">${iconSvg}</span>
+            <span class="result-label mono">${esc(cs.name)}</span>
+          </span>
+          <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+        </div>
+        <div class="result-value csp-summary-chips">
+          ${marks.join('')}
+          <span class="csp-mini-chip ${kxCls}">KX: ${esc(cs.kx)}</span>
+          <span class="csp-mini-chip ${encCls}">Enc: ${esc(cs.enc)}</span>
+          <span class="csp-mini-chip ${macCls}">MAC: ${esc(cs.mac)}</span>
+          <span class="csp-mini-chip is-rec">${esc(cs.protocols.join(', '))}</span>
+        </div>
+      </div>`;
+    }), cipherHeaderBadges);
+  }
+
+  // 5. Vulnerability Checks (testssl suite)
+  const vulnColor = criticalVulns > 0 ? 'red' : vulnFindings.length > 0 ? 'yellow' : 'green';
+  html += renderSection(vulnColor, 'shield', `Cryptographic Vulnerability Checks (${(res.vulnerabilities || []).length})`, (res.vulnerabilities || []).map(v => {
+    const chipCls = tlsStatusChipClass(v.severity);
+    const iconCls = v.severity === 'secure' ? 'ok' : (v.severity === 'critical' || v.severity === 'warning') ? 'bad' : '';
+    const iconSvg = v.severity === 'secure' ? ICONS.check : v.severity === 'critical' ? ICONS.xCircle : v.severity === 'warning' ? ICONS.zap : ICONS.shield;
+    return `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(v.name)}" data-inspect-value="${esc(v.summary)}" data-inspect-extra="${esc(v.severity)}||TLS Vulnerability Check (${esc(v.id)})||${esc(v.description)}" title="Click to inspect ${esc(v.name)}">
+      <div class="item-head">
+        <span class="item-title">
+          <span class="item-icon ${iconCls}">${iconSvg}</span>
+          <span class="result-label">${esc(v.name)}</span>
+        </span>
+        <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+      </div>
+      <div class="result-value csp-summary-chips">
+        <span class="csp-mini-chip ${chipCls}">${esc(v.summary)}</span>
+      </div>
+    </div>`;
+  }));
+
+  // 6. Leaf Certificate (X.509) & SANs
+  if (cert) {
+    const trustStatus = (cert.trusted && !cert.is_self_signed) ? 'secure' : 'insecure';
+    const chainStatus = cert.chain_complete ? 'secure' : 'warning';
+    const sanStatus = cert.san_match ? 'secure' : 'insecure';
+    const lifespanStatus = cert.exceeds_398_days ? 'warning' : 'secure';
+    const expStatus = (cert.is_expired || cert.is_not_yet_valid) ? 'insecure' : cert.days_remaining < 30 ? 'warning' : 'secure';
+    const keyWeak = cert.key_algorithm === 'RSA' && cert.key_bits > 0 && cert.key_bits < 2048;
+    const keyStatus = keyWeak ? 'insecure' : 'secure';
+    const sigWeak = /sha1|md5/i.test(cert.signature_algorithm || '');
+    const sigStatus = sigWeak ? 'insecure' : 'secure';
+    const sctStatus = cert.has_sct ? 'secure' : 'warning';
+
+    const certItems = [
+      {
+        label: 'CA Trust & Self-Signed Check',
+        val: cert.is_self_signed && !cert.trusted
+          ? `Self-Signed Certificate (${cert.common_name})`
+          : cert.trusted
+            ? 'Trusted by Mozilla / WebPKI Root Store'
+            : (cert.trust_error || 'Untrusted Certificate Authority'),
+        chips: [
+          {
+            text: cert.is_self_signed && !cert.trusted
+              ? 'Self-Signed Certificate'
+              : cert.trusted
+                ? 'Trusted CA (WebPKI)'
+                : 'Untrusted CA',
+            cls: tlsStatusChipClass(trustStatus),
+          },
+          ...(cert.trusted ? [] : [{ text: cert.trust_error || 'Untrusted issuer', cls: 'is-rec' }]),
+        ],
+        status: trustStatus,
+        desc: 'Checks whether the certificate is self-signed or issued by an untrusted CA against Mozilla WebPKI root anchors.',
+      },
+      {
+        label: 'Chain of Trust Completeness',
+        val: cert.chain_complete
+          ? `Complete (${(res.cert_chain || []).length} certificates sent)`
+          : (cert.chain_issue || 'Incomplete certificate chain'),
+        chips: [
+          {
+            text: cert.chain_complete ? `Complete Chain (${(res.cert_chain || []).length})` : 'Incomplete Chain',
+            cls: tlsStatusChipClass(chainStatus),
+          },
+          ...(cert.chain_complete ? [] : [{ text: cert.chain_issue, cls: 'is-rec' }]),
+        ],
+        status: chainStatus,
+        desc: 'Verifies that the server sends all required Intermediate CA certificates in the correct order to form a complete Chain of Trust.',
+      },
+      {
+        label: 'SAN vs FQDN Verification',
+        val: cert.san_match
+          ? `Matched (${res.host} in SAN)`
+          : cert.sans.length === 0
+            ? `Missing SAN Extension (CN: ${cert.common_name})`
+            : `SAN Mismatch for ${res.host}`,
+        chips: [
+          {
+            text: cert.san_match ? `SAN Matches ${res.host}` : (cert.sans.length === 0 ? 'Missing SAN' : `SAN Mismatch (${res.host})`),
+            cls: tlsStatusChipClass(sanStatus),
+          },
+          { text: `CN: ${cert.common_name}`, cls: '' },
+        ],
+        status: sanStatus,
+        desc: 'Strictly verifies that the certificate subjectAltName (SAN) extension contains an exact or wildcard match for the server FQDN.',
+      },
+      {
+        label: 'Max Validity Period (<= 398 Days)',
+        val: `${cert.validity_days} days total (${cert.exceeds_398_days ? 'Exceeds 398-day limit' : 'Within 398-day limit'})`,
+        chips: [
+          {
+            text: `${cert.validity_days} days lifespan`,
+            cls: tlsStatusChipClass(lifespanStatus),
+          },
+          {
+            text: cert.exceeds_398_days ? 'Exceeds 398d Max' : '<= 398 Days Compliant',
+            cls: cert.exceeds_398_days ? 'is-risk' : 'is-good',
+          },
+        ],
+        status: lifespanStatus,
+        desc: 'CA/Browser Forum Ballot SC31 mandates that TLS server certificates must not have a validity period longer than 398 days.',
+      },
+      {
+        label: 'Expiration Status',
+        val: `${cert.not_before} → ${cert.not_after} (${cert.days_remaining} days remaining)`,
+        chips: [
+          {
+            text: cert.is_expired
+              ? `Expired (${Math.abs(cert.days_remaining)}d ago)`
+              : cert.is_not_yet_valid
+                ? 'Not Yet Valid'
+                : `${cert.days_remaining} days remaining`,
+            cls: tlsStatusChipClass(expStatus),
+          },
+          { text: `From: ${cert.not_before}`, cls: '' },
+          { text: `Until: ${cert.not_after}`, cls: '' },
+        ],
+        status: expStatus,
+        desc: 'X.509 NotBefore and NotAfter timestamps. Renew certificates at least 30 days prior to expiration.',
+      },
+      {
+        label: 'Issuer CA',
+        val: `${cert.issuer}${cert.issuer_org ? ` (${cert.issuer_org})` : ''}`,
+        chips: [
+          { text: cert.issuer, cls: cert.is_self_signed ? 'is-risk' : 'is-good' },
+          ...(cert.issuer_org ? [{ text: cert.issuer_org, cls: '' }] : []),
+        ],
+        status: cert.is_self_signed ? 'warning' : 'secure',
+        desc: 'Certificate Authority that issued and digitally signed the server leaf certificate.',
+      },
+      {
+        label: 'Public Key & Signature',
+        val: `${cert.key_algorithm} ${cert.key_bits}-bit · ${cert.signature_algorithm}`,
+        chips: [
+          ...(keyWeak ? [{ text: 'WEAK KEY (< 2048-bit)', cls: 'is-danger' }] : []),
+          ...(sigWeak ? [{ text: 'WEAK SIG ALGORITHM', cls: 'is-danger' }] : []),
+          { text: `${cert.key_algorithm} ${cert.key_bits ? `${cert.key_bits}-bit` : ''}`.trim(), cls: tlsStatusChipClass(keyStatus) },
+          { text: cert.signature_algorithm, cls: tlsStatusChipClass(sigStatus) },
+        ],
+        status: keyWeak || sigWeak ? 'insecure' : 'secure',
+        desc: 'Asymmetric public key strength (minimum RSA 2048-bit or ECDSA P-256/P-384/Ed25519) and CA signature hash algorithm.',
+      },
+      {
+        label: 'Certificate Transparency (SCT)',
+        val: cert.has_sct ? 'Embedded SCTs Present (RFC 6962)' : 'No Embedded SCT Extension',
+        chips: [
+          { text: cert.has_sct ? 'SCT Present' : 'No Embedded SCT', cls: tlsStatusChipClass(sctStatus) },
+        ],
+        status: sctStatus,
+        desc: 'Signed Certificate Timestamps prove the certificate was publicly logged in Certificate Transparency logs.',
+      },
+      {
+        label: 'Serial & SHA-256 Fingerprint',
+        val: `SHA-256: ${cert.sha256_fingerprint} | Serial: ${cert.serial_hex}`,
+        chips: [
+          { text: `Serial: ${cert.serial_hex}`, cls: '' },
+          { text: cert.sha256_fingerprint, cls: '' },
+        ],
+        status: 'info',
+        desc: 'Unique CA serial number and SHA-256 DER certificate fingerprint.',
+      },
+    ];
+
+    const renderedCertRows = certItems.map(item => {
+      const iconCls = item.status === 'secure' ? 'ok' : item.status === 'insecure' ? 'bad' : '';
+      const iconSvg = item.status === 'secure' ? ICONS.check : item.status === 'insecure' ? ICONS.xCircle : ICONS.shield;
+      const chipsHTML = item.chips.map(c => `<span class="csp-mini-chip${c.cls ? ' ' + c.cls : ''}">${esc(c.text)}</span>`).join('');
+      return `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(item.label)}" data-inspect-value="${esc(item.val)}" data-inspect-extra="${esc(item.status)}||X.509 Leaf Certificate||${esc(item.desc)}" title="Click to inspect ${esc(item.label)}">
+        <div class="item-head">
+          <span class="item-title">
+            <span class="item-icon ${iconCls}">${iconSvg}</span>
+            <span class="result-label">${esc(item.label)}</span>
+          </span>
+          <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+        </div>
+        <div class="result-value csp-summary-chips">${chipsHTML}</div>
+      </div>`;
+    });
+
+    if (cert.sans && cert.sans.length > 0) {
+      const maxShown = 7;
+      const sanChips = cert.sans.slice(0, maxShown).map(s => `<span class="csp-mini-chip">${esc(s)}</span>`);
+      if (cert.sans.length > maxShown) {
+        sanChips.push(`<span class="csp-mini-chip is-more">+${cert.sans.length - maxShown} more</span>`);
+      }
+      renderedCertRows.push(`
+        <div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="tls-sans" data-inspect-name="Subject Alternative Names (SANs)" data-inspect-value="${esc(cert.sans.join(', '))}" data-inspect-extra="${esc(res.host)}" title="Click to view all ${cert.sans.length} SAN entries">
+          <div class="item-head">
+            <span class="item-title">
+              <span class="item-icon ok">${ICONS.globe}</span>
+              <span class="result-label">Subject Alternative Names</span>
+            </span>
+            <span class="csp-inspect-chip">${ICONS.search} Inspect (${cert.sans.length})</span>
+          </div>
+          <div class="result-value csp-summary-chips">${sanChips.join('')}</div>
+        </div>`);
+    }
+
+    const certSecColor = (!cert.trusted || !cert.san_match || cert.is_expired) ? 'red' : (!cert.chain_complete || cert.exceeds_398_days) ? 'yellow' : 'green';
+    html += renderSection(certSecColor, 'checkCircle', `Leaf Certificate (X.509)`, renderedCertRows);
+  } else {
+    html += renderSection('red', 'alert', 'Leaf Certificate (X.509)', [
+      `<div class="section-empty">${ICONS.alert}<span>No X.509 certificate could be retrieved from this endpoint</span></div>`,
+    ]);
+  }
+
+  // 7. Certificate Chain
+  if (res.cert_chain && res.cert_chain.length > 0) {
+    html += renderSection('magenta', 'list', `Certificate Chain (${res.cert_chain.length})`, res.cert_chain.map(entry => {
+      const valStr = `Subject: ${entry.subject} | Issuer: ${entry.issuer} | Key: ${entry.key_info} | Valid until: ${entry.valid_until}`;
+      return `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="[${entry.index}] ${esc(entry.role)} — ${esc(entry.subject)}" data-inspect-value="${esc(valStr)}" data-inspect-extra="secure||X.509 Certificate Chain [#${entry.index}]||Certificate #${entry.index} (${esc(entry.role)}) signed by ${esc(entry.issuer)} using ${esc(entry.sig_alg)}." title="Click to inspect chain certificate #${entry.index}">
+        <div class="item-head">
+          <span class="item-title">
+            <span class="item-icon ok">${ICONS.shield}</span>
+            <span class="result-label mono">[${entry.index}] ${esc(entry.role)}</span>
+          </span>
+          <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+        </div>
+        <div class="result-value csp-summary-chips">
+          <span class="csp-mini-chip is-good">${esc(entry.subject)}</span>
+          <span class="csp-mini-chip">Issuer: ${esc(entry.issuer)}</span>
+          <span class="csp-mini-chip">${esc(entry.key_info)}</span>
+          <span class="csp-mini-chip is-rec">Until ${esc(entry.valid_until)}</span>
+        </div>
+      </div>`;
+    }));
+  }
 
   return html;
 }
@@ -2705,6 +3491,145 @@ function openHeaderModal({ kind, name, value, extra }) {
         desc: 'Observed transport state during scan.',
         status: status === 'secure' ? 'secure' : status === 'insecure' ? 'critical' : status === 'warning' ? 'warning' : '',
         tokens: [{ token: value, cls: status === 'secure' ? 'tok-strict' : status === 'insecure' ? 'tok-danger' : status === 'warning' ? 'tok-risk' : 'tok-self', note: '' }],
+      }])}`;
+
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+
+  if (kind === 'tls-bp') {
+    let bp = {};
+    try { bp = JSON.parse(extra || '{}'); } catch {}
+    const passed = Boolean(bp.passed);
+    const sev = bp.severity || (passed ? 'secure' : 'warning');
+    const color = passed ? 'green' : sev === 'critical' ? 'red' : 'yellow';
+    const iconName = passed ? 'checkCircle' : 'zap';
+    setDialogAccent(color, iconName);
+    subEl.textContent = `Security Best Practice Check (${bp.id || 'TLS'})`;
+
+    const evList = Array.isArray(bp.evidence) ? bp.evidence : [];
+    currentCopyLabelDefault = passed ? 'Copy Status' : 'Copy Finding';
+    currentCopyPayload = passed
+      ? `${name}: PASS — ${value}`
+      : `• ${bp.description || name}${evList.length ? `\n  Detected: ${evList.join(', ')}` : ''}\n  Remediation: ${bp.remediation || ''}`;
+    if (copyLabelEl) copyLabelEl.textContent = currentCopyLabelDefault;
+
+    const pillCls = passed ? 'mp-green' : sev === 'critical' ? 'mp-red' : 'mp-yellow';
+    summaryEl.innerHTML = `
+      <span class="metric-pill ${pillCls}">${ICONS[iconName]} ${passed ? 'PASS — Compliant' : (sev === 'critical' ? 'FAIL — Critical' : 'FAIL — Best Practice Gap')}</span>
+      ${evList.length ? `<span class="metric-pill mp-neutral">${ICONS.list} ${evList.length} Evidence Item${evList.length === 1 ? '' : 's'}</span>` : ''}`;
+
+    const tokCls = passed ? 'tok-strict' : sev === 'critical' ? 'tok-danger' : 'tok-risk';
+    bodyEl.innerHTML = `
+      <div class="inspector-overview">
+        <div class="inspector-overview-label">รายละเอียดตาม Security Best Practice / VA Finding</div>
+        <div class="inspector-overview-text">${esc(bp.description || value)}</div>
+        ${bp.remediation ? `<div class="inspector-rec-box"><div class="inspector-rec-title">Recommended Remediation</div>${esc(bp.remediation)}</div>` : ''}
+      </div>
+      ${renderBreakdownCards([{
+        label: value,
+        desc: evList.length ? 'รายการที่ตรวจพบบน Server:' : 'ผลการตรวจสอบ:',
+        status: passed ? 'secure' : sev === 'critical' ? 'critical' : 'warning',
+        tokens: (evList.length ? evList : [value]).map(item => ({ token: item, cls: tokCls, note: '' })),
+      }])}`;
+
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+
+  if (kind === 'tls-sans') {
+    setDialogAccent('cyan', 'globe');
+    subEl.textContent = 'X.509 Subject Alternative Names (RFC 5280 / RFC 6125)';
+    const sanList = value.split(',').map(s => s.trim()).filter(Boolean);
+    currentCopyLabelDefault = 'Copy SANs';
+    currentCopyPayload = sanList.join('\n');
+    if (copyLabelEl) copyLabelEl.textContent = currentCopyLabelDefault;
+
+    summaryEl.innerHTML = `
+      <span class="metric-pill mp-green">${ICONS.globe} ${sanList.length} DNS / IP Identit${sanList.length === 1 ? 'y' : 'ies'}</span>
+      ${extra ? `<span class="metric-pill mp-neutral">${ICONS.lock} Scanned Host: ${esc(extra)}</span>` : ''}`;
+
+    bodyEl.innerHTML = `
+      <div class="inspector-overview">
+        <div class="inspector-overview-label">What Subject Alternative Names (SANs) Do</div>
+        <div class="inspector-overview-text">Modern browsers validate HTTPS hostnames exclusively against the X.509 Subject Alternative Name (SAN) extension rather than the legacy Common Name (CN). Wildcard entries (such as *.example.com) cover a single subdomain label only.</div>
+      </div>
+      ${renderBreakdownCards([{
+        label: `Authorized Identities (${sanList.length})`,
+        desc: 'All DNS names and IP addresses bound to this certificate.',
+        status: 'secure',
+        tokens: sanList.map(s => ({
+          token: s,
+          cls: s.startsWith('*.') ? 'tok-scheme' : 'tok-strict',
+          note: s.startsWith('*.') ? 'wildcard' : '',
+        })),
+      }])}`;
+
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+
+  if (kind === 'tls') {
+    const parts = extra.split('||');
+    const status = parts[0] || 'info';
+    const category = parts[1] || 'TLS / SSL Security Check';
+    const explanation = parts.slice(2).join('||') || 'Evaluates TLS protocol, cipher strength, certificate validity, and known cryptographic vulnerabilities.';
+
+    const color = status === 'secure'
+      ? 'green'
+      : (status === 'insecure' || status === 'critical')
+        ? 'red'
+        : status === 'warning'
+          ? 'yellow'
+          : 'cyan';
+    const iconName = (status === 'insecure' || status === 'critical' || status === 'warning') ? 'zap' : 'lock';
+    setDialogAccent(color, iconName);
+    subEl.textContent = category;
+    currentCopyLabelDefault = 'Copy Value';
+    currentCopyPayload = `${name}: ${value}`;
+    if (copyLabelEl) copyLabelEl.textContent = currentCopyLabelDefault;
+
+    const pillCls = status === 'secure'
+      ? 'mp-green'
+      : (status === 'insecure' || status === 'critical')
+        ? 'mp-red'
+        : status === 'warning'
+          ? 'mp-yellow'
+          : 'mp-neutral';
+    const pillText = status === 'secure'
+      ? 'Secure'
+      : status === 'critical'
+        ? 'Critical'
+        : status === 'insecure'
+          ? 'Insecure'
+          : status === 'warning'
+            ? 'Review'
+            : 'Telemetry';
+
+    summaryEl.innerHTML = `<span class="metric-pill ${pillCls}">${ICONS[iconName]} ${pillText}</span>`;
+
+    const valueParts = value.includes(' | ')
+      ? value.split(' | ').map(s => s.trim()).filter(Boolean)
+      : [value];
+
+    const tokCls = status === 'secure'
+      ? 'tok-strict'
+      : (status === 'insecure' || status === 'critical')
+        ? 'tok-danger'
+        : status === 'warning'
+          ? 'tok-risk'
+          : 'tok-self';
+
+    bodyEl.innerHTML = `
+      <div class="inspector-overview">
+        <div class="inspector-overview-label">Technical Explanation</div>
+        <div class="inspector-overview-text">${esc(explanation)}</div>
+      </div>
+      ${renderBreakdownCards([{
+        label: name,
+        desc: 'Observed cryptographic or certificate state during active TLS probing.',
+        status: status === 'secure' ? 'secure' : (status === 'insecure' || status === 'critical') ? 'critical' : status === 'warning' ? 'warning' : '',
+        tokens: valueParts.map(vp => ({ token: vp, cls: tokCls, note: '' })),
       }])}`;
 
     if (!dialog.open) dialog.showModal();

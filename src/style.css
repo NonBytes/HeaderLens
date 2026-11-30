@@ -251,6 +251,7 @@ input[type="text"]:focus-visible, textarea:focus-visible { outline: none; }
 
 .tab {
   position: relative;
+  flex: none;
   background: none;
   border: none;
   color: var(--text-muted);
@@ -812,19 +813,20 @@ input[type="checkbox"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
+  min-width: 40px;
   height: 40px;
+  padding: 0 8px;
   flex-shrink: 0;
   border-radius: 11px;
   border: 1px solid;
   font-family: var(--font-mono);
-  font-size: 1.1rem;
+  font-size: 1.06rem;
   font-weight: 700;
 }
 .grade-badge.score-good { color: var(--green); background: rgba(var(--green-rgb), 0.12); border-color: rgba(var(--green-rgb), 0.45); }
 .grade-badge.score-ok { color: var(--yellow); background: rgba(var(--yellow-rgb), 0.12); border-color: rgba(var(--yellow-rgb), 0.45); }
 .grade-badge.score-bad { color: var(--red); background: rgba(var(--red-rgb), 0.12); border-color: rgba(var(--red-rgb), 0.45); }
-.grade-badge.grade-sm { width: 30px; height: 30px; font-size: 0.85rem; border-radius: 8px; }
+.grade-badge.grade-sm { min-width: 30px; height: 30px; padding: 0 6px; font-size: 0.85rem; border-radius: 8px; }
 
 .metric-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 .metric-pill {
@@ -1003,6 +1005,16 @@ input[type="checkbox"] {
 }
 .hl-punct {
   color: var(--text-muted);
+}
+.hl-section {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.raw-http-line.is-section {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-soft);
 }
 
 /* ==========================================================================
@@ -1738,6 +1750,111 @@ input[type="checkbox"] {
   border-style: dashed;
   border-color: var(--border-strong);
   background: var(--bg-secondary);
+}
+
+/* Explicit Weak Cipher / Weak Algorithm Markers */
+.weak-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.weak-mark svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+.weak-mark.is-cipher {
+  color: var(--red);
+  background: rgba(var(--red-rgb), 0.14);
+  border-color: rgba(var(--red-rgb), 0.5);
+}
+.weak-mark.is-alg {
+  color: var(--yellow);
+  background: rgba(var(--yellow-rgb), 0.14);
+  border-color: rgba(var(--yellow-rgb), 0.5);
+}
+.weak-mark.is-strong {
+  color: var(--green);
+  background: rgba(var(--green-rgb), 0.1);
+  border-color: rgba(var(--green-rgb), 0.36);
+}
+
+.result-item.is-weak-cipher {
+  border-left: 3px solid var(--red);
+  background: rgba(var(--red-rgb), 0.035);
+  border-radius: 8px;
+  padding-inline: 10px 8px;
+  margin-inline: -8px;
+}
+.result-item.is-weak-alg {
+  border-left: 3px solid var(--yellow);
+  background: rgba(var(--yellow-rgb), 0.035);
+  border-radius: 8px;
+  padding-inline: 10px 8px;
+  margin-inline: -8px;
+}
+
+/* Combined Scan View Switcher & TLS Divider Banner */
+.scan-combined-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+.scan-combined-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.scan-combined-label svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.scan-tls-divider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 26px 0 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.1), rgba(var(--cyan-rgb), 0.05));
+}
+.scan-tls-divider-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.scan-tls-divider-title svg {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
 }
 
 .raw-cell-wrap {

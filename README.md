@@ -5,8 +5,8 @@
 <h1 align="center">HeaderLens</h1>
 
 <p align="center">
-  A sleek, lightweight, cross-platform desktop application for analyzing, auditing, and comparing HTTP response security headers.<br />
-  Built with <strong>Tauri v2</strong> &amp; <strong>Rust</strong> on the backend and a zero-dependency <strong>HTML5 / CSS3 / JavaScript</strong> frontend.
+  A sleek, lightweight, cross-platform desktop application for analyzing, auditing, and comparing <strong>HTTP security headers</strong> and <strong>TLS / SSL configurations</strong>.<br />
+  Built with <strong>Tauri v2</strong> &amp; pure <strong>Rust</strong> on the backend and a zero-dependency <strong>HTML5 / CSS3 / JavaScript</strong> frontend.
 </p>
 
 <p align="center">
@@ -17,8 +17,9 @@
 
 ## Features
 
-- **Single & Dual-Protocol URL Scan** — Enter a full URL (e.g., `https://google.com`) for a single deep inspection, or enter a bare domain (e.g., `google.com`) to automatically scan and compare **Plain HTTP vs. Encrypted HTTPS** side-by-side. Supports redirect following and custom request headers (`Authorization`, `Cookie`, etc.).
-- **Interactive Block UI & Universal Header Inspector** — Every response header, directive, transport check, cookie flag, warning, and missing header is rendered as color-coded block chips. Click any item to open an interactive breakdown explaining each directive/parameter alongside copy-ready hardened configurations.
+- **Single & Dual-Protocol URL Scan (+ Optional Combined TLS/SSL Audit)** — Enter a full URL (e.g., `https://google.com`) for a single deep inspection, or enter a bare domain (e.g., `google.com`) to automatically scan and compare **Plain HTTP vs. Encrypted HTTPS** side-by-side. Check **Scan TLS / SSL** to run a full TLS & certificate audit in parallel on the same screen.
+- **Native Cross-Platform TLS / SSL Scanner (`testssl` Engine)** — 100% pure-Rust TLS & X.509 auditor (zero `bash` or `openssl` dependencies — runs standalone on macOS, Windows, and Linux). Enumerates accepted cipher suites, flags **`WEAK CIPHER`** and **`WEAK ALGORITHM`** (`CBC`, `HMAC-SHA1`, `Static RSA`, `DHE < 2048-bit`, `3DES`, `RC4`, `SSLv2/v3`, `TLS 1.0/1.1`), checks **HSTS**, validates X.509 chains (Self-Signed, Untrusted CA, Incomplete Chain, `> 398 days` validity, Expiry, strict `SAN` vs `FQDN`), and grades endpoints from `A+` to `F`.
+- **Interactive Block UI & Universal Inspector** — Every response header, directive, TLS check, cipher suite, X.509 attribute, cookie flag, warning, and missing header is rendered as color-coded block chips. Click any item to open an interactive breakdown with remediation guidance and one-click copy.
 - **Raw HTTP Syntax View** — Toggle `All Response Headers` between structured Block Chips and a syntax-highlighted raw HTTP response viewer with status-code coloring and one-click copy.
 - **Batch Domain & URL Scan** — Load target lists from `.txt` or `.csv` files (via file picker or drag-and-drop) or paste multiple targets. Bare domains automatically run dual `HTTP vs HTTPS` comparisons with live progress tracking and `Expand All` controls.
 - **File & Raw Header Import** — Drag and drop `.txt` / `.headers` / `.http` files or paste raw HTTP responses directly for offline header, CORS, cookie, and info-leak analysis.
@@ -42,12 +43,13 @@ HeaderLens evaluates responses across five core areas:
 3. **CORS Configuration** — Detects wildcard `*` origins, exploitable `null` origins, missing `Vary: Origin`, and critical `Access-Control-Allow-Origin: *` + `Access-Control-Allow-Credentials: true` misconfigurations.
 4. **Cookie Hardening** — Audits `Set-Cookie` headers for missing `Secure`, `HttpOnly`, and `SameSite=Lax/Strict` attributes.
 5. **Information Leaks** — Flags verbose server and infrastructure banners (`Server`, `X-Powered-By`, `X-AspNet-Version`, `X-Generator`, `X-Runtime`, `Via`, `X-Cache`, `CF-Ray`, `Server-Timing`).
+6. **TLS / SSL & X.509 Best Practices (12 Checks)** — Audits HSTS enforcement, deprecated protocols (`< TLS 1.2`), full cipher suite enumeration, `CBC` block mode, `HMAC-SHA1 / MD5` MACs, `DHE < 2048-bit` prime modulus (`Logjam`), `POODLE`, `DROWN`, `CRIME`, `SWEET32`, `RC4`, `RFC 5746` Secure Renegotiation, Self-Signed / Untrusted CAs, Chain of Trust completeness, `> 398-day` certificate lifespans, non-PFS `Static RSA`, certificate expiration, and strict `SAN` vs `FQDN` verification.
 
 ---
 
 ## Tech Stack
 
-- **Backend:** [Rust](https://www.rust-lang.org/), [Tauri v2](https://v2.tauri.app/), `reqwest` (`rustls-tls`), `tokio`, `serde` / `serde_json`
+- **Backend:** [Rust](https://www.rust-lang.org/), [Tauri v2](https://v2.tauri.app/), `reqwest` (`rustls-tls`), `tokio-rustls`, `webpki-roots`, `x509-parser`, `tokio`, `serde` / `serde_json`
 - **Frontend:** Vanilla HTML5, CSS3, and ES6+ JavaScript (100% offline, zero external runtime dependencies)
 - **CI/CD:** GitHub Actions cross-platform release workflow producing `.dmg` (macOS arm64 & x64), `.deb` / `.AppImage` (Linux), and `.msi` / `.exe` (Windows)
 
@@ -83,3 +85,9 @@ HeaderLens evaluates responses across five core areas:
    cargo tauri build
    ```
    Output bundles are written to `src-tauri/target/release/bundle/`.
+
+---
+
+## Security Policy
+
+See [SECURITY.md](SECURITY.md) for supported versions, security architecture guarantees, and private vulnerability reporting instructions.

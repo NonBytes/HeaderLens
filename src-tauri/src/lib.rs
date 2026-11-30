@@ -1,9 +1,11 @@
 mod history;
 mod scanner;
+mod tls_scanner;
 
 use history::HistoryEntry;
 use scanner::{ScanOptions, ScanResult};
 use std::fs;
+use tls_scanner::TlsScanResult;
 
 #[tauri::command]
 async fn scan_url(url: String, follow_redirects: bool, custom_headers: Vec<String>) -> ScanResult {
@@ -187,6 +189,20 @@ fn generate_markdown_report(result: &ScanResult) -> String {
     md
 }
 
+#[tauri::command]
+async fn scan_tls(target: String) -> TlsScanResult {
+    tls_scanner::scan_tls(&target).await
+}
+
+#[tauri::command]
+fn export_tls_report(result: TlsScanResult, format: String) -> Result<String, String> {
+    match format.as_str() {
+        "json" => serde_json::to_string_pretty(&result).map_err(|e| e.to_string()),
+        "markdown" => Ok(tls_scanner::generate_tls_markdown_report(&result)),
+        _ => Err("Unsupported format".into()),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -202,6 +218,8 @@ pub fn run() {
             delete_history_entry,
             clear_history,
             export_report,
+            scan_tls,
+            export_tls_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
