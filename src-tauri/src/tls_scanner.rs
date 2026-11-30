@@ -736,7 +736,7 @@ async fn probe_hsts_header(addr: SocketAddr, host: &str, port: u16) -> TlsHstsIn
         .danger_accept_invalid_certs(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
-        .user_agent("HeaderLens/0.2");
+        .user_agent("HeaderLens/0.3");
 
     if host.parse::<std::net::IpAddr>().is_err() {
         builder = builder.resolve(host, addr);
