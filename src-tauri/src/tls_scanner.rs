@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{lookup_host, TcpStream};
 use tokio::time::timeout;
@@ -142,19 +142,43 @@ pub struct TlsScanResult {
     pub error: Option<String>,
 }
 
+#[derive(Debug)]
 struct AcceptAnyCertVerifier;
 
-impl rustls::client::ServerCertVerifier for AcceptAnyCertVerifier {
+impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertVerifier {
     fn verify_server_cert(
         &self,
-        _end_entity: &rustls::Certificate,
-        _intermediates: &[rustls::Certificate],
-        _server_name: &rustls::ServerName,
-        _scts: &mut dyn Iterator<Item = &[u8]>,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
         _ocsp_response: &[u8],
-        _now: SystemTime,
-    ) -> Result<rustls::client::ServerCertVerified, rustls::Error> {
-        Ok(rustls::client::ServerCertVerified::assertion())
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
@@ -863,20 +887,17 @@ struct RustlsHandshakeInfo {
 }
 
 async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHandshakeInfo, String> {
-    let server_name = rustls::ServerName::try_from(host)
+    let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
         .map_err(|_| format!("Invalid TLS server name: {}", host))?;
 
-    let mut root_store = rustls::RootCertStore::empty();
-    root_store.add_trust_anchors(webpki_roots::TLS_SERVER_ROOTS.iter().map(|ta| {
-        rustls::OwnedTrustAnchor::from_subject_spki_name_constraints(
-            ta.subject,
-            ta.spki,
-            ta.name_constraints,
-        )
-    }));
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
 
-    let mut strict_cfg = rustls::ClientConfig::builder()
-        .with_safe_defaults()
+    let mut root_store = rustls::RootCertStore::empty();
+    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+
+    let mut strict_cfg = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
         .with_root_certificates(root_store)
         .with_no_client_auth();
     strict_cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -909,7 +930,7 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
                 .unwrap_or_else(|| "None".into());
             let certs_der = conn
                 .peer_certificates()
-                .map(|list| list.iter().map(|c| c.0.clone()).collect())
+                .map(|list| list.iter().map(|c| c.as_ref().to_vec()).collect())
                 .unwrap_or_default();
 
             Ok(RustlsHandshakeInfo {
@@ -922,8 +943,10 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
             })
         }
         Ok(Err(strict_err)) => {
-            let mut insecure_cfg = rustls::ClientConfig::builder()
-                .with_safe_defaults()
+            let mut insecure_cfg = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())?
+                .dangerous()
                 .with_custom_certificate_verifier(Arc::new(AcceptAnyCertVerifier))
                 .with_no_client_auth();
             insecure_cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -954,7 +977,7 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
                 .unwrap_or_else(|| "None".into());
             let certs_der = conn
                 .peer_certificates()
-                .map(|list| list.iter().map(|c| c.0.clone()).collect())
+                .map(|list| list.iter().map(|c| c.as_ref().to_vec()).collect())
                 .unwrap_or_default();
 
             Ok(RustlsHandshakeInfo {
