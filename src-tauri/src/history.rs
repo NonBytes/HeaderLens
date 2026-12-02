@@ -9,6 +9,7 @@ use std::path::PathBuf;
 pub enum HistoryResult {
     Http(ScanResult),
     Tls(TlsScanResult),
+    Testssl(crate::testssl_import::ImportedTestssl),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,10 +113,19 @@ mod tests {
                 "cert_chain": [], "raw_summary": "TLS audit", "error": null
             }
         });
-        let original = serde_json::json!([tls, http]);
+        let imported = serde_json::json!({
+            "id": "imported", "url": "example.com:443", "timestamp": "2026-12-02T00:00:00Z",
+            "result": {"source": "testssl.sh", "format": "json", "target": "example.com:443",
+                "ip": "192.0.2.1", "port": "443", "version": "3.2", "findings": [
+                    {"id": "TLS1_3", "category": "protocols", "severity": "OK", "finding": "offered",
+                    "cve": "", "cwe": "", "hint": ""}
+                ]}
+        });
+        let original = serde_json::json!([tls, http, imported]);
         let entries: Vec<HistoryEntry> = serde_json::from_value(original.clone()).unwrap();
         assert!(matches!(entries[0].result, HistoryResult::Tls(_)));
         assert!(matches!(entries[1].result, HistoryResult::Http(_)));
+        assert!(matches!(entries[2].result, HistoryResult::Testssl(_)));
         assert_eq!(serde_json::to_value(entries).unwrap(), original);
     }
 }

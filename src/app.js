@@ -555,7 +555,7 @@ document.getElementById('browse-file-btn').addEventListener('click', async () =>
   try {
     const selected = await window.__TAURI__.dialog.open({
       multiple: false,
-      filters: [{ name: 'Text Files', extensions: ['txt', 'headers', 'http', 'log', '*'] }],
+      filters: [{ name: 'Headers & testssl.sh Reports', extensions: ['txt', 'headers', 'http', 'log', 'json', 'csv', 'html', 'htm', '*'] }],
     });
     if (selected) {
       const content = await invoke('read_file', { path: selected });
@@ -567,10 +567,22 @@ document.getElementById('browse-file-btn').addEventListener('click', async () =>
 document.getElementById('file-scan-btn').addEventListener('click', async () => {
   const content = document.getElementById('file-content').value.trim();
   if (!content) return;
+  fileResult = null;
   showLoading('file');
   try {
-    const result = await invoke('scan_file', { content });
+    const format = document.getElementById('file-format').value;
     const label = document.getElementById('file-label').value.trim();
+    if (format === 'testssl' || (format === 'auto' && TestsslImport.looksLike(content))) {
+      const report = TestsslImport.parse(content, label);
+      fileResult = report;
+      showResults('file', renderImportedTestssl(report));
+      for (const target of report.targets) {
+        try { await invoke('save_to_history', { url: target.target, result: target }); }
+        catch (err) { console.error('Failed to save imported TLS report:', err); }
+      }
+      return;
+    }
+    const result = await invoke('scan_file', { content });
     if (label) {
       result.url = label;
       result.final_url = label;
@@ -741,6 +753,14 @@ document.addEventListener('click', async (e) => {
       const report = await invoke('export_report', { result, format: 'json' });
       downloadText(report, 'headerlens-report.json', 'application/json');
     } catch (err) { console.error(err); }
+    return;
+  }
+
+  const importedExport = e.target.closest('.file-export-json-btn, .file-export-md-btn');
+  if (importedExport && fileResult?.source === 'testssl.sh') {
+    const markdown = importedExport.classList.contains('file-export-md-btn');
+    downloadText(markdown ? importedTestsslMarkdown(fileResult) : JSON.stringify(fileResult, null, 2),
+      `headerlens-testssl-report.${markdown ? 'md' : 'json'}`, markdown ? 'text/markdown' : 'application/json');
     return;
   }
 
@@ -1523,6 +1543,91 @@ function downloadText(text, filename, mime) {
   URL.revokeObjectURL(a.href);
 }
 
+// Imported reports preserve testssl.sh observations without inventing native checks.
+function importedTestsslStatus(severity) {
+  if (severity === 'OK') return 'secure';
+  if (['HIGH', 'CRITICAL', 'FATAL'].includes(severity)) return 'insecure';
+  if (['LOW', 'MEDIUM', 'WARN'].includes(severity)) return 'warning';
+  return 'info';
+}
+
+function importedTestsslPresentation(finding) {
+  const raw = finding.finding.trim();
+  const consoleLine = /^line_\d+$/.test(finding.id);
+  if (consoleLine && (raw === finding.category || /^Testing\s[^\n]+$/.test(raw))) return null;
+  if (consoleLine) {
+    const columns = raw.match(/^(.+?)\s{2,}([\s\S]+)$/)
+      || raw.match(/^(.+?)\s+((?:not offered|offered|not vulnerable|VULNERABLE)(?:\b[\s\S]*)?)$/i);
+    return columns ? { label: columns[1].trim(), value: columns[2].trim() }
+      : { label: finding.category === 'Report header' ? 'Report information' : 'Observation', value: raw };
+  }
+  const names = {
+    SSLv2: 'SSL 2.0', SSLv3: 'SSL 3.0', TLS1: 'TLS 1.0', TLS1_1: 'TLS 1.1', TLS1_2: 'TLS 1.2', TLS1_3: 'TLS 1.3',
+    cert_commonName: 'Certificate Common Name', cert_subjectAltName: 'Subject Alternative Names',
+    cert_trust: 'Certificate Trust', cert_expirationStatus: 'Certificate Expiration',
+    cert_chain_of_trust: 'Certificate Chain of Trust', final_score: 'Final Score', overall_grade: 'Overall Grade',
+    cipherlist_NULL: 'NULL Ciphers', cipherlist_aNULL: 'Anonymous Ciphers', cipherlist_EXPORT: 'Export Ciphers',
+    cipherlist_LOW: 'Low Strength Ciphers', cipherlist_3DES_IDEA: 'Triple DES / IDEA',
+    cipherlist_CBC: 'Block Cipher Mode (CBC)', cipherlist_AEAD: 'AEAD Ciphers', cipherlist_PFS: 'Forward Secrecy Ciphers',
+  };
+  return { label: names[finding.id] || finding.id.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'), value: raw };
+}
+
+function renderImportedTestssl(report) {
+  const targets = report.targets || [report];
+  return targets.map(target => {
+    const observations = target.findings.map(finding => ({ finding, display: importedTestsslPresentation(finding) })).filter(item => item.display);
+    const counts = new Map();
+    observations.forEach(({ finding }) => counts.set(finding.severity, (counts.get(finding.severity) || 0) + 1));
+    const categories = new Map();
+    observations.forEach(item => {
+      if (!categories.has(item.finding.category)) categories.set(item.finding.category, []);
+      categories.get(item.finding.category).push(item);
+    });
+    let html = `<div class="meta-info">
+      <span class="meta-item"><span class="meta-key">TLS / SSL import</span><span class="meta-val mono">${esc(target.target)}</span></span>
+      <span class="meta-item"><span class="meta-key">Source</span><span class="meta-val">testssl.sh ${esc(target.version || '')} · ${esc(target.format.toUpperCase())}</span></span>
+      ${target.ip ? `<span class="meta-item"><span class="meta-key">IP</span><span class="meta-val mono">${esc(target.ip)}</span></span>` : ''}
+    </div><div class="metric-pills">${[...counts].map(([severity, count]) => `<span class="csp-mini-chip ${tlsStatusChipClass(importedTestsslStatus(severity))}">${esc(severity)} ${count}</span>`).join('')}</div>
+    <p class="import-report-note">Imported observations from testssl.sh. No new network scan is run. Missing checks remain unknown; INFO is not a pass.</p>`;
+    for (const [category, items] of categories) {
+      const statuses = items.map(({ finding }) => importedTestsslStatus(finding.severity));
+      const color = statuses.includes('insecure') ? 'red' : statuses.includes('warning') ? 'yellow' : statuses.every(status => status === 'secure') ? 'green' : 'cyan';
+      const categoryName = category.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').replace(/^Testing\s+/i, '');
+      html += renderSection(color, 'shield', `${categoryName} (${items.length})`, items.map(({ finding, display }) => {
+        const status = importedTestsslStatus(finding.severity);
+        const chipClass = tlsStatusChipClass(status);
+        const icon = status === 'secure' ? 'check' : status === 'insecure' ? 'xCircle' : status === 'warning' ? 'zap' : 'info';
+        const rowClass = status === 'insecure' ? ' is-weak-cipher' : status === 'warning' ? ' is-weak-alg' : '';
+        const valueParts = display.value.split(/(\b(?:TLS|SSL)_[A-Z0-9_]+\b)/g).filter(part => part.trim() && !/^[,;\s]+$/.test(part));
+        return `<div class="result-item csp-clickable-row${rowClass}" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(display.label)}" data-inspect-value="${esc(display.value)}" data-inspect-extra="${status}||Imported testssl.sh — ${esc(finding.severity)}||${esc([`Source record: ${finding.id}`, finding.finding, finding.cve, finding.cwe, finding.hint].filter(Boolean).join(' | '))}">
+          <div class="item-head"><span class="item-title"><span class="item-icon ${status === 'secure' ? 'ok' : ['warning', 'insecure'].includes(status) ? 'bad' : ''}">${ICONS[icon] || ICONS.lock}</span><span class="result-label">${esc(display.label)}</span></span><span class="csp-inspect-chip">${ICONS.search} Inspect</span></div>
+          <div class="result-value csp-summary-chips"><span class="csp-mini-chip ${chipClass}">${esc(finding.severity)}</span>
+          ${valueParts.map(value => `<span class="csp-mini-chip import-finding ${chipClass}">${esc(value.trim())}</span>`).join('')}
+          ${[finding.cve, finding.cwe].filter(Boolean).map(value => `<span class="csp-mini-chip">${esc(value)}</span>`).join('')}</div>
+        </div>`;
+      }));
+    }
+    return html;
+  }).join('');
+}
+
+function importedTestsslMarkdown(report) {
+  // Escape report text so imported HTML stays text in exported Markdown too.
+  const safe = value => String(value || '').replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char])).replace(/([\\`*_{}\[\]#|])/g, '\\$1');
+  let markdown = '# HeaderLens — Imported testssl.sh Report\n\n';
+  for (const target of report.targets || [report]) {
+    markdown += `## ${safe(target.target)}\n\nSource: testssl.sh ${safe(target.version)} (${safe(target.format)})\n\n`;
+    for (const finding of target.findings) {
+      markdown += `- **${safe(finding.severity)} — ${safe(finding.id)}:** ${safe(finding.finding).replace(/\n/g, '\n  ')}\n`;
+      if (finding.cve || finding.cwe) markdown += `  ${safe([finding.cve, finding.cwe].filter(Boolean).join(' · '))}\n`;
+      if (finding.hint) markdown += `  Remediation: ${safe(finding.hint)}\n`;
+    }
+    markdown += '\n';
+  }
+  return markdown;
+}
+
 // --- History ---
 
 document.getElementById('clear-history-btn').addEventListener('click', async () => {
@@ -1546,14 +1651,16 @@ async function loadHistory() {
 }
 
 function isTlsHistory(entry) {
-  return typeof entry.result.host === 'string' && Array.isArray(entry.result.protocols);
+  return entry.result.source === 'testssl.sh' || (typeof entry.result.host === 'string' && Array.isArray(entry.result.protocols));
 }
 
 function historyScore(entry) {
+  if (entry.result.source === 'testssl.sh') return null;
   return entry.result.error ? 0 : isTlsHistory(entry) ? Number(entry.result.score) || 0 : calculateScore(entry.result);
 }
 
 function renderHistoryResult(entry) {
+  if (entry.result.source === 'testssl.sh') return renderImportedTestssl(entry.result);
   return isTlsHistory(entry) ? renderTlsResult(entry.result) : renderSingleResult(entry.result);
 }
 
@@ -1571,14 +1678,14 @@ function renderHistoryList(history) {
 
   const groups = new Map();
   for (const entry of filtered) {
-    const key = JSON.stringify([isTlsHistory(entry) ? 'tls' : 'http', entry.url]);
+    const key = JSON.stringify([entry.result.source === 'testssl.sh' ? 'testssl' : isTlsHistory(entry) ? 'tls' : 'http', entry.url]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(entry);
   }
 
   const latestScores = [];
   for (const [, entries] of groups) {
-    if (!entries[0].result.error) latestScores.push(historyScore(entries[0]));
+    if (!entries[0].result.error && historyScore(entries[0]) !== null) latestScores.push(historyScore(entries[0]));
   }
   const avgScore = latestScores.length
     ? Math.round(latestScores.reduce((a, b) => a + b, 0) / latestScores.length)
@@ -1621,14 +1728,14 @@ function renderHistoryList(history) {
             <div class="batch-head-right">
               ${latest.result.error
                 ? '<span class="csp-mini-chip is-danger">Error</span>'
-                : `<span class="csp-mini-chip">${isTls ? '' : 'HTTP '}${isTls ? esc(latest.result.negotiated_protocol || 'TLS') : latest.result.status_code}</span>`}
-              <span class="csp-mini-chip ${chipCls}">Score ${score} · ${scoreGrade(score)}</span>
+                : `<span class="csp-mini-chip">${isTls ? '' : 'HTTP '}${isTls ? esc(latest.result.source === 'testssl.sh' ? 'testssl.sh import' : latest.result.negotiated_protocol || 'TLS') : latest.result.status_code}</span>`}
+              ${score === null ? '<span class="csp-mini-chip">Imported report</span>' : `<span class="csp-mini-chip ${chipCls}">Score ${score} · ${scoreGrade(score)}</span>`}
               <span class="csp-mini-chip">${esc(formatDate(latest.timestamp))}</span>
               <button class="history-delete" type="button" onclick="event.stopPropagation(); deleteHistoryEntry('${esc(latest.id)}')" title="Delete entry" aria-label="Delete entry">${ICONS.trash}</button>
               <span class="chevron">${ICONS.chevron}</span>
             </div>
           </div>
-          <div class="batch-head-chips">${isTls ? `<span class="csp-mini-chip">${esc(latest.result.negotiated_cipher)}</span>` : buildResultOverviewChips(latest.result)}</div>
+          <div class="batch-head-chips">${latest.result.source === 'testssl.sh' ? `<span class="csp-mini-chip">${latest.result.findings.length} imported observations</span>` : isTls ? `<span class="csp-mini-chip">${esc(latest.result.negotiated_cipher)}</span>` : buildResultOverviewChips(latest.result)}</div>
         </div>
       </div>`;
   }
@@ -1665,9 +1772,9 @@ function renderHistoryList(history) {
         versionsHTML = `<div class="history-versions"><span class="versions-label">Versions:</span>`;
         entries.forEach(e => {
           const s = historyScore(e);
-          const c = s >= 70 ? 'status-secure' : s >= 40 ? 'status-warning' : 'status-insecure';
+          const c = s === null ? '' : s >= 70 ? 'status-secure' : s >= 40 ? 'status-warning' : 'status-insecure';
           const active = e.id === currentEntry.id ? ' version-active' : '';
-          versionsHTML += `<button class="version-btn${active}" type="button" data-version-id="${esc(e.id)}"><span class="${c}">${s} · ${scoreGrade(s)}</span> · ${esc(formatDate(e.timestamp))}</button>`;
+          versionsHTML += `<button class="version-btn${active}" type="button" data-version-id="${esc(e.id)}"><span class="${c}">${s === null ? 'Imported report' : `${s} · ${scoreGrade(s)}`}</span> · ${esc(formatDate(e.timestamp))}</button>`;
         });
         versionsHTML += `</div>`;
       } else {
@@ -1700,14 +1807,14 @@ function renderHistoryList(history) {
 
       detail.querySelector('.hist-export-json-btn').addEventListener('click', async () => {
         try {
-          const report = await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'json' });
+          const report = currentEntry.result.source === 'testssl.sh' ? JSON.stringify(currentEntry.result, null, 2) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'json' });
           downloadText(report, 'headerlens-history-report.json', 'application/json');
         } catch (err) { console.error(err); }
       });
 
       detail.querySelector('.hist-export-md-btn').addEventListener('click', async () => {
         try {
-          const report = await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'markdown' });
+          const report = currentEntry.result.source === 'testssl.sh' ? importedTestsslMarkdown(currentEntry.result) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'markdown' });
           downloadText(report, 'headerlens-history-report.md', 'text/markdown');
         } catch (err) { console.error(err); }
       });

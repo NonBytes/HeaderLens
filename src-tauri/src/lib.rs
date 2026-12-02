@@ -1,6 +1,7 @@
 mod history;
 mod scanner;
 mod tls_scanner;
+mod testssl_import;
 
 use history::{HistoryEntry, HistoryResult};
 use scanner::{ScanOptions, ScanResult};

@@ -187,13 +187,32 @@
               <path d="M12 16V4m0 0 4.5 4.5M12 4 7.5 8.5" />
               <path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15" />
             </svg>
-            <p class="dropzone-title">Drop a headers file here</p>
-            <p class="dropzone-sub">or paste raw HTTP response headers below</p>
+            <p class="dropzone-title">Drop an HTTP headers or testssl.sh report here</p>
+            <p class="dropzone-sub">HTTP headers or testssl.sh JSON, CSV, HTML, LOG and TXT — processed offline</p>
             <button id="browse-file-btn" class="btn-small" type="button">Browse File…</button>
           </div>
-          <input type="text" id="file-label" placeholder="Label (optional) e.g., staging.example.com or &quot;My API Server&quot;" spellcheck="false" />
-          <textarea id="file-content" class="mono" placeholder="HTTP/1.1 200 OK&#10;Content-Type: text/html&#10;X-Frame-Options: DENY&#10;..." rows="8" spellcheck="false"></textarea>
-          <button id="file-scan-btn" class="btn-primary" type="button">Analyze Headers</button>
+          <div class="file-import-fields">
+            <div class="file-import-field">
+              <label for="file-format">Content Type</label>
+              <div class="file-select-wrap">
+                <select id="file-format">
+                  <option value="auto">Auto detect</option>
+                  <option value="http">HTTP response headers</option>
+                  <option value="testssl">testssl.sh report</option>
+                </select>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </div>
+            </div>
+            <div class="file-import-field">
+              <label for="file-label">Label (optional)</label>
+              <input type="text" id="file-label" placeholder="e.g., staging.example.com or My API Server" spellcheck="false" />
+            </div>
+          </div>
+          <div class="file-import-field file-import-content">
+            <label for="file-content">Report / HTTP Headers</label>
+            <textarea id="file-content" class="mono" placeholder="Paste HTTP response headers or a testssl.sh report…" rows="8" spellcheck="false"></textarea>
+          </div>
+          <button id="file-scan-btn" class="btn-primary" type="button">Analyze File</button>
         </div>
         <div id="file-loading" class="loading-indicator hidden" aria-live="polite"><div class="spinner"></div><p>Analyzing…</p></div>
         <div id="file-results" class="results-container hidden">
@@ -368,6 +387,7 @@
     <div class="csp-dialog-body" id="csp-dialog-body"></div>
   </dialog>
 
+  <script src="testssl-import.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

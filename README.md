@@ -21,14 +21,14 @@
 - **Native Cross-Platform TLS / SSL Scanner (`testssl` Engine)** — 100% pure-Rust TLS & X.509 auditor (zero `bash` or `openssl` dependencies — runs standalone on macOS, Windows, and Linux). Enumerates accepted cipher suites, flags **`WEAK CIPHER`** and **`WEAK ALGORITHM`** (`CBC`, `HMAC-SHA1`, `Static RSA`, `DHE < 2048-bit`, `3DES`, `RC4`, `SSLv2/v3`, `TLS 1.0/1.1`), checks **HSTS**, validates X.509 chains (Self-Signed, Untrusted CA, Incomplete Chain, `> 398 days` validity, Expiry, strict `SAN` vs `FQDN`), and grades endpoints from `A+` to `F`.
 - **Interactive Block UI & Universal Inspector** — Every response header, directive, TLS check, cipher suite, X.509 attribute, cookie flag, warning, and missing header is rendered as color-coded block chips. Click any item to open an interactive breakdown with remediation guidance and one-click copy.
 - **Raw HTTP Syntax View** — Toggle `All Response Headers` between structured Block Chips and a syntax-highlighted raw HTTP response viewer with status-code coloring and one-click copy.
-- **Batch Domain & URL Scan** — Load target lists from `.txt` or `.csv` files (via file picker or drag-and-drop) or paste multiple targets. Bare domains automatically run dual `HTTP vs HTTPS` comparisons with live progress tracking and `Expand All` controls.
-- **File & Raw Header Import** — Drag and drop `.txt` / `.headers` / `.http` files or paste raw HTTP responses directly for offline header, CORS, cookie, and info-leak analysis.
+- **Batch Domain & URL Scan** — Load target lists from `.txt` or `.csv` files (via file picker or drag-and-drop) or paste multiple targets. Bare domains automatically run dual `HTTP vs HTTPS` comparisons with live progress tracking and `Expand All` controls. Enable **Scan TLS / SSL** to include a TLS audit per target.
+- **Offline File Import** — Analyze raw HTTP responses or import testssl.sh reports in JSON, CSV, HTML, LOG, and TXT, with grouped findings, original severity, inspection, export, and History.
 - **4 Side-by-Side Comparison Modes** — Compare header postures with an aligned `VS` scoreboard and live per-side `HTTP | HTTPS` protocol switcher tabs:
-  - **URL vs. URL** (independent custom headers & protocol tabs per target)
+  - **URL vs. URL** (independent custom headers, HTTP/HTTPS protocol tabs, and optional TLS / SSL comparison)
   - **URL vs. File / Raw**
   - **URL vs. Scan History**
   - **History vs. History**
-- **Grouped Scan History** — Persistent local scan log grouped by target URL with search filtering, multi-version timeline switching, and per-entry export.
+- **Grouped Scan History** — Persistent local HTTP, TLS, Compare, and imported report history grouped by target URL with search filtering, multi-version timeline switching, and per-entry export.
 - **Export Reports** — Export single, dual-protocol, batch, comparison, or historical reports to **JSON** or **Markdown**.
 - **System-Aware Dark & Light Themes** — Automatically follows OS color scheme with instant manual theme override.
 
@@ -91,3 +91,11 @@ HeaderLens evaluates responses across five core areas:
 ## Security Policy
 
 See [SECURITY.md](SECURITY.md) for supported versions, security architecture guarantees, and private vulnerability reporting instructions.
+
+### Import testssl.sh reports
+
+In **File Import**, browse, drop, or paste a testssl.sh report. Auto detection supports flat JSON (`-oj`), structured JSON (`-oJ`), CSV (`-oC`), HTML (`-oH`), and console LOG/TXT output. Select **testssl.sh report** explicitly for a plain-text excerpt without a testssl banner.
+
+Reports are processed offline and grouped by target and test category. Findings retain their source severity, CVE/CWE references, and hints; absent checks are not treated as passes. Console output without severity colors or labels is displayed as INFO. Imported findings can be exported to JSON/Markdown and reopened from History.
+
+Output formats follow the [testssl.sh documentation](https://github.com/testssl/testssl.sh/blob/3.2/doc/testssl.1.md#file-output-options).

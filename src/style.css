@@ -802,11 +802,13 @@ input[type="checkbox"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  flex-direction: column;
+  gap: 4px;
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .score-num { font-size: 1.7rem; font-weight: 700; line-height: 1; }
-.score-denom { font-size: 0.75rem; color: var(--text-muted); align-self: center; margin-top: 8px; }
+.score-denom { font-size: 0.75rem; line-height: 1; color: var(--text-muted); }
 
 .score-hero-body { flex: 1; min-width: 0; position: relative; }
 .score-hero-top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
@@ -1296,7 +1298,7 @@ input[type="checkbox"] {
 .compare-panel .score-ring-wrap,
 .compare-panel .score-ring { width: 76px; height: 76px; }
 .compare-panel .score-num { font-size: 1.25rem; }
-.compare-panel .score-denom { font-size: 0.66rem; margin-top: 4px; }
+.compare-panel .score-denom { font-size: 0.66rem; }
 .compare-panel .score-hero-top { gap: 10px; margin-bottom: 10px; }
 .compare-panel .grade-badge { width: 32px; height: 32px; font-size: 0.92rem; border-radius: 8px; }
 .compare-panel .score-hero-title { font-size: 0.9rem; }
@@ -1625,8 +1627,59 @@ input[type="checkbox"] {
 .dropzone-title { font-weight: 600; font-size: 0.92rem; margin-bottom: 3px; }
 .dropzone-sub { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px; }
 
-#file-label { margin-bottom: 10px; }
-#file-content { margin-bottom: 12px; }
+.file-import-fields {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(0, 2fr);
+  gap: 18px;
+  margin: 12px 0 20px;
+}
+.file-import-field { min-width: 0; }
+.file-import-field > label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.file-select-wrap { position: relative; }
+#file-format {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 40px 10px 14px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+#file-format:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18);
+}
+.file-select-wrap svg {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+#file-label { min-height: 42px; }
+.file-import-content { margin-bottom: 18px; }
+@media (max-width: 640px) {
+  .file-import-fields { grid-template-columns: 1fr; gap: 16px; }
+}
 
 /* ==========================================================================
    Empty states
@@ -2151,3 +2204,6 @@ dialog::backdrop {
 .compare-toolbar-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: wrap; }
 .compare-toolbar-options { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 #compare-result-views { margin-bottom: 16px; }
+
+.import-report-note { color: var(--text-muted); font-size: 0.82rem; margin: 12px 0 18px; }
+.csp-mini-chip.import-finding { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
