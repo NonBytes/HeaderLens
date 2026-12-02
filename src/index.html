@@ -144,6 +144,7 @@
           <textarea id="batch-urls" class="mono" placeholder="Enter domains or URLs, one per line (# comments ignored)&#10;example.com&#10;https://another.com" rows="6" spellcheck="false"></textarea>
           <div class="options-row">
             <label class="checkbox-label"><input type="checkbox" id="batch-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="batch-include-tls" class="visually-hidden-fallback" /> <span>Scan TLS / SSL</span></label>
             <button class="btn-text" id="batch-toggle-headers-btn" type="button">+ Custom Headers</button>
             <button id="batch-scan-btn" class="btn-primary push-right" type="button">Scan All</button>
           </div>
@@ -159,7 +160,7 @@
             </svg>
           </div>
           <p class="empty-title">Batch Domain &amp; URL Scan</p>
-          <p class="empty-sub">Load a target list file or paste domains/URLs above. Bare domains (e.g., <code class="mono">example.com</code>) automatically scan &amp; compare <strong>HTTP vs HTTPS</strong> side-by-side.</p>
+          <p class="empty-sub">Load a target list file or paste domains/URLs above. Bare domains (e.g., <code class="mono">example.com</code>) automatically scan &amp; compare <strong>HTTP vs HTTPS</strong> side-by-side. Enable <strong>Scan TLS / SSL</strong> to include a TLS audit for each target.</p>
         </div>
         <div id="batch-loading" class="loading-indicator hidden" aria-live="polite">
           <div class="spinner"></div>
@@ -209,11 +210,29 @@
 
       <!-- Compare -->
       <section id="tab-compare" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-compare" hidden>
-        <div class="compare-mode-tabs">
-          <button class="compare-mode active" data-mode="url" type="button">URL vs URL</button>
-          <button class="compare-mode" data-mode="file" type="button">URL vs File</button>
-          <button class="compare-mode" data-mode="history" type="button">URL vs History</button>
-          <button class="compare-mode" data-mode="hist-vs-hist" type="button">History vs History</button>
+        <div class="compare-toolbar">
+          <div class="compare-mode-tabs">
+            <button class="compare-mode active" data-mode="url" type="button">URL vs URL</button>
+            <button class="compare-mode" data-mode="file" type="button">URL vs File</button>
+            <button class="compare-mode" data-mode="history" type="button">URL vs History</button>
+            <button class="compare-mode" data-mode="hist-vs-hist" type="button">History vs History</button>
+          </div>
+          <div class="compare-toolbar-actions">
+            <div data-compare-options="url" class="compare-toolbar-options">
+              <label class="checkbox-label"><input type="checkbox" id="compare-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
+              <label class="checkbox-label"><input type="checkbox" id="compare-include-tls" class="visually-hidden-fallback" /> <span>Scan TLS / SSL</span></label>
+            </div>
+            <div data-compare-options="file" class="compare-toolbar-options hidden">
+              <label class="checkbox-label"><input type="checkbox" id="compare-file-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
+            </div>
+            <div data-compare-options="history" class="compare-toolbar-options hidden">
+              <label class="checkbox-label"><input type="checkbox" id="compare-hist-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
+            </div>
+            <button id="compare-btn" data-compare-action="url" class="btn-primary" type="button">Compare</button>
+            <button id="compare-file-btn" data-compare-action="file" class="btn-primary hidden" type="button">Compare</button>
+            <button id="compare-hist-btn" data-compare-action="history" class="btn-primary hidden" type="button">Compare</button>
+            <button id="compare-hvh-btn" data-compare-action="hist-vs-hist" class="btn-primary hidden" type="button">Compare</button>
+          </div>
         </div>
 
         <div id="compare-mode-url" class="compare-mode-content active">
@@ -236,10 +255,6 @@
               </div>
             </div>
           </div>
-          <div class="compare-actions">
-            <button id="compare-btn" class="btn-primary" type="button">Compare</button>
-            <label class="checkbox-label"><input type="checkbox" id="compare-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
-          </div>
         </div>
 
         <div id="compare-mode-file" class="compare-mode-content">
@@ -247,6 +262,10 @@
             <div class="compare-col">
               <label for="compare-file-url">URL</label>
               <input type="text" id="compare-file-url" class="mono" placeholder="example.com or https://example.com" spellcheck="false" />
+              <button class="btn-text mt-6" id="compare-file-toggle-headers-btn" type="button">+ Custom Headers</button>
+              <div id="compare-file-custom-headers-section" class="hidden mt-6">
+                <textarea id="compare-file-custom-headers" class="mono" placeholder="Authorization: Bearer token&#10;Cookie: session=xyz" rows="3" spellcheck="false"></textarea>
+              </div>
             </div>
             <div class="compare-vs">VS</div>
             <div class="compare-col">
@@ -255,14 +274,6 @@
               <textarea id="compare-file-content" class="mono" placeholder="HTTP/1.1 200 OK&#10;Content-Type: text/html&#10;..." rows="4" spellcheck="false"></textarea>
               <button id="compare-browse-btn" class="btn-small mt-6" type="button">Browse File…</button>
             </div>
-          </div>
-          <div class="compare-actions">
-            <button id="compare-file-btn" class="btn-primary" type="button">Compare</button>
-            <label class="checkbox-label"><input type="checkbox" id="compare-file-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
-            <button class="btn-text" id="compare-file-toggle-headers-btn" type="button">+ Custom Headers (URL)</button>
-          </div>
-          <div id="compare-file-custom-headers-section" class="hidden mt-8">
-            <textarea id="compare-file-custom-headers" class="mono" placeholder="Authorization: Bearer token&#10;Cookie: session=xyz" rows="3" spellcheck="false"></textarea>
           </div>
         </div>
 
@@ -283,10 +294,6 @@
               <div id="compare-hist-list" class="compare-hist-list"></div>
             </div>
           </div>
-          <div class="compare-actions">
-            <button id="compare-hist-btn" class="btn-primary" type="button">Compare</button>
-            <label class="checkbox-label"><input type="checkbox" id="compare-hist-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
-          </div>
         </div>
 
         <div id="compare-mode-hist-vs-hist" class="compare-mode-content">
@@ -303,9 +310,6 @@
               <div id="compare-hvh-list-b" class="compare-hist-list"></div>
             </div>
           </div>
-          <div class="compare-actions">
-            <button id="compare-hvh-btn" class="btn-primary" type="button">Compare</button>
-          </div>
         </div>
 
         <div id="compare-loading" class="loading-indicator hidden" aria-live="polite"><div class="spinner"></div><p>Scanning…</p></div>
@@ -316,6 +320,10 @@
               <button class="btn-small" id="export-compare-json-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export JSON</button>
               <button class="btn-small" id="export-compare-md-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export Markdown</button>
             </div>
+          </div>
+          <div id="compare-result-views" class="compare-proto-tabs hidden" role="tablist" aria-label="Comparison type">
+            <button type="button" role="tab" class="compare-proto-tab" data-compare-view="headers" aria-selected="true">HTTP Headers</button>
+            <button type="button" role="tab" class="compare-proto-tab" data-compare-view="tls" aria-selected="false">TLS / SSL</button>
           </div>
           <div class="compare-summary" id="compare-summary"></div>
           <div class="compare-grid">

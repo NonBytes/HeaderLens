@@ -2054,6 +2054,9 @@ dialog::backdrop {
   gap: 6px;
 }
 .csp-token {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2131,3 +2134,20 @@ dialog::backdrop {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Cipher names in inspector prose use the same blocks as observed values. */
+.tls-explanation-token {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  vertical-align: baseline;
+  margin: 3px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.compare-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.compare-toolbar .compare-mode-tabs { margin-bottom: 0; flex-wrap: wrap; }
+.compare-toolbar-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 16px; flex-wrap: wrap; }
+.compare-toolbar-options { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+#compare-result-views { margin-bottom: 16px; }

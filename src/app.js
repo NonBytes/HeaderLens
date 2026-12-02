@@ -442,6 +442,7 @@ function makeBatchFallbackError(url, err) {
 document.getElementById('batch-scan-btn').addEventListener('click', async () => {
   const targets = parseBatchTargets(document.getElementById('batch-urls').value);
   if (!targets.length) return;
+  const includeTls = document.getElementById('batch-include-tls').checked;
   const followRedirects = document.getElementById('batch-follow-redirects').checked;
   const headersText = document.getElementById('batch-custom-headers').value.trim();
   const customHeaders = headersText ? headersText.split('\n').filter(h => h.trim()) : [];
@@ -461,6 +462,12 @@ document.getElementById('batch-scan-btn').addEventListener('click', async () => 
       ? `Scanning ${i + 1} / ${targets.length} — ${target}…`
       : `Scanning ${i + 1} / ${targets.length} — ${target} (HTTP & HTTPS)…`;
     progressFill.style.width = `${(i / targets.length) * 100}%`;
+
+    if (includeTls) progressText.textContent += ' + TLS / SSL';
+    const tlsTarget = target.replace(/^http:\/\/([^/:]+):80(\/|$)/i, 'https://$1$2');
+    const tlsPending = includeTls
+      ? invoke('scan_tls', { target: tlsTarget }).catch(err => ({ target: tlsTarget, error: err.toString() }))
+      : Promise.resolve(null);
 
     if (hasScheme) {
       try {
@@ -487,6 +494,11 @@ document.getElementById('batch-scan-btn').addEventListener('click', async () => 
         try { await invoke('save_to_history', { url: httpsUrl, result: httpsRes }); } catch {}
       }
     }
+    if (includeTls) {
+      const tls = await tlsPending;
+      entries[entries.length - 1].tls = tls;
+      await saveTlsHistory(tls);
+    }
   }
   progressFill.style.width = '100%';
   batchResults = entries;
@@ -500,7 +512,7 @@ document.getElementById('export-batch-json-btn').addEventListener('click', async
 
 document.getElementById('export-batch-md-btn').addEventListener('click', async () => {
   if (!batchResults) return;
-  let md = '# HeaderLens — Batch Security Headers Report\n\n';
+  let md = '# HeaderLens — Batch Security Audit Report\n\n';
   for (const item of batchResults) {
     if (item.kind === 'dual') {
       md += `## ${item.target} (HTTP vs HTTPS)\n\n`;
@@ -527,6 +539,11 @@ document.getElementById('export-batch-md-btn').addEventListener('click', async (
           md += report + '\n---\n\n';
         } catch {}
       }
+    }
+    if (item.tls) {
+      md += `### TLS / SSL (${item.target})\n\n`;
+      if (item.tls.error) md += `Error: ${item.tls.error}\n\n`;
+      else md += (await invoke('export_tls_report', { result: item.tls, format: 'markdown' })) + '\n\n';
     }
   }
   downloadText(md, 'headerlens-batch-report.md', 'text/markdown');
@@ -893,6 +910,7 @@ document.querySelectorAll('.compare-mode').forEach(btn => {
     document.querySelectorAll('.compare-mode').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.compare-mode-content').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
+    document.querySelectorAll('[data-compare-action], [data-compare-options]').forEach(action => action.classList.toggle('hidden', (action.dataset.compareAction || action.dataset.compareOptions) !== btn.dataset.mode));
     document.getElementById(`compare-mode-${btn.dataset.mode}`).classList.add('active');
     document.getElementById('compare-results').classList.add('hidden');
     if (btn.dataset.mode === 'history') loadCompareHistoryPicker();
@@ -994,10 +1012,34 @@ document.getElementById('compare-hist-search').addEventListener('input', () => {
 document.getElementById('compare-hvh-search-a').addEventListener('input', renderHvhPickerA);
 document.getElementById('compare-hvh-search-b').addEventListener('input', renderHvhPickerB);
 
-async function scanCompareUrlSide(rawInput, followRedirects, customHeaders) {
+async function saveCompareHttpHistory(side) {
+  const scans = side.isDual ? [side.http, side.https] : [side];
+  for (const scan of scans) {
+    if (!scan.result || scan.result.error) continue;
+    try {
+      await invoke('save_to_history', { url: scan.label?.startsWith('file:') ? scan.label : scan.result.url || scan.label, result: scan.result });
+    } catch (err) { console.error('Failed to save Compare history:', err); }
+  }
+}
+
+async function scanCompareUrlSide(rawInput, followRedirects, customHeaders, includeTls = false) {
+  const target = rawInput.replace(/^http:\/\/([^/:]+):80(\/|$)/i, 'https://$1$2');
+  const [side, tls] = await Promise.all([
+    scanCompareHttpSide(rawInput, followRedirects, customHeaders),
+    includeTls ? invoke('scan_tls', { target }).catch(err => ({ target, error: err.toString() })) : Promise.resolve(null),
+  ]);
+  await saveCompareHttpHistory(side);
+  if (tls) {
+    side.tls = tls;
+    await saveTlsHistory(tls);
+  }
+  return side;
+}
+
+async function scanCompareHttpSide(rawInput, followRedirects, customHeaders) {
   const hasExplicitScheme = /^https?:\/\//i.test(rawInput);
   if (hasExplicitScheme) {
-    const result = await invoke('scan_url', { url: rawInput, followRedirects, customHeaders });
+    const result = await invoke('scan_url', { url: rawInput, followRedirects, customHeaders }).catch(err => makeBatchFallbackError(rawInput, err));
     return {
       isDual: false,
       label: result.final_url || rawInput,
@@ -1008,8 +1050,8 @@ async function scanCompareUrlSide(rawInput, followRedirects, customHeaders) {
   const httpUrl = `http://${cleanTarget}`;
   const httpsUrl = `https://${cleanTarget}`;
   const [httpRes, httpsRes] = await Promise.all([
-    invoke('scan_url', { url: httpUrl, followRedirects, customHeaders }),
-    invoke('scan_url', { url: httpsUrl, followRedirects, customHeaders }),
+    invoke('scan_url', { url: httpUrl, followRedirects, customHeaders }).catch(err => makeBatchFallbackError(httpUrl, err)),
+    invoke('scan_url', { url: httpsUrl, followRedirects, customHeaders }).catch(err => makeBatchFallbackError(httpsUrl, err)),
   ]);
   const defaultProto = httpsRes.error && !httpRes.error ? 'http' : 'https';
   return {
@@ -1049,9 +1091,35 @@ function buildCompareProtoTabsHTML(sideKey, side) {
     </div>`;
 }
 
+function renderCompareTlsState(sideA, sideB) {
+  const sides = [sideA, sideB];
+  const scores = sides.map(side => side.tls?.error ? null : side.tls?.score ?? null);
+  const diff = scores.every(score => score !== null) ? scores[0] - scores[1] : null;
+  const summary = sides.map((side, i) => `<div class="vs-side">
+    <div class="score-label">${esc(side.tls?.target || resolveCompareSide(side).label)}</div>
+    <div class="vs-score-row"><span class="score-value">${scores[i] === null ? 'ERR' : scores[i]}</span>
+    ${scores[i] === null ? '' : `<span class="grade-badge grade-sm">${esc(side.tls.grade)}</span>`}</div>
+    </div>`);
+  document.getElementById('compare-summary').innerHTML = summary[0]
+    + `<div class="compare-arrow"><div class="vs-badge">VS</div><div class="vs-diff">${diff === null ? 'TLS / SSL Error' : diff === 0 ? 'Equal' : diff > 0 ? `A +${diff}` : `B +${Math.abs(diff)}`}</div></div>` + summary[1];
+  sides.forEach((side, i) => {
+    document.getElementById(`compare-panel-${i === 0 ? 'a' : 'b'}`).innerHTML = renderBatchTls(side.tls || { error: 'TLS / SSL was not scanned.' });
+  });
+  document.getElementById('compare-loading').classList.add('hidden');
+  document.getElementById('compare-results').classList.remove('hidden');
+  requestAnimationFrame(alignComparePanels);
+}
+
 function renderCompareState() {
   if (!currentCompareState) return;
   const { sideA, sideB } = currentCompareState;
+  const hasTls = Boolean(sideA.tls || sideB.tls);
+  document.getElementById('compare-result-views').classList.toggle('hidden', !hasTls);
+  document.querySelectorAll('[data-compare-view]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.compareView === (currentCompareState.view || 'headers'))));
+  if (hasTls && currentCompareState.view === 'tls') {
+    renderCompareTlsState(sideA, sideB);
+    return;
+  }
   const curA = resolveCompareSide(sideA);
   const curB = resolveCompareSide(sideB);
 
@@ -1131,6 +1199,12 @@ function renderCompareState() {
 }
 
 document.getElementById('tab-compare').addEventListener('click', (e) => {
+  const viewButton = e.target.closest('[data-compare-view]');
+  if (viewButton && currentCompareState) {
+    currentCompareState.view = viewButton.dataset.compareView;
+    renderCompareState();
+    return;
+  }
   const protoTab = e.target.closest('.compare-proto-tab');
   if (!protoTab || !currentCompareState) return;
   const sideKey = protoTab.dataset.compareSide;
@@ -1197,6 +1271,7 @@ document.getElementById('compare-browse-btn').addEventListener('click', async ()
 
 function showCompareError(msg) {
   currentCompareState = null;
+  document.getElementById('compare-result-views').classList.add('hidden');
   document.getElementById('compare-loading').classList.add('hidden');
   document.getElementById('compare-results').classList.remove('hidden');
   document.getElementById('compare-summary').innerHTML = `<div class="error-message">${ICONS.alert}<span>${esc(msg)}</span></div>`;
@@ -1344,6 +1419,7 @@ document.getElementById('compare-btn').addEventListener('click', async () => {
   const urlA = document.getElementById('compare-url-a').value.trim();
   const urlB = document.getElementById('compare-url-b').value.trim();
   if (!urlA || !urlB) return;
+  const includeTls = document.getElementById('compare-include-tls').checked;
   const followRedirects = document.getElementById('compare-follow-redirects').checked;
   const parseHeaders = id => (document.getElementById(id).value.trim()).split('\n').filter(h => h.trim());
   const customHeadersA = parseHeaders('compare-custom-headers-a');
@@ -1354,8 +1430,8 @@ document.getElementById('compare-btn').addEventListener('click', async () => {
 
   try {
     const [sideA, sideB] = await Promise.all([
-      scanCompareUrlSide(urlA, followRedirects, customHeadersA),
-      scanCompareUrlSide(urlB, followRedirects, customHeadersB),
+      scanCompareUrlSide(urlA, followRedirects, customHeadersA, includeTls),
+      scanCompareUrlSide(urlB, followRedirects, customHeadersB, includeTls),
     ]);
     currentCompareState = { sideA, sideB };
     renderCompareState();
@@ -1383,6 +1459,7 @@ document.getElementById('compare-file-btn').addEventListener('click', async () =
     ]);
     resultB.url = label;
     resultB.final_url = label;
+    await saveCompareHttpHistory(makeSingleCompareSide(resultB, `file: ${label}`));
     currentCompareState = {
       sideA,
       sideB: makeSingleCompareSide(resultB, label),
@@ -1398,8 +1475,8 @@ document.getElementById('export-compare-json-btn').addEventListener('click', () 
   const curA = resolveCompareSide(currentCompareState.sideA);
   const curB = resolveCompareSide(currentCompareState.sideB);
   const payload = {
-    sideA: { label: curA.label, result: curA.result },
-    sideB: { label: curB.label, result: curB.result },
+    sideA: { label: curA.label, result: curA.result, ...(currentCompareState.sideA.tls ? { tls: currentCompareState.sideA.tls } : {}) },
+    sideB: { label: curB.label, result: curB.result, ...(currentCompareState.sideB.tls ? { tls: currentCompareState.sideB.tls } : {}) },
   };
   downloadText(JSON.stringify(payload, null, 2), 'headerlens-compare-report.json', 'application/json');
 });
@@ -1418,6 +1495,12 @@ document.getElementById('export-compare-md-btn').addEventListener('click', async
     md += curB.result.error
       ? `Error: ${curB.result.error}\n\n`
       : (await invoke('export_report', { result: curB.result, format: 'markdown' })) + '\n';
+    for (const [key, label] of [['sideA', 'A'], ['sideB', 'B']]) {
+      const tls = currentCompareState[key].tls;
+      if (!tls) continue;
+      md += `\n\n## Side ${label} — TLS / SSL (${tls.target})\n\n`;
+      md += tls.error ? `Error: ${tls.error}\n` : await invoke('export_tls_report', { result: tls, format: 'markdown' });
+    }
     downloadText(md, 'headerlens-compare-report.md', 'text/markdown');
   } catch (err) { console.error(err); }
 });
@@ -1950,6 +2033,38 @@ function renderRawTlsSyntax(rawSummary) {
   }).join('');
 }
 
+// Repeated checks share the same finding, evidence and severity in every section.
+const TLS_CHECK_PRACTICES = {
+  'Forward Secrecy (PFS)': 'BP-10-PFS-RSA',
+  'Diffie-Hellman (DHE) Prime Strength': 'BP-06-DHE-2048',
+  'Block Cipher Mode (CBC)': 'BP-04-CBC-MODE',
+  'MAC Algorithm (HMAC-SHA1 / MD5)': 'BP-05-SHA1-MAC',
+  'Weak Encryption Ciphers': 'BP-03-WEAK-CIPHER',
+  'CA Trust & Self-Signed Check': 'BP-07-CA-TRUST',
+  'Chain of Trust Completeness': 'BP-08-CERT-CHAIN',
+  'SAN vs FQDN Verification': 'BP-12-SAN-MATCH',
+  'Max Validity Period (<= 398 Days)': 'BP-09-MAX-398D',
+};
+
+function tlsPracticeStatus(bp) {
+  return bp.passed ? 'secure' : bp.severity === 'critical' ? 'insecure' : 'warning';
+}
+
+function renderTlsPracticeChips(bp, includeEvidence = !bp.passed) {
+  const cls = tlsStatusChipClass(tlsPracticeStatus(bp));
+  const evidence = [...new Set(bp.evidence || [])];
+  const showCipherList = !bp.passed && includeEvidence && evidence.length > 0
+    && ['BP-03-WEAK-CIPHER', 'BP-04-CBC-MODE', 'BP-05-SHA1-MAC', 'BP-10-PFS-RSA'].includes(bp.id);
+  const visibleEvidence = showCipherList ? evidence : evidence.slice(0, 4);
+  return (showCipherList ? '' : `<span class="csp-mini-chip ${cls}">${esc(bp.finding)}</span>`)
+    + (includeEvidence ? visibleEvidence.map(item => `<span class="csp-mini-chip ${cls}">${esc(item)}</span>`).join('')
+      + (!showCipherList && evidence.length > 4 ? `<span class="csp-mini-chip is-more">+${evidence.length - 4} more</span>` : '') : '');
+}
+
+function tlsPracticePayload(bp) {
+  return esc(JSON.stringify(bp));
+}
+
 function renderTlsResult(res) {
   const score = Number(res.score) || 0;
   const grade = res.grade || scoreGrade(score);
@@ -1959,6 +2074,7 @@ function renderTlsResult(res) {
   const offset = (circumference * (1 - clamped / 100)).toFixed(1);
 
   const bpList = res.best_practices || [];
+  const practiceFor = label => bpList.find(bp => bp.id === TLS_CHECK_PRACTICES[label]);
   const bpPassed = bpList.filter(b => b.passed).length;
   const bpFailed = bpList.length - bpPassed;
   const vulnFindings = (res.vulnerabilities || []).filter(v => v.vulnerable && v.severity !== 'info');
@@ -2035,19 +2151,19 @@ function renderTlsResult(res) {
   const offeredProtos = (res.protocols || []).filter(p => p.supported).map(p => p.protocol);
   const telemetryRows = [
     { key: 'endpoint', val: `${res.host}:${res.port} (${res.ip_address})`, chips: [`${res.host}:${res.port}`, res.ip_address], status: 'info', desc: 'Resolved TCP socket endpoint probed by the native TLS engine.' },
-    { key: 'strict-transport-security', val: hsts.present ? hsts.value : `Missing (${hsts.note})`, chips: hsts.present ? [hsts.value] : ['Missing HSTS Header', hsts.status_code ? `HTTP ${hsts.status_code}` : 'Not Set'], status: hsts.status || 'insecure', desc: hsts.note || 'HTTP Strict Transport Security (HSTS) header check over HTTPS.' },
+    { key: 'strict-transport-security', val: hsts.present ? hsts.value : `Missing (${hsts.note})`, chips: hsts.present ? [hsts.value] : ['Missing HSTS Header', hsts.status_code ? `HTTP ${hsts.status_code}` : 'Not Set'], status: !hsts.checked ? 'info' : hsts.status || 'insecure', desc: hsts.note || 'HTTP Strict Transport Security (HSTS) header check over HTTPS.' },
     { key: 'negotiated-protocol', val: res.negotiated_protocol, chips: [res.negotiated_protocol], status: protoModern ? 'secure' : 'insecure', desc: 'Highest TLS protocol version selected during standard handshake negotiation.' },
-    { key: 'negotiated-cipher', val: res.negotiated_cipher, chips: [res.negotiated_cipher, `ALPN: ${res.alpn}`], status: 'secure', desc: 'Active AEAD/symmetric cipher suite and ALPN protocol negotiated with the server.' },
-    { key: 'offered-protocols', val: offeredProtos.join(', ') || 'None', chips: offeredProtos.length ? offeredProtos : ['None'], status: offeredProtos.some(p => p === 'SSLv2' || p === 'SSLv3' || p === 'TLS 1.0' || p === 'TLS 1.1') ? 'warning' : 'secure', desc: 'All SSL/TLS protocol versions accepted by the target across individual ClientHello probes.' },
+    { key: 'negotiated-cipher', val: res.negotiated_cipher, chips: [res.negotiated_cipher, `ALPN: ${res.alpn}`], status: (res.cipher_checks || []).find(c => c.label === 'Negotiated Cipher Suite')?.status || 'info', desc: 'Active AEAD/symmetric cipher suite and ALPN protocol negotiated with the server.' },
+    { key: 'offered-protocols', val: offeredProtos.join(', ') || 'None', chips: offeredProtos.length ? offeredProtos : ['None'], status: offeredProtos.some(p => /^(SSLv?[23]|TLSv?1\.[01])$/.test(p.replace(/ /g, ''))) ? 'warning' : 'secure', desc: 'All SSL/TLS protocol versions accepted by the target across individual ClientHello probes.' },
     { key: 'accepted-ciphers', val: `${(res.accepted_ciphers || []).length} cipher suites enumerated`, chips: [`${(res.accepted_ciphers || []).length} total suites`], status: 'info', desc: 'Total distinct cipher suites accepted across all supported SSL/TLS versions.' },
   ];
   if (cert) {
     telemetryRows.push(
       { key: 'cert-subject', val: cert.common_name, chips: [cert.common_name, `${cert.sans.length} SANs`], status: cert.san_match ? 'secure' : 'insecure', desc: `Leaf X.509 Subject (${cert.subject}).` },
       { key: 'cert-issuer', val: `${cert.issuer}${cert.issuer_org ? ` (${cert.issuer_org})` : ''}`, chips: [cert.is_self_signed ? 'Self-Signed' : cert.issuer, cert.issuer_org].filter(Boolean), status: cert.trusted && !cert.is_self_signed ? 'secure' : 'insecure', desc: 'Issuing Certificate Authority (CA) that signed the server leaf certificate.' },
-      { key: 'cert-validity', val: `${cert.not_before} -> ${cert.not_after} (Lifespan: ${cert.validity_days}d, ${cert.days_remaining}d left)`, chips: [`Lifespan: ${cert.validity_days}d`, `${cert.days_remaining}d left`], status: (cert.is_expired || cert.exceeds_398_days) ? 'warning' : 'secure', desc: `Certificate validity window: ${cert.not_before} to ${cert.not_after} (${cert.validity_days} days total, max recommended <= 398 days).` },
+      { key: 'cert-validity', val: `${cert.not_before} -> ${cert.not_after} (Lifespan: ${cert.validity_days}d, ${cert.days_remaining}d left)`, chips: [`Lifespan: ${cert.validity_days}d`, `${cert.days_remaining}d left`], status: (cert.is_expired || cert.is_not_yet_valid) ? 'insecure' : (cert.exceeds_398_days || cert.days_remaining < 30) ? 'warning' : 'secure', desc: `Certificate validity window: ${cert.not_before} to ${cert.not_after} (${cert.validity_days} days total, max recommended <= 398 days).` },
       { key: 'cert-chain', val: cert.chain_complete ? `Complete (${(res.cert_chain || []).length} certs)` : cert.chain_issue, chips: [cert.chain_complete ? `Complete (${(res.cert_chain || []).length} certs)` : 'Incomplete Chain'], status: cert.chain_complete ? 'secure' : 'warning', desc: cert.chain_issue || 'Full X.509 Chain of Trust verification.' },
-      { key: 'cert-public-key', val: `${cert.key_algorithm} ${cert.key_bits}-bit (${cert.signature_algorithm})`, chips: [`${cert.key_algorithm} ${cert.key_bits}-bit`, cert.signature_algorithm], status: (cert.key_algorithm === 'RSA' && cert.key_bits > 0 && cert.key_bits < 2048) ? 'insecure' : 'secure', desc: 'Leaf certificate public key algorithm, bit strength, and CA signature hash algorithm.' },
+      { key: 'cert-public-key', val: `${cert.key_algorithm} ${cert.key_bits}-bit (${cert.signature_algorithm})`, chips: [`${cert.key_algorithm} ${cert.key_bits}-bit`, cert.signature_algorithm], status: ((cert.key_algorithm === 'RSA' && cert.key_bits > 0 && cert.key_bits < 2048) || /sha1|md5/i.test(cert.signature_algorithm || '')) ? 'insecure' : 'secure', desc: 'Leaf certificate public key algorithm, bit strength, and CA signature hash algorithm.' },
       { key: 'cert-sha256', val: cert.sha256_fingerprint, chips: [cert.sha256_fingerprint.slice(0, 47) + '…'], status: 'info', desc: 'Cryptographic SHA-256 digest of the DER-encoded leaf X.509 certificate.' }
     );
   }
@@ -2083,7 +2199,6 @@ function renderTlsResult(res) {
       const iconSvg = bp.passed ? ICONS.check : (bp.severity === 'critical' ? ICONS.xCircle : ICONS.zap);
       const stateCls = bp.passed ? 'is-good' : (bp.severity === 'critical' ? 'is-danger' : 'is-risk');
       const evList = bp.evidence || [];
-      const maxEv = 4;
 
       let weakBadge = '';
       let rowWeakCls = '';
@@ -2097,20 +2212,7 @@ function renderTlsResult(res) {
         }
       }
 
-      const evChipCls = bp.id === 'BP-03-WEAK-CIPHER' ? ' is-danger' : ' is-risk';
-      const evChips = !bp.passed
-        ? evList.slice(0, maxEv).map(ev => `<span class="csp-mini-chip${evChipCls}">${esc(ev)}</span>`).join('')
-          + (evList.length > maxEv ? `<span class="csp-mini-chip is-more">+${evList.length - maxEv} more</span>` : '')
-        : '';
-      const payloadJson = JSON.stringify({
-        id: bp.id,
-        passed: bp.passed,
-        severity: bp.severity,
-        finding: bp.finding,
-        evidence: evList,
-        description: bp.description,
-        remediation: bp.remediation,
-      });
+      const payloadJson = JSON.stringify(bp);
       return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls-bp" data-inspect-name="${esc(bp.title)}" data-inspect-value="${esc(bp.finding)}" data-inspect-extra="${esc(payloadJson)}" title="Click for full Thai VA description, evidence &amp; remediation">
         <div class="item-head">
           <span class="item-title">
@@ -2122,8 +2224,7 @@ function renderTlsResult(res) {
         <div class="result-value csp-summary-chips">
           <span class="csp-mini-chip ${stateCls}">${bp.passed ? 'PASS' : 'FAIL'}</span>
           ${weakBadge}
-          <span class="csp-mini-chip${bp.passed ? '' : ' is-rec'}">${esc(bp.finding)}</span>
-          ${evChips}
+          ${renderTlsPracticeChips(bp)}
         </div>
       </div>`;
     }));
@@ -2194,10 +2295,12 @@ function renderTlsResult(res) {
 
   // 3. Cipher Suites & Handshake Hardening Summary
   const handshakeChecks = (res.cipher_checks || []).filter(c => !c.label.startsWith('HSTS Header'));
-  html += renderSection('cyan', 'key', `Cipher & Key Exchange Summary (${handshakeChecks.length})`, handshakeChecks.map(c => {
+  html += renderSection('cyan', 'key', `Cipher & Key Exchange Summary (${handshakeChecks.length})`, handshakeChecks.map(original => {
+    const bp = practiceFor(original.label);
+    const c = bp ? { ...original, value: bp.finding, status: tlsPracticeStatus(bp) } : original;
     const chipCls = tlsStatusChipClass(c.status);
-    const iconCls = c.status === 'secure' ? 'ok' : c.status === 'insecure' ? 'bad' : '';
-    const iconSvg = c.status === 'secure' ? ICONS.check : c.status === 'insecure' ? ICONS.xCircle : ICONS.key;
+    const iconCls = c.status === 'secure' ? 'ok' : 'bad';
+    const iconSvg = c.status === 'secure' ? ICONS.check : c.status === 'insecure' ? ICONS.xCircle : ICONS.zap;
     let weakMark = '';
     let rowWeakCls = '';
     if (c.status === 'insecure' || c.status === 'warning') {
@@ -2209,17 +2312,22 @@ function renderTlsResult(res) {
         rowWeakCls = c.status === 'insecure' ? ' is-weak-cipher' : ' is-weak-alg';
       }
     }
-    return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(c.label)}" data-inspect-value="${esc(c.value)}" data-inspect-extra="${esc(c.status)}||Cipher &amp; Key Exchange Audit||${esc(c.detail)}" title="Click to inspect ${esc(c.label)}">
+    const cipherNames = bp ? (bp.passed ? [] : [...new Set(bp.evidence || [])]) : [...new Set((c.detail || '').match(/\b(?:TLS|SSL)_[A-Z0-9_]+\b/g) || [])]
+      .filter(cipher => !c.value.includes(cipher));
+    const cipherChips = cipherNames.slice(0, 4).map(cipher =>
+      `<span class="csp-mini-chip ${chipCls}">${esc(cipher)}</span>`
+    ).join('') + (cipherNames.length > 4 ? `<span class="csp-mini-chip is-more">+${cipherNames.length - 4} more</span>` : '');
+    return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="${bp ? 'tls-bp' : 'tls'}" data-inspect-name="${esc(c.label)}" data-inspect-value="${esc(c.value)}" data-inspect-extra="${bp ? tlsPracticePayload(bp) : `${esc(c.status)}||Cipher &amp; Key Exchange Audit||${esc(c.detail)}`}" title="Click to inspect ${esc(c.label)}">
       <div class="item-head">
         <span class="item-title">
           <span class="item-icon ${iconCls}">${iconSvg}</span>
           <span class="result-label">${esc(c.label)}</span>
         </span>
-        <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
+        <span class="csp-inspect-chip">${ICONS.search} Inspect${cipherNames.length > 1 ? ` (${cipherNames.length})` : ''}</span>
       </div>
       <div class="result-value csp-summary-chips">
         ${weakMark}
-        <span class="csp-mini-chip ${chipCls}">${esc(c.value)}</span>
+        ${bp ? renderTlsPracticeChips(bp) : `<span class="csp-mini-chip ${chipCls}">${esc(c.value)}</span>${cipherChips}`}
       </div>
     </div>`;
   }));
@@ -2460,11 +2568,13 @@ function renderTlsResult(res) {
       },
     ];
 
-    const renderedCertRows = certItems.map(item => {
+    const renderedCertRows = certItems.map(original => {
+      const bp = practiceFor(original.label);
+      const item = bp ? { ...original, val: bp.finding, status: tlsPracticeStatus(bp) } : original;
       const iconCls = item.status === 'secure' ? 'ok' : item.status === 'insecure' ? 'bad' : '';
       const iconSvg = item.status === 'secure' ? ICONS.check : item.status === 'insecure' ? ICONS.xCircle : ICONS.shield;
-      const chipsHTML = item.chips.map(c => `<span class="csp-mini-chip${c.cls ? ' ' + c.cls : ''}">${esc(c.text)}</span>`).join('');
-      return `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(item.label)}" data-inspect-value="${esc(item.val)}" data-inspect-extra="${esc(item.status)}||X.509 Leaf Certificate||${esc(item.desc)}" title="Click to inspect ${esc(item.label)}">
+      const chipsHTML = bp ? renderTlsPracticeChips(bp) : item.chips.map(c => `<span class="csp-mini-chip${c.cls ? ' ' + c.cls : ''}">${esc(c.text)}</span>`).join('');
+      return `<div class="result-item csp-clickable-row" tabindex="0" role="button" data-inspect-kind="${bp ? 'tls-bp' : 'tls'}" data-inspect-name="${esc(item.label)}" data-inspect-value="${esc(item.val)}" data-inspect-extra="${bp ? tlsPracticePayload(bp) : `${esc(item.status)}||X.509 Leaf Certificate||${esc(item.desc)}`}" title="Click to inspect ${esc(item.label)}">
         <div class="item-head">
           <span class="item-title">
             <span class="item-icon ${iconCls}">${iconSvg}</span>
@@ -2604,6 +2714,21 @@ function buildResultOverviewChips(res) {
   return chips.join('');
 }
 
+function renderBatchTlsBadge(tls) {
+  if (!tls) return '';
+  return tls.error
+    ? '<span class="csp-mini-chip is-danger">TLS / SSL: Error</span>'
+    : `<span class="csp-mini-chip ${tlsStatusChipClass(tls.grade === 'F' ? 'insecure' : tls.score >= 85 ? 'secure' : 'warning')}">TLS / SSL ${tls.score} · ${esc(tls.grade)}</span>`;
+}
+
+function renderBatchTls(tls) {
+  if (!tls) return '';
+  const body = tls.error
+    ? `<div class="error-message">${ICONS.alert}<span>${esc(tls.error)}</span></div>`
+    : renderTlsResult(tls);
+  return `<div class="scan-tls-divider"><span class="scan-tls-divider-title">${ICONS.lock} TLS / SSL Audit</span></div>${body}`;
+}
+
 function renderBatchHTML(entries) {
   let dualCount = 0;
   let errorCount = 0;
@@ -2631,9 +2756,10 @@ function renderBatchHTML(entries) {
     <div class="batch-summary-bar">
       <div class="batch-summary-pills">
         <span class="metric-pill mp-neutral">${ICONS.globe} ${entries.length} Target${entries.length === 1 ? '' : 's'}</span>
+        ${entries.some(item => item.tls) ? `<span class="metric-pill mp-neutral">${ICONS.lock} ${entries.filter(item => item.tls && !item.tls.error).length}/${entries.filter(item => item.tls).length} TLS / SSL completed</span>` : ''}
         ${dualCount > 0 ? `<span class="metric-pill mp-neutral">${ICONS.shield} ${dualCount} HTTP vs HTTPS</span>` : ''}
-        ${primaryScores.length > 0 ? `<span class="metric-pill ${avgCls}">${ICONS.activity} Avg Score: ${avgScore}/100</span>` : ''}
-        ${errorCount > 0 ? `<span class="metric-pill mp-red">${ICONS.xCircle} ${errorCount} Failed</span>` : ''}
+        ${primaryScores.length > 0 ? `<span class="metric-pill ${avgCls}">${ICONS.activity} Avg HTTP Score: ${avgScore}/100</span>` : ''}
+        ${errorCount > 0 ? `<span class="metric-pill mp-red">${ICONS.xCircle} ${errorCount} HTTP Failed</span>` : ''}
       </div>
       <button type="button" class="btn-small" id="batch-expand-all-btn">Expand All</button>
     </div>`;
@@ -2691,6 +2817,7 @@ function renderBatchHTML(entries) {
               <span class="csp-mini-chip ${chipHttp}">HTTP ${resHttp.error ? 'ERR' : `${sHttp} · ${scoreGrade(sHttp)}`}</span>
               <span class="csp-mini-chip ${chipHttps}">HTTPS ${resHttps.error ? 'ERR' : `${sHttps} · ${scoreGrade(sHttps)}`}</span>
               <span class="csp-mini-chip is-more">${esc(diffLabel)}</span>
+              ${renderBatchTlsBadge(item.tls)}
               <span class="chevron">${ICONS.chevron}</span>
             </div>
           </div>
@@ -2700,6 +2827,7 @@ function renderBatchHTML(entries) {
           ${resHttp.error && resHttps.error
             ? `<div class="error-message">${ICONS.alert}<span>HTTP: ${esc(resHttp.error)} | HTTPS: ${esc(resHttps.error)}</span></div>`
             : renderDualProtocolComparison(item, `batch-split-${i}`)}
+          ${renderBatchTls(item.tls)}
         </div>`;
     } else {
       const result = item.result || item;
@@ -2720,6 +2848,7 @@ function renderBatchHTML(entries) {
                 ? '<span class="csp-mini-chip is-danger">Error</span>'
                 : `<span class="csp-mini-chip">HTTP ${result.status_code}</span>`}
               <span class="csp-mini-chip ${chipCls}">Score ${score} · ${scoreGrade(score)}</span>
+              ${renderBatchTlsBadge(item.tls)}
               <span class="chevron">${ICONS.chevron}</span>
             </div>
           </div>
@@ -2729,6 +2858,7 @@ function renderBatchHTML(entries) {
           ${result.error
             ? `<div class="error-message">${ICONS.alert}<span>${esc(result.error)}</span></div>`
             : renderSingleResult(result)}
+          ${renderBatchTls(item.tls)}
         </div>`;
     }
   });
@@ -3408,6 +3538,15 @@ function renderBreakdownCards(cards) {
   }).join('');
 }
 
+function renderTlsExplanation(text, tokenClass) {
+  // Escape prose and cipher names separately; never interpret scanner text as HTML.
+  return text.split(/(\b(?:TLS|SSL)_[A-Z0-9_]+\b)/g).map(part =>
+    /^(?:TLS|SSL)_[A-Z0-9_]+$/.test(part)
+      ? `<span class="csp-token tls-explanation-token ${tokenClass}">${esc(part)}</span>`
+      : esc(part)
+  ).join('');
+}
+
 function openHeaderModal({ kind, name, value, extra }) {
   const dialog = document.getElementById('csp-dialog');
   if (!dialog) return;
@@ -3649,6 +3788,12 @@ function openHeaderModal({ kind, name, value, extra }) {
     const valueParts = value.includes(' | ')
       ? value.split(' | ').map(s => s.trim()).filter(Boolean)
       : [value];
+    const observedCiphers = [...new Set(explanation.match(/\b(?:TLS|SSL)_[A-Z0-9_]+\b/g) || [])];
+    const detailTokens = [...new Set([...valueParts, ...observedCiphers])];
+    if (observedCiphers.length) {
+      currentCopyPayload = `${name}: ${value}\n${observedCiphers.join('\n')}`;
+    }
+
 
     const tokCls = status === 'secure'
       ? 'tok-strict'
@@ -3661,13 +3806,13 @@ function openHeaderModal({ kind, name, value, extra }) {
     bodyEl.innerHTML = `
       <div class="inspector-overview">
         <div class="inspector-overview-label">Technical Explanation</div>
-        <div class="inspector-overview-text">${esc(explanation)}</div>
+        <div class="inspector-overview-text">${renderTlsExplanation(explanation, tokCls)}</div>
       </div>
       ${renderBreakdownCards([{
         label: name,
         desc: 'Observed cryptographic or certificate state during active TLS probing.',
         status: status === 'secure' ? 'secure' : (status === 'insecure' || status === 'critical') ? 'critical' : status === 'warning' ? 'warning' : '',
-        tokens: valueParts.map(vp => ({ token: vp, cls: tokCls, note: '' })),
+        tokens: detailTokens.map(vp => ({ token: vp, cls: tokCls, note: '' })),
       }])}`;
 
     if (!dialog.open) dialog.showModal();

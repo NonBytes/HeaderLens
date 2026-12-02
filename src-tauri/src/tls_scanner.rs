@@ -1262,16 +1262,35 @@ async fn resolve_reachable_addr(host: &str, port: u16) -> Result<SocketAddr, Str
     let mut ordered: Vec<SocketAddr> = resolved.iter().copied().filter(|a| a.is_ipv4()).collect();
     ordered.extend(resolved.iter().copied().filter(|a| a.is_ipv6()));
 
-    for candidate in &ordered {
-        if let Ok(Ok(_stream)) = timeout(Duration::from_millis(2200), TcpStream::connect(*candidate)).await {
-            return Ok(*candidate);
-        }
-    }
+    connect_reachable_addr(&ordered, Duration::from_secs(6))
+        .await
+        .map_err(|error| format!("TLS target {}:{} — {}", host, port, error))
+}
 
-    Err(format!(
-        "TCP connection to {}:{} ({}) timed out or was refused",
-        host, port, ordered[0]
-    ))
+async fn connect_reachable_addr(
+    candidates: &[SocketAddr],
+    connect_timeout: Duration,
+) -> Result<SocketAddr, String> {
+    let mut pending = candidates.to_vec();
+    let mut failures = Vec::new();
+    // Retry only timed-out connections once; explicit refusals are reported immediately.
+    for attempt in 0..2 {
+        let mut retry = Vec::new();
+        for candidate in &pending {
+            match timeout(connect_timeout, TcpStream::connect(*candidate)).await {
+                Ok(Ok(_stream)) => return Ok(*candidate),
+                Ok(Err(error)) => failures.push(format!("{}: {}", candidate, error)),
+                Err(_) if attempt == 0 => retry.push(*candidate),
+                Err(_) => failures.push(format!(
+                    "{}: TCP connection timed out after two attempts ({} seconds each)",
+                    candidate, connect_timeout.as_secs()
+                )),
+            }
+        }
+        if retry.is_empty() { break; }
+        pending = retry;
+    }
+    Err(format!("Could not establish TCP connection: {}", failures.join("; ")))
 }
 
 pub async fn scan_tls(raw_target: &str) -> TlsScanResult {
@@ -2303,6 +2322,22 @@ fn error_tls_result(raw: &str, host: &str, port: u16, msg: String) -> TlsScanRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn test_connect_reachable_addr_falls_back_to_next_address() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let reachable = listener.local_addr().unwrap();
+        let refused = "127.0.0.1:0".parse().unwrap();
+        assert_eq!(connect_reachable_addr(&[refused, reachable], Duration::from_secs(1)).await.unwrap(), reachable);
+    }
+
+    #[tokio::test]
+    async fn test_connect_reachable_addr_reports_actual_failure() {
+        let refused = "127.0.0.1:0".parse().unwrap();
+        let error = connect_reachable_addr(&[refused], Duration::from_secs(1)).await.unwrap_err();
+        assert!(error.contains("127.0.0.1:0"));
+        assert!(!error.contains("timed out"));
+    }
 
     #[test]
     fn test_host_port_parsing() {
