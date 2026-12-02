@@ -130,7 +130,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-::selection { background: rgba(var(--accent-rgb), 0.28); color: var(--text); }
+::selection { background: rgb(var(--accent-rgb) / 0.28); color: var(--text); }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -293,6 +293,10 @@ main { padding-top: 22px; }
 .input-group input, .input-group textarea { flex: 1; }
 
 input[type="text"], textarea {
+  caret-color: var(--text);
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
   background: var(--bg-inset);
   border: 1px solid var(--border);
   color: var(--text);

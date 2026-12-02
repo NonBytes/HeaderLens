@@ -1,14 +1,22 @@
 use crate::scanner::ScanResult;
+use crate::tls_scanner::TlsScanResult;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HistoryResult {
+    Http(ScanResult),
+    Tls(TlsScanResult),
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HistoryEntry {
     pub id: String,
     pub url: String,
     pub timestamp: String,
-    pub result: ScanResult,
+    pub result: HistoryResult,
 }
 
 fn history_path() -> PathBuf {
@@ -77,4 +85,37 @@ pub fn delete_entry(id: &str) -> Result<(), String> {
 pub fn clear_history() -> Result<(), String> {
     let path = history_path();
     fs::write(&path, "[]").map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_http_and_tls_history_round_trip_together() {
+        let http = serde_json::json!({
+            "id": "legacy", "url": "https://example.com", "timestamp": "2026-12-01T00:00:00Z",
+            "result": crate::scanner::scan_file("HTTP/1.1 200 OK\r\nX-Frame-Options: DENY\r\n")
+        });
+        let tls = serde_json::json!({
+            "id": "tls", "url": "example.com", "timestamp": "2026-12-01T00:00:01Z",
+            "result": {
+                "target": "example.com", "host": "example.com", "port": 443,
+                "ip_address": "127.0.0.1", "score": 95, "grade": "A",
+                "negotiated_protocol": "TLS 1.3", "negotiated_cipher": "TLS_AES_128_GCM_SHA256",
+                "alpn": "h2", "dhe_bits": null,
+                "hsts": {"checked": true, "status_code": 200, "present": true,
+                    "value": "max-age=31536000", "max_age": 31536000,
+                    "include_subdomains": false, "preload": false, "status": "secure", "note": ""},
+                "best_practices": [], "protocols": [], "cipher_checks": [],
+                "accepted_ciphers": [], "vulnerabilities": [], "certificate": null,
+                "cert_chain": [], "raw_summary": "TLS audit", "error": null
+            }
+        });
+        let original = serde_json::json!([tls, http]);
+        let entries: Vec<HistoryEntry> = serde_json::from_value(original.clone()).unwrap();
+        assert!(matches!(entries[0].result, HistoryResult::Tls(_)));
+        assert!(matches!(entries[1].result, HistoryResult::Http(_)));
+        assert_eq!(serde_json::to_value(entries).unwrap(), original);
+    }
 }

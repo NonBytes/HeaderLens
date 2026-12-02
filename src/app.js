@@ -1,5 +1,17 @@
 const { invoke } = window.__TAURI__.core;
 
+// Keep Select All inside the focused editor in the native webview.
+// Leave selection rendering and caret movement to the browser.
+document.addEventListener('keydown', (event) => {
+  const editor = event.target;
+  if (!(editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement)) return;
+  if (editor instanceof HTMLInputElement && !['text', 'search', 'url', 'email', 'tel', 'password'].includes(editor.type)) return;
+  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
+    event.preventDefault();
+    editor.select();
+  }
+});
+
 // --- Inline SVG icons (offline, no external assets) ---
 
 const svgWrap = (paths) =>
@@ -224,6 +236,7 @@ async function scanSingle() {
         ? `<div class="error-message">${ICONS.alert}<span>${esc(result.error)}</span></div>`
         : renderSingleResult(result);
       showResults('scan', tlsRes ? renderCombinedScanWithTls(headersHTML, tlsRes, 'HTTP Headers') : headersHTML);
+      await saveTlsHistory(tlsRes);
       if (!result.error) {
         await invoke('save_to_history', { url: rawInput, result });
       }
@@ -268,6 +281,7 @@ async function scanSingle() {
       alignPanelElements(document.getElementById('scan-split-http'), document.getElementById('scan-split-https'));
     });
 
+    await saveTlsHistory(tlsRes);
     if (!httpRes.error) {
       try { await invoke('save_to_history', { url: httpUrl, result: httpRes }); } catch {}
     }
@@ -288,6 +302,13 @@ document.getElementById('tls-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') scanTls();
 });
 
+async function saveTlsHistory(result) {
+  if (!result || result.error) return;
+  try {
+    await invoke('save_to_history', { url: result.target, result });
+  } catch (err) { console.error('Failed to save TLS history:', err); }
+}
+
 async function scanTls() {
   const rawInput = document.getElementById('tls-input').value.trim();
   if (!rawInput) return;
@@ -303,6 +324,7 @@ async function scanTls() {
     }
     if (titleEl) titleEl.textContent = `Results — ${result.host}:${result.port}`;
     showResults('tls', renderTlsResult(result));
+    await saveTlsHistory(result);
   } catch (err) {
     tlsResult = null;
     showError('tls', err.toString());
@@ -923,7 +945,7 @@ function renderHistoryPickerItems(listEl, searchInputEl, entries, getSelected, o
 
 async function loadCompareHistoryPicker() {
   try {
-    compareHistoryCache = await invoke('get_history');
+    compareHistoryCache = (await invoke('get_history')).filter(e => !isTlsHistory(e));
     renderCompareHistPicker(compareHistoryCache);
   } catch (err) { console.error(err); }
 }
@@ -940,7 +962,7 @@ function renderCompareHistPicker(entries) {
 
 async function loadHistVsHistPickers() {
   try {
-    compareHistoryCache = await invoke('get_history');
+    compareHistoryCache = (await invoke('get_history')).filter(e => !isTlsHistory(e));
     renderHvhPickerA();
     renderHvhPickerB();
   } catch (err) { console.error(err); }
@@ -1440,6 +1462,18 @@ async function loadHistory() {
   } catch (err) { console.error(err); }
 }
 
+function isTlsHistory(entry) {
+  return typeof entry.result.host === 'string' && Array.isArray(entry.result.protocols);
+}
+
+function historyScore(entry) {
+  return entry.result.error ? 0 : isTlsHistory(entry) ? Number(entry.result.score) || 0 : calculateScore(entry.result);
+}
+
+function renderHistoryResult(entry) {
+  return isTlsHistory(entry) ? renderTlsResult(entry.result) : renderSingleResult(entry.result);
+}
+
 function renderHistoryList(history) {
   const container = document.getElementById('history-list');
   const query = (document.getElementById('history-search').value || '').toLowerCase();
@@ -1454,14 +1488,14 @@ function renderHistoryList(history) {
 
   const groups = new Map();
   for (const entry of filtered) {
-    const key = entry.url;
+    const key = JSON.stringify([isTlsHistory(entry) ? 'tls' : 'http', entry.url]);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(entry);
   }
 
   const latestScores = [];
   for (const [, entries] of groups) {
-    if (!entries[0].result.error) latestScores.push(calculateScore(entries[0].result));
+    if (!entries[0].result.error) latestScores.push(historyScore(entries[0]));
   }
   const avgScore = latestScores.length
     ? Math.round(latestScores.reduce((a, b) => a + b, 0) / latestScores.length)
@@ -1477,19 +1511,23 @@ function renderHistoryList(history) {
       </div>
     </div>`;
 
-  for (const [url, entries] of groups) {
+  for (const [groupKey, entries] of groups) {
     const latest = entries[0];
-    const score = latest.result.error ? 0 : calculateScore(latest.result);
+    const url = latest.url;
+    const isTls = isTlsHistory(latest);
+    const score = historyScore(latest);
     const chipCls = scoreToChipClass(score, Boolean(latest.result.error));
     const isFile = url.startsWith('file:') || latest.result.final_url === '(file)';
     const isHttps = /^https:\/\//i.test(url);
-    const protoBadge = isFile
+    const protoBadge = isTls
+      ? '<span class="proto-badge proto-https">TLS / SSL</span>'
+      : isFile
       ? '<span class="proto-badge">FILE</span>'
       : `<span class="proto-badge ${isHttps ? 'proto-https' : 'proto-http'}">${isHttps ? 'HTTPS' : 'HTTP'}</span>`;
     const countBadge = entries.length > 1 ? `<span class="csp-mini-chip is-more">${entries.length} scans</span>` : '';
 
     html += `
-      <div class="history-group" data-url="${esc(url)}">
+      <div class="history-group" data-url="${esc(groupKey)}">
         <div class="history-entry" data-id="${esc(latest.id)}">
           <div class="batch-head-top">
             <div class="batch-head-left">
@@ -1500,14 +1538,14 @@ function renderHistoryList(history) {
             <div class="batch-head-right">
               ${latest.result.error
                 ? '<span class="csp-mini-chip is-danger">Error</span>'
-                : `<span class="csp-mini-chip">HTTP ${latest.result.status_code}</span>`}
+                : `<span class="csp-mini-chip">${isTls ? '' : 'HTTP '}${isTls ? esc(latest.result.negotiated_protocol || 'TLS') : latest.result.status_code}</span>`}
               <span class="csp-mini-chip ${chipCls}">Score ${score} · ${scoreGrade(score)}</span>
               <span class="csp-mini-chip">${esc(formatDate(latest.timestamp))}</span>
               <button class="history-delete" type="button" onclick="event.stopPropagation(); deleteHistoryEntry('${esc(latest.id)}')" title="Delete entry" aria-label="Delete entry">${ICONS.trash}</button>
               <span class="chevron">${ICONS.chevron}</span>
             </div>
           </div>
-          <div class="batch-head-chips">${buildResultOverviewChips(latest.result)}</div>
+          <div class="batch-head-chips">${isTls ? `<span class="csp-mini-chip">${esc(latest.result.negotiated_cipher)}</span>` : buildResultOverviewChips(latest.result)}</div>
         </div>
       </div>`;
   }
@@ -1543,7 +1581,7 @@ function renderHistoryList(history) {
       if (entries.length > 1) {
         versionsHTML = `<div class="history-versions"><span class="versions-label">Versions:</span>`;
         entries.forEach(e => {
-          const s = e.result.error ? 0 : calculateScore(e.result);
+          const s = historyScore(e);
           const c = s >= 70 ? 'status-secure' : s >= 40 ? 'status-warning' : 'status-insecure';
           const active = e.id === currentEntry.id ? ' version-active' : '';
           versionsHTML += `<button class="version-btn${active}" type="button" data-version-id="${esc(e.id)}"><span class="${c}">${s} · ${scoreGrade(s)}</span> · ${esc(formatDate(e.timestamp))}</button>`;
@@ -1561,7 +1599,7 @@ function renderHistoryList(history) {
             <button class="btn-small hist-export-md-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export Markdown</button>
           </div>
         </div>
-        <div class="history-detail-content">${renderSingleResult(currentEntry.result)}</div>`;
+        <div class="history-detail-content">${renderHistoryResult(currentEntry)}</div>`;
 
       group.insertAdjacentElement('afterend', detail);
 
@@ -1573,20 +1611,20 @@ function renderHistoryList(history) {
           activeHistoryId = vEntry.id;
           detail.querySelectorAll('.version-btn').forEach(b => b.classList.remove('version-active'));
           btn.classList.add('version-active');
-          detail.querySelector('.history-detail-content').innerHTML = renderSingleResult(vEntry.result);
+          detail.querySelector('.history-detail-content').innerHTML = renderHistoryResult(vEntry);
         });
       });
 
       detail.querySelector('.hist-export-json-btn').addEventListener('click', async () => {
         try {
-          const report = await invoke('export_report', { result: currentEntry.result, format: 'json' });
+          const report = await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'json' });
           downloadText(report, 'headerlens-history-report.json', 'application/json');
         } catch (err) { console.error(err); }
       });
 
       detail.querySelector('.hist-export-md-btn').addEventListener('click', async () => {
         try {
-          const report = await invoke('export_report', { result: currentEntry.result, format: 'markdown' });
+          const report = await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'markdown' });
           downloadText(report, 'headerlens-history-report.md', 'text/markdown');
         } catch (err) { console.error(err); }
       });
