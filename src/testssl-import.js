@@ -75,14 +75,22 @@
       let plain = text;
       if (/^\s*(?:<!doctype\s+html|<html\b|<pre\b)/i.test(text) || /<body\b/i.test(text)) {
         format = 'html';
-        plain = text.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '');
+        let prev;
+        do {
+          prev = plain;
+          plain = plain.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, '');
+        } while (plain !== prev);
         const pre = [...plain.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi)];
         if (pre.length) plain = pre.map(match => match[1]).join('\n');
         plain = plain.replace(/<span\b([^>]*)>/gi, (_tag, attrs) => {
           const color = (attrs.match(/color\s*:\s*(#[0-9a-f]{6})/i) || [])[1]?.toLowerCase();
           const map = { '#008817': 'OK', '#a86437': 'LOW', '#c05600': 'MEDIUM', '#e52207': /font-weight\s*:\s*bold/i.test(attrs) ? 'CRITICAL' : 'HIGH', '#cd00cd': 'WARN', '#be32d0': 'WARN' };
           return map[color] ? `[[SEVERITY:${map[color]}]]` : '';
-        }).replace(/<br\b[^>]*>|<\/(?:div|p|tr|h[1-6])\s*>/gi, '\n').replace(/<[^>]*>/g, '');
+        }).replace(/<br\b[^>]*>|<\/(?:div|p|tr|h[1-6])\s*>/gi, '\n');
+        do {
+          prev = plain;
+          plain = plain.replace(/<[^>]*>/g, '');
+        } while (plain !== prev);
         const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
         plain = plain.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (match, code) => {
           if (code[0] !== '#') return entities[code.toLowerCase()] || match;
