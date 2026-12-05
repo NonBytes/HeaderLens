@@ -18,7 +18,7 @@
 ## Highlights
 
 - **HTTP Security Headers** — Single-URL or automatic dual `HTTP vs. HTTPS` scans across 11 security headers, CORS, `Set-Cookie` hardening, and server banner leaks, with interactive block chips, raw HTTP syntax view, and remediation guidance.
-- **Native Pure-Rust TLS/SSL Scanner** — Cross-platform `testssl.sh`-parity auditor with zero `bash` or `openssl` dependencies, grading endpoints `A+` to `F`.
+- **Native Pure-Rust TLS/SSL Scanner** — `testssl.sh`-parity auditor with zero `bash` or `openssl` dependencies, grading endpoints `A+` to `F`.
 - **Pure-Rust PQC Engine** — Real TLS 1.3 handshakes and probes (`Auto`, `PQC Only`, `Classical Only` KX modes) with a dedicated **PQC Readiness Assessment**, including FIPS 204 / FIPS 205 signature verification of the certificate the server actually serves.
 - **Batch, Compare, CLI & History** — Batch `.txt`/`.csv` scanning with STARTTLS &amp; KX mode selection, 4 side-by-side comparison modes (`URL vs. URL`, `URL vs. File / Raw`, `URL vs. History`, `History vs. History`) with Compare PQC Diff, offline `testssl.sh` / raw HTTP import, grouped scan history, `headerlens-cli` headless scanning, JSON/Markdown/HTML/SARIF export, and system-aware dark/light themes.
 

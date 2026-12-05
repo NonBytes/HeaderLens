@@ -292,7 +292,7 @@ async function scanSingle() {
   }
 }
 
-// --- TLS / SSL Native Scanner (Cross-Platform testssl Engine) ---
+// --- TLS / SSL Native Scanner (testssl Engine) ---
 
 document.getElementById('tls-scan-btn').addEventListener('click', scanTls);
 document.getElementById('tls-input').addEventListener('keydown', e => {
