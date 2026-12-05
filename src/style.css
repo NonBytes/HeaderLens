@@ -2443,40 +2443,31 @@ dialog.guide-dialog[open] {
   color: var(--text-muted);
 }
 
+/* The card already supplies the frame and the tone rail, so the preview inside is a tinted
+   panel only - a second border and a second left rail here just read as a duplicated box. */
 .guide-sample {
   margin-top: 9px;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border);
-  border-left-width: 3px;
+  border: 0;
   background: var(--bg-inset);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 .guide-sample-green {
-  border-color: rgba(var(--green-rgb), 0.28);
-  border-left-color: var(--green);
-  background: rgba(var(--green-rgb), 0.05);
+  background: rgba(var(--green-rgb), 0.07);
 }
 .guide-sample-amber {
-  border-color: rgba(var(--yellow-rgb), 0.3);
-  border-left-color: var(--yellow);
-  background: rgba(var(--yellow-rgb), 0.05);
+  background: rgba(var(--yellow-rgb), 0.07);
 }
 .guide-sample-red {
-  border-color: rgba(var(--red-rgb), 0.3);
-  border-left-color: var(--red);
-  background: rgba(var(--red-rgb), 0.05);
+  background: rgba(var(--red-rgb), 0.07);
 }
 .guide-sample-cyan {
-  border-color: rgba(var(--cyan-rgb), 0.3);
-  border-left-color: var(--cyan);
-  background: rgba(var(--cyan-rgb), 0.05);
+  background: rgba(var(--cyan-rgb), 0.07);
 }
 .guide-sample-neutral {
-  border-color: var(--border);
-  border-left-color: var(--text-muted);
   background: var(--bg-inset);
 }
 
