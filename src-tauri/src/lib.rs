@@ -55,6 +55,8 @@ async fn batch_scan(
                 final_url: String::new(),
                 status_code: 0,
                 http_version: String::new(),
+                followed_redirects: false,
+                redirect_chain: Vec::new(),
                 transport_security: Vec::new(),
                 cors: Vec::new(),
                 cookie_warnings: Vec::new(),
@@ -62,6 +64,7 @@ async fn batch_scan(
                 missing_headers: Vec::new(),
                 warnings: Vec::new(),
                 all_headers: std::collections::HashMap::new(),
+                peer_ip: None,
                 error: Some(format!("Task failed: {}", e)),
             }),
         }

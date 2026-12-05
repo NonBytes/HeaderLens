@@ -604,6 +604,7 @@ fn build_pqc_client_hello(host: &str, spec: PqcGroupSpec, include_key_share: boo
     }
 }
 
+#[cfg(test)]
 fn build_pqc_sig_client_hello(host: &str, spec: PqcSigSpec) -> Vec<u8> {
     let groups = [0x001d, 0x0017];
     let sigs = [spec.id];
@@ -686,12 +687,8 @@ async fn send_pqc_probe(addr: SocketAddr, packet: Vec<u8>, target_group_id: u16)
     }
 }
 
-async fn probe_single_pqc_sig(addr: SocketAddr, host: &str, spec: PqcSigSpec) -> Option<&'static str> {
-    let pkt = build_pqc_sig_client_hello(host, spec);
-    match send_client_hello_probe(addr, pkt).await {
-        RawHelloReply::ServerHello { version: 0x0304, .. } => Some(spec.name),
-        _ => None,
-    }
+async fn probe_single_pqc_sig(addr: SocketAddr, host: &str, spec: PqcSigSpec) -> crate::tls_scanner::SignatureProbe {
+    crate::tls_scanner::probe_verified_signature(addr, host, spec.id).await
 }
 
 #[derive(Debug, Clone)]
@@ -705,6 +702,7 @@ pub struct PqcGroupProbeResult {
 #[derive(Debug, Clone, Default)]
 #[allow(dead_code)]
 pub struct PqcAuditReport {
+    pub signature_probes: Vec<crate::tls_scanner::SignatureProbe>,
     pub hybrid_groups: Vec<String>,
     pub pure_mlkem_groups: Vec<String>,
     pub one_rtt_groups: Vec<String>,
@@ -746,20 +744,20 @@ fn build_pqc_readiness_check(
     hrr_only_groups: &[String],
 ) -> TlsCheckItem {
     let (value, status) = if !one_rtt_groups.is_empty() {
-        ("Quantum-Ready (1-RTT ML-KEM)", "secure")
+        ("Hybrid key exchange selected (1-RTT); PQ authentication unverified", "secure")
     } else if !hrr_only_groups.is_empty() {
         ("Partial (HRR-only PQC)", "info")
     } else if tls13_ok {
-        ("Classical Only (Harvest-Now-Decrypt-Later exposure)", "warning")
+        ("No PQ key exchange confirmed in tested profiles", "warning")
     } else {
-        ("Classical Only (Harvest-Now-Decrypt-Later exposure)", "info")
+        ("No PQ key exchange confirmed in tested profiles", "info")
     };
 
     TlsCheckItem {
         label: "PQC Readiness Assessment".into(),
         value: value.into(),
         status: status.into(),
-        detail: "Overall Post-Quantum Cryptography readiness based on TLS 1.3 ML-KEM/Kyber key-exchange negotiation.".into(),
+        detail: "Key exchange selection evidence only; raw probes do not verify Finished or PQ authentication. No claim of quantum-safe authentication.".into(),
     }
 }
 
@@ -781,7 +779,7 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
                 },
                 TlsCheckItem {
                     label: "Post-Quantum Signature Algorithms (FIPS 204/205)".into(),
-                    value: "Not supported (TLS 1.3 required)".into(),
+                    value: "not_tested (TLS 1.3 unavailable in probes)".into(),
                     status: "info".into(),
                     detail: "Probes TLS 1.3 Post-Quantum signature schemes (mldsa44..87 0x0904..0x0906, slhdsa_sha2/shake 0x0911..0x091c).".into(),
                 },
@@ -819,7 +817,8 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
         }
     }
     sig_pairs.sort_by_key(|(idx, _)| *idx);
-    let supported_sigs: Vec<&str> = sig_pairs.into_iter().filter_map(|(_, s)| s).collect();
+    let signature_probes: Vec<_> = sig_pairs.into_iter().map(|(_, p)| p).collect();
+    let supported_sigs: Vec<_> = signature_probes.iter().filter(|p| p.outcome == "verified").filter_map(|p| PQC_SIG_ALGS.iter().find(|s| s.id == p.offered).map(|s| s.name)).collect();
 
     let mut hybrid_groups = Vec::new();
     let mut pure_mlkem_groups = Vec::new();
@@ -870,7 +869,7 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
         TlsCheckItem {
             label: "Post-Quantum Signature Algorithms (FIPS 204/205)".into(),
             value: if supported_sigs.is_empty() {
-                "Not offered (classical RSA/ECDSA/EdDSA only)".into()
+                "not_tested (local provider cannot verify PQ authentication)".into()
             } else {
                 supported_sigs.join(", ")
             },
@@ -898,6 +897,7 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
     checks.push(build_pqc_readiness_check(true, &one_rtt_groups, &hrr_only_groups));
 
     PqcAuditReport {
+        signature_probes,
         hybrid_groups,
         pure_mlkem_groups,
         one_rtt_groups,
@@ -1089,7 +1089,7 @@ mod tests {
     fn test_pqc_readiness_assessment() {
         let ready = build_pqc_readiness_check(true, &["X25519MLKEM768".into()], &[]);
         assert_eq!(ready.label, "PQC Readiness Assessment");
-        assert_eq!(ready.value, "Quantum-Ready (1-RTT ML-KEM)");
+        assert_eq!(ready.value, "Hybrid key exchange selected (1-RTT); PQ authentication unverified");
         assert_eq!(ready.status, "secure");
 
         let partial = build_pqc_readiness_check(true, &[], &["X25519MLKEM768".into()]);
@@ -1097,7 +1097,7 @@ mod tests {
         assert_eq!(partial.status, "info");
 
         let classical = build_pqc_readiness_check(true, &[], &[]);
-        assert_eq!(classical.value, "Classical Only (Harvest-Now-Decrypt-Later exposure)");
+        assert_eq!(classical.value, "No PQ key exchange confirmed in tested profiles");
         assert_eq!(classical.status, "warning");
     }
 

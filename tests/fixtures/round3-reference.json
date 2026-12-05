@@ -1,0 +1,3902 @@
+{
+  "provenance": {
+    "testssl.json": "c9b5a8386cc6054a4df13b4af30967b45a477be95333b965172eca1c31bc636c",
+    "headerlens-full-audit-3.json": "07619c334069f2f7794eace7bbd3b874757a3792c7b817d3243061b9e45eb205"
+  },
+  "baseline": {
+    "version": "3.2.3 ",
+    "scanResult": [
+      {
+        "targetHost": "cloudflare.com",
+        "ip": "104.16.133.229",
+        "port": "443",
+        "protocols": [
+          {
+            "id": "SSLv2",
+            "severity": "OK",
+            "finding": "not offered"
+          },
+          {
+            "id": "SSLv3",
+            "severity": "OK",
+            "finding": "not offered"
+          },
+          {
+            "id": "TLS1",
+            "severity": "LOW",
+            "finding": "offered (deprecated)"
+          },
+          {
+            "id": "TLS1_1",
+            "severity": "LOW",
+            "finding": "offered (deprecated)"
+          },
+          {
+            "id": "TLS1_2",
+            "severity": "OK",
+            "finding": "offered"
+          },
+          {
+            "id": "TLS1_3",
+            "severity": "OK",
+            "finding": "offered with final"
+          },
+          {
+            "id": "NPN",
+            "severity": "INFO",
+            "finding": "offered with h2, http/1.1 (advertised)"
+          },
+          {
+            "id": "ALPN_HTTP2",
+            "severity": "OK",
+            "finding": "h2"
+          },
+          {
+            "id": "ALPN",
+            "severity": "INFO",
+            "finding": "http/1.1"
+          }
+        ],
+        "serverPreferences": [
+          {
+            "id": "cipher_order-tls1",
+            "severity": "OK",
+            "finding": "server"
+          },
+          {
+            "id": "cipher-tls1_xc013",
+            "severity": "LOW",
+            "finding": "TLSv1   xc013   ECDHE-RSA-AES128-SHA              ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_x2f",
+            "severity": "LOW",
+            "finding": "TLSv1   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_xc014",
+            "severity": "LOW",
+            "finding": "TLSv1   xc014   ECDHE-RSA-AES256-SHA              ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_x35",
+            "severity": "LOW",
+            "finding": "TLSv1   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_x0a",
+            "severity": "MEDIUM",
+            "finding": "TLSv1   x0a     DES-CBC3-SHA                      RSA        3DES        168      TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+          },
+          {
+            "id": "cipherorder_TLSv1",
+            "severity": "INFO",
+            "finding": "ECDHE-RSA-AES128-SHA AES128-SHA ECDHE-RSA-AES256-SHA AES256-SHA DES-CBC3-SHA"
+          },
+          {
+            "id": "cipher_order-tls1_1",
+            "severity": "OK",
+            "finding": "server"
+          },
+          {
+            "id": "cipher-tls1_1_xc013",
+            "severity": "LOW",
+            "finding": "TLSv1.1   xc013   ECDHE-RSA-AES128-SHA              ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_1_x2f",
+            "severity": "LOW",
+            "finding": "TLSv1.1   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_1_xc014",
+            "severity": "LOW",
+            "finding": "TLSv1.1   xc014   ECDHE-RSA-AES256-SHA              ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_1_x35",
+            "severity": "LOW",
+            "finding": "TLSv1.1   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipherorder_TLSv1_1",
+            "severity": "INFO",
+            "finding": "ECDHE-RSA-AES128-SHA AES128-SHA ECDHE-RSA-AES256-SHA AES256-SHA"
+          },
+          {
+            "id": "cipher_order-tls1_2",
+            "severity": "OK",
+            "finding": "server -- server prioritizes ChaCha ciphers when preferred by clients"
+          },
+          {
+            "id": "cipher-tls1_2_xc02b",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc02b   ECDHE-ECDSA-AES128-GCM-SHA256     ECDH 253   AESGCM      128      TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xcca9",
+            "severity": "OK",
+            "finding": "TLSv1.2   xcca9   ECDHE-ECDSA-CHACHA20-POLY1305     ECDH 253   ChaCha20    256      TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc009",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc009   ECDHE-ECDSA-AES128-SHA            ECDH 253   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc02c",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc02c   ECDHE-ECDSA-AES256-GCM-SHA384     ECDH 253   AESGCM      256      TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_xc00a",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc00a   ECDHE-ECDSA-AES256-SHA            ECDH 253   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc023",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc023   ECDHE-ECDSA-AES128-SHA256         ECDH 253   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc024",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc024   ECDHE-ECDSA-AES256-SHA384         ECDH 253   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_xc02f",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc02f   ECDHE-RSA-AES128-GCM-SHA256       ECDH 253   AESGCM      128      TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xcca8",
+            "severity": "OK",
+            "finding": "TLSv1.2   xcca8   ECDHE-RSA-CHACHA20-POLY1305       ECDH 253   ChaCha20    256      TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc013",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc013   ECDHE-RSA-AES128-SHA              ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_x9c",
+            "severity": "OK",
+            "finding": "TLSv1.2   x9c     AES128-GCM-SHA256                 RSA        AESGCM      128      TLS_RSA_WITH_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_x2f",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc030",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc030   ECDHE-RSA-AES256-GCM-SHA384       ECDH 253   AESGCM      256      TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_xc014",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc014   ECDHE-RSA-AES256-SHA              ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_x9d",
+            "severity": "OK",
+            "finding": "TLSv1.2   x9d     AES256-GCM-SHA384                 RSA        AESGCM      256      TLS_RSA_WITH_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_x35",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc027",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc027   ECDHE-RSA-AES128-SHA256           ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_x3c",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x3c     AES128-SHA256                     RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc028",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc028   ECDHE-RSA-AES256-SHA384           ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_x3d",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x3d     AES256-SHA256                     RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA256"
+          },
+          {
+            "id": "cipherorder_TLSv1_2",
+            "severity": "INFO",
+            "finding": "ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-ECDSA-AES128-SHA ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-AES128-SHA256 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-RSA-CHACHA20-POLY1305 ECDHE-RSA-AES128-SHA AES128-GCM-SHA256 AES128-SHA ECDHE-RSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA AES256-GCM-SHA384 AES256-SHA ECDHE-RSA-AES128-SHA256 AES128-SHA256 ECDHE-RSA-AES256-SHA384 AES256-SHA256"
+          },
+          {
+            "id": "prioritize_chacha_TLSv1_2",
+            "severity": "INFO",
+            "finding": "true"
+          },
+          {
+            "id": "cipher_order-tls1_3",
+            "severity": "INFO",
+            "finding": "NOT a cipher order configured"
+          },
+          {
+            "id": "cipher-tls1_3_x1302",
+            "severity": "OK",
+            "finding": "TLSv1.3   x1302   TLS_AES_256_GCM_SHA384            ECDH/MLKEM AESGCM      256      TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_3_x1303",
+            "severity": "OK",
+            "finding": "TLSv1.3   x1303   TLS_CHACHA20_POLY1305_SHA256      ECDH/MLKEM ChaCha20    256      TLS_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "cipher-tls1_3_x1301",
+            "severity": "OK",
+            "finding": "TLSv1.3   x1301   TLS_AES_128_GCM_SHA256            ECDH/MLKEM AESGCM      128      TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "supportedciphers_TLSv1_3",
+            "severity": "INFO",
+            "finding": "TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher_order",
+            "severity": "OK",
+            "finding": "server -- TLS 1.3 client determined"
+          }
+        ],
+        "serverDefaults": [
+          {
+            "id": "TLS_extensions",
+            "severity": "INFO",
+            "finding": "'server name/#0' 'EC point formats/#11' 'application layer protocol negotiation/#16' 'extended master secret/#23' 'compress_certificate/#27' 'session ticket/#35' 'supported versions/#43' 'key share/#51' 'next protocol/#13172' 'renegotiation info/#65281'"
+          },
+          {
+            "id": "TLS_session_ticket",
+            "severity": "INFO",
+            "finding": "valid for 64800 seconds only (<daily)"
+          },
+          {
+            "id": "SSL_sessionID_support",
+            "severity": "INFO",
+            "finding": "yes"
+          },
+          {
+            "id": "sessionresumption_ticket",
+            "severity": "INFO",
+            "finding": "supported"
+          },
+          {
+            "id": "sessionresumption_ID",
+            "severity": "INFO",
+            "finding": "supported"
+          },
+          {
+            "id": "TLS_timestamp",
+            "severity": "INFO",
+            "finding": "off by 0 seconds from your localtime"
+          },
+          {
+            "id": "certificate_compression",
+            "severity": "INFO",
+            "finding": "0002/Brotli"
+          },
+          {
+            "id": "clientAuth",
+            "severity": "INFO",
+            "finding": "none"
+          },
+          {
+            "id": "cert_numbers",
+            "severity": "INFO",
+            "finding": "2"
+          },
+          {
+            "id": "cert_signatureAlgorithm <hostCert#1>",
+            "severity": "OK",
+            "finding": "SHA256 with RSA"
+          },
+          {
+            "id": "cert_keySize <hostCert#1>",
+            "severity": "INFO",
+            "finding": "RSA 2048 bits (exponent is 65537)"
+          },
+          {
+            "id": "cert_keyUsage <hostCert#1>",
+            "severity": "INFO",
+            "finding": "Digital Signature, Key Encipherment"
+          },
+          {
+            "id": "cert_extKeyUsage <hostCert#1>",
+            "severity": "INFO",
+            "finding": "TLS Web Server Authentication"
+          },
+          {
+            "id": "cert_serialNumber <hostCert#1>",
+            "severity": "INFO",
+            "finding": "FA7FC19AC0F27D081392DB1DF9462305"
+          },
+          {
+            "id": "cert_serialNumberLen <hostCert#1>",
+            "severity": "INFO",
+            "finding": "16"
+          },
+          {
+            "id": "cert_fingerprintSHA1 <hostCert#1>",
+            "severity": "INFO",
+            "finding": "A299962AE0F7293BD092C96CCC6EA4765B74A029"
+          },
+          {
+            "id": "cert_fingerprintSHA256 <hostCert#1>",
+            "severity": "INFO",
+            "finding": "A633F4938E4B7CE2C70214F60ECD7C5570C1681EFE1B9673846EB9275E645081"
+          },
+          {
+            "id": "cert <hostCert#1>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIFZDCCBEygAwIBAgIRAPp/wZrA8n0IE5LbHflGIwUwDQYJKoZIhvcNAQELBQAwOzELMAkGA1UEBhMCVVMxHjAcBgNVBAoTFUdvb2dsZSBUcnVzdCBTZXJ2aWNlczEMMAoGA1UEAxMDV1IxMB4XDTI2MTEwMzIyNDcwMloXDTI3MDIwMTIzNDQ0OFowGTEXMBUGA1UEAxMOY2xvdWRmbGFyZS5jb20wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCh84GzIvRwqEWhLP0o/Knx/nCvTt7v0/VM08UVwSevKsSh9j2EbcUmIij72+mqxLjWtWc/VasvfAq562NQ+gvCm9se99fXrW6cye8sUvYWksWsHQJP8TJ19g8KW2sqKcJIpIKJ/CBCrewPzwp+LJ9AfESYWAq821whjkRr+te3Cj6vigoqxOKivEy766sT3a5EHe7wlXuDhTgSgzMfRfj2aDzr2axoIcP4k/NxQvM3ntsLXEj2tWJu3mNLbYxFv+kCnB0XQzS8Tn9+ZQLBNTPS80bSYN5umieC0s8X3D8uurT2OqmWfUfeN3eV9KRG7ZeIqnGj+xy7vypnnmeJAbuRAgMBAAGjggKDMIICfzAOBgNVHQ8BAf8EBAMCBaAwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUgU/+h88q4dvK3qPInUruD6bs448wHwYDVR0jBBgwFoAUZmlJ1N4qnJEDz4kOJLgOMANuiC4wNQYIKwYBBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93cjEuY3J0MHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYITKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22CGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2BgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93cjEvT2tHX1h3dFU0ZkUuY3JsMIIBCwYKKwYBBAHWeQIEAgSB/ASB+QD3AHUAHJ9oLOn68EVpUPgbloqH3dsyENhM5siy44JSSsTPWZ8AAAGho88gwQAABAMARjBEAiBlPgBWUwL4BjW4CQePQnwgx5mvhgJNZnOS+m3QpxUVCwIgGA18dwduRIROUW+mpyYU4nP8xdQSbGrpwgdrz2xlcgEAfgAai51rjdeR0c0FSe22A1XWBrZPrTDbcf54jw/HyPvEsQAAAaGjzyelAAgAAAUAElzYrwQDAEcwRQIhAIWUonw8CUwhjvjPOsvntfmGh/2iRCH0qMwXAcQokf66AiB67fQGS9uk35TS3WuFNwEJKg/Lpo+1sIbNCn+plHQ0ejANBgkqhkiG9w0BAQsFAAOCAQEAvd7XGtdGxGfnuFagblyIxVPPL0E2WTtV/qFr2voINtBX5jY1npmpTwMf+t/mi79wZjAFiOdG/ib25fP+E2wHiRP7+uV+qViq+OHDR0hQDtK4u/V4+ukmE0R8+jlEKTZO+MaHxAgGq1RFfACN6ba1bwG8kHns5wfi4yddwGLTrtNLqsd7HDosUulo1GPgS0KP7guYaWcU7BGm1kWMxlE93xIbZoL4wQ713uXJnPaxyAv2bCIqUSBh9V8v8165FHdczN9yPjVhf/suHMCF9xDdN9bPkUlefJCa662eQagCSzGOc/4vigvraJOei9MfOSw6EtuM+QA34KTVZ3oI3mosxw==\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "cert_commonName <hostCert#1>",
+            "severity": "OK",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_commonName_wo_SNI <hostCert#1>",
+            "severity": "INFO",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_subjectAltName <hostCert#1>",
+            "severity": "INFO",
+            "finding": "cloudflare.com ns.cloudflare.com *.ns.cloudflare.com *.secondary.cloudflare.com secondary.cloudflare.com"
+          },
+          {
+            "id": "cert_trust <hostCert#1>",
+            "severity": "OK",
+            "finding": "Ok via SAN and CN (same w/o SNI)"
+          },
+          {
+            "id": "cert_chain_of_trust <hostCert#1>",
+            "severity": "OK",
+            "finding": "passed."
+          },
+          {
+            "id": "cert_certificatePolicies_EV <hostCert#1>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_expirationStatus <hostCert#1>",
+            "severity": "MEDIUM",
+            "finding": "expires < 60 days (58)"
+          },
+          {
+            "id": "cert_notBefore <hostCert#1>",
+            "severity": "INFO",
+            "finding": "2026-11-03 22:47"
+          },
+          {
+            "id": "cert_notAfter <hostCert#1>",
+            "severity": "MEDIUM",
+            "finding": "2027-02-01 23:44"
+          },
+          {
+            "id": "cert_extlifeSpan <hostCert#1>",
+            "severity": "OK",
+            "finding": "certificate has no extended life time according to browser forum"
+          },
+          {
+            "id": "cert_eTLS <hostCert#1>",
+            "severity": "INFO",
+            "finding": "not present"
+          },
+          {
+            "id": "cert_crlDistributionPoints <hostCert#1>",
+            "severity": "INFO",
+            "finding": "http://c.pki.goog/wr1/OkG_XwtU4fE.crl"
+          },
+          {
+            "id": "cert_ocspURL <hostCert#1>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "OCSP_stapling <hostCert#1>",
+            "severity": "INFO",
+            "finding": "not offered"
+          },
+          {
+            "id": "cert_mustStapleExtension <hostCert#1>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "DNS_CAArecord <hostCert#1>",
+            "severity": "OK",
+            "finding": "iodef=mailto:tls-abuse@cloudflare.com, issue=comodoca.com, issue=digicert.com;, issue=letsencrypt.org, issue=pki.goog;, issue=ssl.com, issuewild=comodoca.com, issuewild=digicert.com;, issuewild=letsencrypt.org, issuewild=pki.goog;, issuewild=ssl.com"
+          },
+          {
+            "id": "certificate_transparency <hostCert#1>",
+            "severity": "OK",
+            "finding": "yes (certificate extension)"
+          },
+          {
+            "id": "certs_countServer <hostCert#1>",
+            "severity": "INFO",
+            "finding": "3"
+          },
+          {
+            "id": "certs_list_ordering_problem <hostCert#1>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_caIssuers <hostCert#1>",
+            "severity": "INFO",
+            "finding": "WR1 (Google Trust Services from US)"
+          },
+          {
+            "id": "intermediate_cert <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIFCzCCAvOgAwIBAgIQf9niwtIEigR0tieibQhopzANBgkqhkiG9w0BAQsFADBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIwMTQwMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYDVQQDEwNXUjEwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDPbjYWircr7kaYAx1TcA937qNLoHK+jyMtwkfGj1yN+T3mGo7uMyINyRFIuLBizvRpDXICfd7VJg/DbpvPfg7XIM/GkDujggbaOp3/bFa/3OlhlEXkabxPD8kTwK1hRHIggdAPK55oamJqj4oiV3lpK+IkM352YyxdvFFpfiMHsf92gfHuuFi1azUV76HmSCg5lzHZBx+Vp56uz5i8no2KA+Gwl01Qb5NMSh/4233xkJkVf+OW7e4xgepyPVId3yVkpQtwqp7oqLlHyKdaECVgb0Lh1z/njwzwwoNGMyDmS3cEdqFop10VGO/YKHc1rQ6tRuRibuKq+MzvN34PJrMHAgMBAAGjgf4wgfswDgYDVR0PAQH/BAQDAgGGMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBRmaUnU3iqckQPPiQ4kuA4wA26ILjAfBgNVHSMEGDAWgBTkrysmcRorSCeFL1JmLO/wiRNxPjA0BggrBgEFBQcBAQQoMCYwJAYIKwYBBQUHMAKGGGh0dHA6Ly9pLnBraS5nb29nL3IxLmNydDArBgNVHR8EJDAiMCCgHqAchhpodHRwOi8vYy5wa2kuZ29vZy9yL3IxLmNybDATBgNVHSAEDDAKMAgGBmeBDAECATANBgkqhkiG9w0BAQsFAAOCAgEATuazCBEgkWAn+VGQTQIY7rjBidUihJfm1t/mTjo7KQR+3iDx4o2L06oeF0Q3wpKYpQgI/TeMqUlYMWQmZbWPE0PX8pfsVAE5E5tVOjh34bNAJwDPVnsZVJwzN3nw5BGQ7sxRspFzIcM/qbbTpNeXf9II4Wsk2+Tv6FSVFZUL3/0uHradbruDWjRQ4IZ7mYqKiEqk08dpOZ+TmBzwykEGy1/IXberb6Ap1SSnn2+RI7t6N/fqPCrwwFjp8kg1G6etRATGBaPYCx+GjJMFPX+k97Alvoj3/98SvqdegLPYEPjvxUclHpiKLD63NMmVarVQddIL6kOvTe5k0pnxRnR+mndGHIQc77TLbcZFeja56PynlSqmer578c7CBrPqo1BVmPyWUK+v6sGuzs7Mq7QQaxVs4710cI/MpPp1ovxMVt17ENKxLk34LpEKAKVmqwnzbHHRjhXNeCC984XDOwLEp0K4MzHl8ZOWJQAakCdVlFC+PyA3GP2JX/QLoqWNHGuN9c9vLObDhHVs/L+65De+OdnnjpFGI9xxtsNyRsyaHdFAf5z7ulOoXDXkHCCej/Ehs5docReNt16W2xbH/EBuirJrOzFE2rtALxksl1TdEjOfIKXOJfUqQeVI5+hA7V+n1+A/n7Npg0S+5ODytWh5XW54ccN1drJnMK54ttozh0c=\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "B10B6F00E609509E8700F6D34687A2BFCE38EA05A8FDF1CDC40C3A2A0D0D0E45"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "2023-12-13 09:00"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#1> <hostCert#1>",
+            "severity": "OK",
+            "finding": "2029-02-20 14:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#1> <hostCert#1>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "WR1 <-- GTS Root R1"
+          },
+          {
+            "id": "intermediate_cert <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIFYjCCBEqgAwIBAgIQd70NbNs2+RrqIQ/E8FjTDTANBgkqhkiG9w0BAQsFADBXMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UECxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIwMDYxOTAwMDA0MloXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoTGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFIxMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAthECix7joXebO9y/lD63ladAPKH9gvl9MgaCcfb2jH/76Nu8ai6Xl6OMS/kr9rH5zoQdsfnFl97vufKj6bwSiV6nqlKr+CMny6SxnGPb15l+8Ape62im9MZaRw1NEDPjTrETo8gYbEvs/AmQ351kKSUjB6G00j0uYODP0gmHu81I8E3CwnqIiru6z1kZ1q+PsAewnjHxgsHA3y6mbWwZDrXYfiYaRQM9sHmklCitD38m5agI/pboPGiUU+6DOogrFZYJsuB6jC511pzrp1Zkj5ZPaK49l8KEj8C8QMALXL32h7M1bKwYUH+E4EzNktMg6TO8UpmvMrUpsyUqtEj5cuHKZPfmghCN6J3Cioj6OGaK/GP5Afl4/Xtcd/p2h/rs37EOeZVXtL0m79YB0esWCruOC7XFxYpVq9Os6pFLKcwZpDIlTirxZUTQAs6qzkm06p98g7BAe+dDq6dso499iYH6TKX/1Y7DzkvgtdizjkXPdsDtQCv9Uw+wp9U7DbGKogPeMa3Md+pvez7W35EiEua++tgy/BBjFFFy3l3WFpO9KWgz7zpm7AeKJt8T11dleCfeXkkUAKIAf5qoIbapsZWwpbkNFhHax2xIPEDgfg1azVY80ZcFuctL7TlLnMQ/0lUTbiSw1nH69MG6zO0b9f6BQdgAmD06yK56mDcYBZUCAwEAAaOCATgwggE0MA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBTkrysmcRorSCeFL1JmLO/wiRNxPjAfBgNVHSMEGDAWgBRge2YaRQ2XyolQL30EzTSo//z9SzBgBggrBgEFBQcBAQRUMFIwJQYIKwYBBQUHMAGGGWh0dHA6Ly9vY3NwLnBraS5nb29nL2dzcjEwKQYIKwYBBQUHMAKGHWh0dHA6Ly9wa2kuZ29vZy9nc3IxL2dzcjEuY3J0MDIGA1UdHwQrMCkwJ6AloCOGIWh0dHA6Ly9jcmwucGtpLmdvb2cvZ3NyMS9nc3IxLmNybDA7BgNVHSAENDAyMAgGBmeBDAECATAIBgZngQwBAgIwDQYLKwYBBAHWeQIFAwIwDQYLKwYBBAHWeQIFAwMwDQYJKoZIhvcNAQELBQADggEBADSkHrEoo9C0dhemMXoh6dFSPsjbdBZBiLg9NR3t5P+T4Vxfq7vqfM/b5A3Ri1fyJm9bvhdGaJQ3b2t6yMAYN/olUazsaL+yyEn9WprKASOshIArAoyZl+tJaox118fessmXn1hIVw41oeQa1v1vg4Fv74zPl6/AhSrw9U5pCZEt4Wi4wStz6dTZ/CLANx8LZh1J7QJVj2fhMtfTJr9w4z30Z209fOU0iOMy+qduBmpvvYuR7hZL6Dupszfnw0Skfths18dG9ZKb59UhvmaSGZRVbNQpsg3BZlvid0lIKO2d1xozclOzgjXPYovJJIultzkMu34qQb9Sz/yilrbCgj8=\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "3EE0278DF71FA3C125C4CD487F01D774694E6FC57E0CD94C24EFD769133918E5"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "2020-06-19 00:00"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#2> <hostCert#1>",
+            "severity": "OK",
+            "finding": "2028-01-28 00:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#2> <hostCert#1>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "GTS Root R1 <-- GlobalSign Root CA"
+          },
+          {
+            "id": "intermediate_cert_badOCSP <hostCert#1>",
+            "severity": "OK",
+            "finding": "intermediate certificate(s) is/are ok"
+          },
+          {
+            "id": "cert_signatureAlgorithm <hostCert#2>",
+            "severity": "OK",
+            "finding": "ECDSA with SHA256"
+          },
+          {
+            "id": "cert_keySize <hostCert#2>",
+            "severity": "OK",
+            "finding": "EC 256 bits (curve P-256)"
+          },
+          {
+            "id": "cert_keyUsage <hostCert#2>",
+            "severity": "INFO",
+            "finding": "Digital Signature"
+          },
+          {
+            "id": "cert_extKeyUsage <hostCert#2>",
+            "severity": "INFO",
+            "finding": "TLS Web Server Authentication"
+          },
+          {
+            "id": "cert_serialNumber <hostCert#2>",
+            "severity": "INFO",
+            "finding": "385C2B2045C32937136C778FD85B1BE6"
+          },
+          {
+            "id": "cert_serialNumberLen <hostCert#2>",
+            "severity": "INFO",
+            "finding": "16"
+          },
+          {
+            "id": "cert_fingerprintSHA1 <hostCert#2>",
+            "severity": "INFO",
+            "finding": "4FB6A9F126F6FD68391614597DA2E883D9729A3B"
+          },
+          {
+            "id": "cert_fingerprintSHA256 <hostCert#2>",
+            "severity": "INFO",
+            "finding": "8C52547FD86249987285F55D10A781C685D41DAE1255F689C7530EDCD89472D9"
+          },
+          {
+            "id": "cert <hostCert#2>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIID2TCCA3+gAwIBAgIQOFwrIEXDKTcTbHeP2Fsb5jAKBggqhkjOPQQDAjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYDVQQDEwNXRTEwHhcNMjYxMTAzMjI0NzU2WhcNMjcwMjAxMjM0NzA4WjAZMRcwFQYDVQQDEw5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGCWfh0zTwljxBbC1tpqp7F3dgPvwZiJ+xzoWKp/1+WXuOSdKEWP50Lipk+fIt3OcBV1zKCW/gpyS00KAdjCBIijggKFMIICgTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUoZVD/4sKBjKiLNtAjU31yQBeGYIwHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYBBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0MHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYITKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22CGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2BgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93ZTEvQloxM0FVNnhUd00uY3JsMIIBDQYKKwYBBAHWeQIEAgSB/gSB+wD5AHYA7drrgVxjITRJtHvlB3kFq9DZMUfCesUUazvFjkPptscAAAGho8/23wAABAMARzBFAiB4ZR0uWSq0n2f2QnOxcPy1XPNrZzv0BfzjNz0+4TpJDAIhAKevbMoeGmTOum8UtBAk4N4Y6KWqVZXloAljBMbZvr6uAH8AWW5sM4aUsllyolbIoOjdkEp26Ag92oc7AQg4KBQ87lkAAAGho8/6/AAIAAAFABvBsoUEAwBIMEYCIQCKTsDI3hjaqiOJTbcUJY180gBE4CgL+WFXEhAhSE7rNwIhAPAHsLGi6JM+wbuj/Tl7BJbeVhUb9i7A1KvB5wJTVek5MAoGCCqGSM49BAMCA0gAMEUCIQCXjl7s3cQUKcSTc1fqySObB8POHDI+QNxcYiuwVcrtIwIgZ+b1Mhl1gkZDGUq3TZVGX1GqfqL3tj65q8Kfs6BO6tQ=\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "cert_commonName <hostCert#2>",
+            "severity": "OK",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_commonName_wo_SNI <hostCert#2>",
+            "severity": "INFO",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_subjectAltName <hostCert#2>",
+            "severity": "INFO",
+            "finding": "cloudflare.com ns.cloudflare.com *.ns.cloudflare.com *.secondary.cloudflare.com secondary.cloudflare.com"
+          },
+          {
+            "id": "cert_trust <hostCert#2>",
+            "severity": "OK",
+            "finding": "Ok via SAN and CN (same w/o SNI)"
+          },
+          {
+            "id": "cert_chain_of_trust <hostCert#2>",
+            "severity": "OK",
+            "finding": "passed."
+          },
+          {
+            "id": "cert_certificatePolicies_EV <hostCert#2>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_expirationStatus <hostCert#2>",
+            "severity": "MEDIUM",
+            "finding": "expires < 60 days (58)"
+          },
+          {
+            "id": "cert_notBefore <hostCert#2>",
+            "severity": "INFO",
+            "finding": "2026-11-03 22:47"
+          },
+          {
+            "id": "cert_notAfter <hostCert#2>",
+            "severity": "MEDIUM",
+            "finding": "2027-02-01 23:47"
+          },
+          {
+            "id": "cert_extlifeSpan <hostCert#2>",
+            "severity": "OK",
+            "finding": "certificate has no extended life time according to browser forum"
+          },
+          {
+            "id": "cert_eTLS <hostCert#2>",
+            "severity": "INFO",
+            "finding": "not present"
+          },
+          {
+            "id": "cert_crlDistributionPoints <hostCert#2>",
+            "severity": "INFO",
+            "finding": "http://c.pki.goog/we1/BZ13AU6xTwM.crl"
+          },
+          {
+            "id": "cert_ocspURL <hostCert#2>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "OCSP_stapling <hostCert#2>",
+            "severity": "INFO",
+            "finding": "not offered"
+          },
+          {
+            "id": "cert_mustStapleExtension <hostCert#2>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "DNS_CAArecord <hostCert#2>",
+            "severity": "OK",
+            "finding": "iodef=mailto:tls-abuse@cloudflare.com, issue=comodoca.com, issue=digicert.com;, issue=letsencrypt.org, issue=pki.goog;, issue=ssl.com, issuewild=comodoca.com, issuewild=digicert.com;, issuewild=letsencrypt.org, issuewild=pki.goog;, issuewild=ssl.com"
+          },
+          {
+            "id": "certificate_transparency <hostCert#2>",
+            "severity": "OK",
+            "finding": "yes (certificate extension)"
+          },
+          {
+            "id": "certs_countServer <hostCert#2>",
+            "severity": "INFO",
+            "finding": "3"
+          },
+          {
+            "id": "certs_list_ordering_problem <hostCert#2>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_caIssuers <hostCert#2>",
+            "severity": "INFO",
+            "finding": "WE1 (Google Trust Services from US)"
+          },
+          {
+            "id": "intermediate_cert <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIICnzCCAiWgAwIBAgIQf/MZd5csIkp2FV0TttaF4zAKBggqhkjOPQQDAzBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjQwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIwMTQwMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYDVQQDEwNXRTEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARvzTr+Z1dHTCEDhUDCR127WEcPQMFcF4XGGTfn1XzthkubgdnXGhOlCgP4mMTG6J7/EFmPLCaY9eYmJbsPAvpWo4H+MIH7MA4GA1UdDwEB/wQEAwIBhjAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwEgYDVR0TAQH/BAgwBgEB/wIBADAdBgNVHQ4EFgQUkHeSNWfE/6jMqeZ72YB5e8yT+TgwHwYDVR0jBBgwFoAUgEzW63T/STaj1dj8tT7FavCUHYwwNAYIKwYBBQUHAQEEKDAmMCQGCCsGAQUFBzAChhhodHRwOi8vaS5wa2kuZ29vZy9yNC5jcnQwKwYDVR0fBCQwIjAgoB6gHIYaaHR0cDovL2MucGtpLmdvb2cvci9yNC5jcmwwEwYDVR0gBAwwCjAIBgZngQwBAgEwCgYIKoZIzj0EAwMDaAAwZQIxAOcCq1HW90OVznX+0RGU1cxAQXomvtgM8zItPZCuFQ8jSBJSjz5keROv9aYsAm5VsQIwJonMaAFi54mrfhfoFNZEfuNMSQ6/bIBiNLiyoX46FohQvKeIoJ99cx7sUkFN7uJW\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "1DFC1605FBAD358D8BC844F76D15203FAC9CA5C1A79FD4857FFAF2864FBEBF96"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "2023-12-13 09:00"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#1> <hostCert#2>",
+            "severity": "OK",
+            "finding": "2029-02-20 14:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#1> <hostCert#2>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "WE1 <-- GTS Root R4"
+          },
+          {
+            "id": "intermediate_cert <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIDejCCAmKgAwIBAgIQf+UwvzMTQ77dghYQST2KGzANBgkqhkiG9w0BAQsFADBXMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UECxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIzMTExNTAzNDMyMVoXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoTGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFI0MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE83Rzp2iLYK5DuDXFgTB7S0md+8FhzubeRr1r1WEYNa5A3XP3iZEwWus87oV8okB2O6nGuEfYKueSkWpz6bFyOZ8pn6KY019eWIZlD6GEZQbR3IvJx3PIjGov5cSr0R2Ko4H/MIH8MA4GA1UdDwEB/wQEAwIBhjAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUgEzW63T/STaj1dj8tT7FavCUHYwwHwYDVR0jBBgwFoAUYHtmGkUNl8qJUC99BM00qP/8/UswNgYIKwYBBQUHAQEEKjAoMCYGCCsGAQUFBzAChhpodHRwOi8vaS5wa2kuZ29vZy9nc3IxLmNydDAtBgNVHR8EJjAkMCKgIKAehhxodHRwOi8vYy5wa2kuZ29vZy9yL2dzcjEuY3JsMBMGA1UdIAQMMAowCAYGZ4EMAQIBMA0GCSqGSIb3DQEBCwUAA4IBAQAYQrsPBtYDh5bjP2OBDwmkoWhIDDkic574y04tfzHpn+cJodI2D4SseesQ6bDrarZ7C30ddLibZatoKiws3UL9xnELz4ct92vID24FfVbiI1hY+SW6FoVHkNeWIP0GCbaM4C6uVdF5dTUsMVs/ZbzNnIdCp5Gxmx5ejvEau8otR/CskGN+hr/W5GvT1tMBjgWKZ1i4//emhA1JG1BbPzoLJQvyEotc03lXjTaCzv8mEbep8RqZ7a2CPsgRbuvTPBwcOMBBmuFeU88+FSBX6+7iP0il8b4Z0QFqIwwMHfs/L6K1vepuoxtGzi4CZ68zJpiq1UvSqTbFJjtbD4seiMHl\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "76B27B80A58027DC3CF1DA68DAC17010ED93997D0B603E2FADBE85012493B5A7"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "2023-11-15 03:43"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#2> <hostCert#2>",
+            "severity": "OK",
+            "finding": "2028-01-28 00:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#2> <hostCert#2>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "GTS Root R4 <-- GlobalSign Root CA"
+          },
+          {
+            "id": "intermediate_cert_badOCSP <hostCert#2>",
+            "severity": "OK",
+            "finding": "intermediate certificate(s) is/are ok"
+          }
+        ],
+        "fs": [
+          {
+            "id": "FS",
+            "severity": "OK",
+            "finding": "offered"
+          },
+          {
+            "id": "FS_ciphers",
+            "severity": "INFO",
+            "finding": "TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 ECDHE-RSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA384 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES256-SHA ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-RSA-CHACHA20-POLY1305 TLS_AES_128_GCM_SHA256 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-AES128-SHA256 ECDHE-ECDSA-AES128-SHA256 ECDHE-RSA-AES128-SHA ECDHE-ECDSA-AES128-SHA"
+          },
+          {
+            "id": "FS_KEMs",
+            "severity": "OK",
+            "finding": "X25519MLKEM768"
+          },
+          {
+            "id": "FS_ECDHE_curves",
+            "severity": "OK",
+            "finding": "prime256v1 secp384r1 secp521r1 X25519"
+          },
+          {
+            "id": "FS_TLS12_sig_algs",
+            "severity": "LOW",
+            "finding": "RSA-PSS-RSAE+SHA256 RSA+SHA256 RSA-PSS-RSAE+SHA384 RSA+SHA384 RSA-PSS-RSAE+SHA512 RSA+SHA512 RSA+SHA1 ECDSA+SHA256 ECDSA+SHA384 ECDSA+SHA512"
+          },
+          {
+            "id": "FS_TLS13_sig_algs",
+            "severity": "INFO",
+            "finding": "ECDSA+SHA256"
+          }
+        ],
+        "rating": [
+          {
+            "id": "rating_spec",
+            "severity": "INFO",
+            "finding": "SSL Labs's 'SSL Server Rating Guide' (version 2009r from 2025-05-16)"
+          },
+          {
+            "id": "rating_doc",
+            "severity": "INFO",
+            "finding": "https://github.com/ssllabs/research/wiki/SSL-Server-Rating-Guide"
+          },
+          {
+            "id": "protocol_support_score",
+            "severity": "INFO",
+            "finding": "95"
+          },
+          {
+            "id": "protocol_support_score_weighted",
+            "severity": "INFO",
+            "finding": "28"
+          },
+          {
+            "id": "key_exchange_score",
+            "severity": "INFO",
+            "finding": "90"
+          },
+          {
+            "id": "key_exchange_score_weighted",
+            "severity": "INFO",
+            "finding": "27"
+          },
+          {
+            "id": "cipher_strength_score",
+            "severity": "INFO",
+            "finding": "90"
+          },
+          {
+            "id": "cipher_strength_score_weighted",
+            "severity": "INFO",
+            "finding": "36"
+          },
+          {
+            "id": "final_score",
+            "severity": "INFO",
+            "finding": "91"
+          },
+          {
+            "id": "overall_grade",
+            "severity": "MEDIUM",
+            "finding": "B"
+          },
+          {
+            "id": "grade_cap_reason_1",
+            "severity": "INFO",
+            "finding": "Grade capped to B. TLS 1.1 offered"
+          },
+          {
+            "id": "grade_cap_reason_2",
+            "severity": "INFO",
+            "finding": "Grade capped to B. TLS 1.0 offered"
+          }
+        ],
+        "browserSimulations": [
+          {
+            "id": "clientsimulation-android_70",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-android_81",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-android_90",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_X",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_11_12",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_13_14",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_15",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-chrome_101_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-chromium_137_win11",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-firefox_100_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-firefox_137_win11",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_8_win7",
+            "severity": "INFO",
+            "finding": "TLSv1.0 ECDHE-RSA-AES128-SHA"
+          },
+          {
+            "id": "clientsimulation-ie_11_win7",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_11_win81",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_11_winphone81",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_11_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-edge_15_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-edge_101_win10_21h2",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-edge_133_win11_23h2",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-safari_184_ios_184",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-safari_154_osx_1231",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-safari_184_osx_154",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-java_7u25",
+            "severity": "INFO",
+            "finding": "TLSv1.0 ECDHE-RSA-AES128-SHA"
+          },
+          {
+            "id": "clientsimulation-java_80442",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-java_1102",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-java_1703",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-java_2106",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-go_1178",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-libressl_336",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "clientsimulation-openssl_102e",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-openssl_111d",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-openssl_315",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-openssl_350",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-apple_mail_16_0",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-thunderbird_91_9",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+        ]
+      },
+      {
+        "targetHost": "cloudflare.com",
+        "ip": "104.16.132.229",
+        "port": "443",
+        "protocols": [
+          {
+            "id": "SSLv2",
+            "severity": "OK",
+            "finding": "not offered"
+          },
+          {
+            "id": "SSLv3",
+            "severity": "OK",
+            "finding": "not offered"
+          },
+          {
+            "id": "TLS1",
+            "severity": "LOW",
+            "finding": "offered (deprecated)"
+          },
+          {
+            "id": "TLS1_1",
+            "severity": "LOW",
+            "finding": "offered (deprecated)"
+          },
+          {
+            "id": "TLS1_2",
+            "severity": "OK",
+            "finding": "offered"
+          },
+          {
+            "id": "TLS1_3",
+            "severity": "OK",
+            "finding": "offered with final"
+          },
+          {
+            "id": "NPN",
+            "severity": "INFO",
+            "finding": "offered with h2, http/1.1 (advertised)"
+          },
+          {
+            "id": "ALPN_HTTP2",
+            "severity": "OK",
+            "finding": "h2"
+          },
+          {
+            "id": "ALPN",
+            "severity": "INFO",
+            "finding": "http/1.1"
+          }
+        ],
+        "serverPreferences": [
+          {
+            "id": "cipher_order-tls1",
+            "severity": "OK",
+            "finding": "server"
+          },
+          {
+            "id": "cipher-tls1_xc013",
+            "severity": "LOW",
+            "finding": "TLSv1   xc013   ECDHE-RSA-AES128-SHA              ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_x2f",
+            "severity": "LOW",
+            "finding": "TLSv1   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_xc014",
+            "severity": "LOW",
+            "finding": "TLSv1   xc014   ECDHE-RSA-AES256-SHA              ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_x35",
+            "severity": "LOW",
+            "finding": "TLSv1   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_x0a",
+            "severity": "MEDIUM",
+            "finding": "TLSv1   x0a     DES-CBC3-SHA                      RSA        3DES        168      TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+          },
+          {
+            "id": "cipherorder_TLSv1",
+            "severity": "INFO",
+            "finding": "ECDHE-RSA-AES128-SHA AES128-SHA ECDHE-RSA-AES256-SHA AES256-SHA DES-CBC3-SHA"
+          },
+          {
+            "id": "cipher_order-tls1_1",
+            "severity": "OK",
+            "finding": "server"
+          },
+          {
+            "id": "cipher-tls1_1_xc013",
+            "severity": "LOW",
+            "finding": "TLSv1.1   xc013   ECDHE-RSA-AES128-SHA              ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_1_x2f",
+            "severity": "LOW",
+            "finding": "TLSv1.1   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_1_xc014",
+            "severity": "LOW",
+            "finding": "TLSv1.1   xc014   ECDHE-RSA-AES256-SHA              ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_1_x35",
+            "severity": "LOW",
+            "finding": "TLSv1.1   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipherorder_TLSv1_1",
+            "severity": "INFO",
+            "finding": "ECDHE-RSA-AES128-SHA AES128-SHA ECDHE-RSA-AES256-SHA AES256-SHA"
+          },
+          {
+            "id": "cipher_order-tls1_2",
+            "severity": "OK",
+            "finding": "server -- server prioritizes ChaCha ciphers when preferred by clients"
+          },
+          {
+            "id": "cipher-tls1_2_xc02b",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc02b   ECDHE-ECDSA-AES128-GCM-SHA256     ECDH 253   AESGCM      128      TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xcca9",
+            "severity": "OK",
+            "finding": "TLSv1.2   xcca9   ECDHE-ECDSA-CHACHA20-POLY1305     ECDH 253   ChaCha20    256      TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc009",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc009   ECDHE-ECDSA-AES128-SHA            ECDH 253   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc02c",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc02c   ECDHE-ECDSA-AES256-GCM-SHA384     ECDH 253   AESGCM      256      TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_xc00a",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc00a   ECDHE-ECDSA-AES256-SHA            ECDH 253   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc023",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc023   ECDHE-ECDSA-AES128-SHA256         ECDH 253   AES         128      TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc024",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc024   ECDHE-ECDSA-AES256-SHA384         ECDH 253   AES         256      TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_xc02f",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc02f   ECDHE-RSA-AES128-GCM-SHA256       ECDH 253   AESGCM      128      TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xcca8",
+            "severity": "OK",
+            "finding": "TLSv1.2   xcca8   ECDHE-RSA-CHACHA20-POLY1305       ECDH 253   ChaCha20    256      TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc013",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc013   ECDHE-RSA-AES128-SHA              ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_x9c",
+            "severity": "OK",
+            "finding": "TLSv1.2   x9c     AES128-GCM-SHA256                 RSA        AESGCM      128      TLS_RSA_WITH_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_x2f",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x2f     AES128-SHA                        RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc030",
+            "severity": "OK",
+            "finding": "TLSv1.2   xc030   ECDHE-RSA-AES256-GCM-SHA384       ECDH 253   AESGCM      256      TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_xc014",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc014   ECDHE-RSA-AES256-SHA              ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_x9d",
+            "severity": "OK",
+            "finding": "TLSv1.2   x9d     AES256-GCM-SHA384                 RSA        AESGCM      256      TLS_RSA_WITH_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_x35",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x35     AES256-SHA                        RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA"
+          },
+          {
+            "id": "cipher-tls1_2_xc027",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc027   ECDHE-RSA-AES128-SHA256           ECDH 253   AES         128      TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_x3c",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x3c     AES128-SHA256                     RSA        AES         128      TLS_RSA_WITH_AES_128_CBC_SHA256"
+          },
+          {
+            "id": "cipher-tls1_2_xc028",
+            "severity": "LOW",
+            "finding": "TLSv1.2   xc028   ECDHE-RSA-AES256-SHA384           ECDH 253   AES         256      TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384"
+          },
+          {
+            "id": "cipher-tls1_2_x3d",
+            "severity": "LOW",
+            "finding": "TLSv1.2   x3d     AES256-SHA256                     RSA        AES         256      TLS_RSA_WITH_AES_256_CBC_SHA256"
+          },
+          {
+            "id": "cipherorder_TLSv1_2",
+            "severity": "INFO",
+            "finding": "ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-ECDSA-AES128-SHA ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-AES128-SHA256 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-RSA-CHACHA20-POLY1305 ECDHE-RSA-AES128-SHA AES128-GCM-SHA256 AES128-SHA ECDHE-RSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA AES256-GCM-SHA384 AES256-SHA ECDHE-RSA-AES128-SHA256 AES128-SHA256 ECDHE-RSA-AES256-SHA384 AES256-SHA256"
+          },
+          {
+            "id": "prioritize_chacha_TLSv1_2",
+            "severity": "INFO",
+            "finding": "true"
+          },
+          {
+            "id": "cipher_order-tls1_3",
+            "severity": "INFO",
+            "finding": "NOT a cipher order configured"
+          },
+          {
+            "id": "cipher-tls1_3_x1302",
+            "severity": "OK",
+            "finding": "TLSv1.3   x1302   TLS_AES_256_GCM_SHA384            ECDH/MLKEM AESGCM      256      TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "cipher-tls1_3_x1303",
+            "severity": "OK",
+            "finding": "TLSv1.3   x1303   TLS_CHACHA20_POLY1305_SHA256      ECDH/MLKEM ChaCha20    256      TLS_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "cipher-tls1_3_x1301",
+            "severity": "OK",
+            "finding": "TLSv1.3   x1301   TLS_AES_128_GCM_SHA256            ECDH/MLKEM AESGCM      128      TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "supportedciphers_TLSv1_3",
+            "severity": "INFO",
+            "finding": "TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "cipher_order",
+            "severity": "OK",
+            "finding": "server -- TLS 1.3 client determined"
+          }
+        ],
+        "serverDefaults": [
+          {
+            "id": "TLS_extensions",
+            "severity": "INFO",
+            "finding": "'server name/#0' 'EC point formats/#11' 'application layer protocol negotiation/#16' 'extended master secret/#23' 'compress_certificate/#27' 'session ticket/#35' 'supported versions/#43' 'key share/#51' 'next protocol/#13172' 'renegotiation info/#65281'"
+          },
+          {
+            "id": "TLS_session_ticket",
+            "severity": "INFO",
+            "finding": "valid for 64800 seconds only (<daily)"
+          },
+          {
+            "id": "SSL_sessionID_support",
+            "severity": "INFO",
+            "finding": "yes"
+          },
+          {
+            "id": "sessionresumption_ticket",
+            "severity": "INFO",
+            "finding": "supported"
+          },
+          {
+            "id": "sessionresumption_ID",
+            "severity": "INFO",
+            "finding": "supported"
+          },
+          {
+            "id": "TLS_timestamp",
+            "severity": "INFO",
+            "finding": "off by 0 seconds from your localtime"
+          },
+          {
+            "id": "certificate_compression",
+            "severity": "INFO",
+            "finding": "0002/Brotli"
+          },
+          {
+            "id": "clientAuth",
+            "severity": "INFO",
+            "finding": "none"
+          },
+          {
+            "id": "cert_numbers",
+            "severity": "INFO",
+            "finding": "2"
+          },
+          {
+            "id": "cert_signatureAlgorithm <hostCert#1>",
+            "severity": "OK",
+            "finding": "SHA256 with RSA"
+          },
+          {
+            "id": "cert_keySize <hostCert#1>",
+            "severity": "INFO",
+            "finding": "RSA 2048 bits (exponent is 65537)"
+          },
+          {
+            "id": "cert_keyUsage <hostCert#1>",
+            "severity": "INFO",
+            "finding": "Digital Signature, Key Encipherment"
+          },
+          {
+            "id": "cert_extKeyUsage <hostCert#1>",
+            "severity": "INFO",
+            "finding": "TLS Web Server Authentication"
+          },
+          {
+            "id": "cert_serialNumber <hostCert#1>",
+            "severity": "INFO",
+            "finding": "FA7FC19AC0F27D081392DB1DF9462305"
+          },
+          {
+            "id": "cert_serialNumberLen <hostCert#1>",
+            "severity": "INFO",
+            "finding": "16"
+          },
+          {
+            "id": "cert_fingerprintSHA1 <hostCert#1>",
+            "severity": "INFO",
+            "finding": "A299962AE0F7293BD092C96CCC6EA4765B74A029"
+          },
+          {
+            "id": "cert_fingerprintSHA256 <hostCert#1>",
+            "severity": "INFO",
+            "finding": "A633F4938E4B7CE2C70214F60ECD7C5570C1681EFE1B9673846EB9275E645081"
+          },
+          {
+            "id": "cert <hostCert#1>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIFZDCCBEygAwIBAgIRAPp/wZrA8n0IE5LbHflGIwUwDQYJKoZIhvcNAQELBQAwOzELMAkGA1UEBhMCVVMxHjAcBgNVBAoTFUdvb2dsZSBUcnVzdCBTZXJ2aWNlczEMMAoGA1UEAxMDV1IxMB4XDTI2MTEwMzIyNDcwMloXDTI3MDIwMTIzNDQ0OFowGTEXMBUGA1UEAxMOY2xvdWRmbGFyZS5jb20wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCh84GzIvRwqEWhLP0o/Knx/nCvTt7v0/VM08UVwSevKsSh9j2EbcUmIij72+mqxLjWtWc/VasvfAq562NQ+gvCm9se99fXrW6cye8sUvYWksWsHQJP8TJ19g8KW2sqKcJIpIKJ/CBCrewPzwp+LJ9AfESYWAq821whjkRr+te3Cj6vigoqxOKivEy766sT3a5EHe7wlXuDhTgSgzMfRfj2aDzr2axoIcP4k/NxQvM3ntsLXEj2tWJu3mNLbYxFv+kCnB0XQzS8Tn9+ZQLBNTPS80bSYN5umieC0s8X3D8uurT2OqmWfUfeN3eV9KRG7ZeIqnGj+xy7vypnnmeJAbuRAgMBAAGjggKDMIICfzAOBgNVHQ8BAf8EBAMCBaAwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUgU/+h88q4dvK3qPInUruD6bs448wHwYDVR0jBBgwFoAUZmlJ1N4qnJEDz4kOJLgOMANuiC4wNQYIKwYBBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93cjEuY3J0MHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYITKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22CGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2BgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93cjEvT2tHX1h3dFU0ZkUuY3JsMIIBCwYKKwYBBAHWeQIEAgSB/ASB+QD3AHUAHJ9oLOn68EVpUPgbloqH3dsyENhM5siy44JSSsTPWZ8AAAGho88gwQAABAMARjBEAiBlPgBWUwL4BjW4CQePQnwgx5mvhgJNZnOS+m3QpxUVCwIgGA18dwduRIROUW+mpyYU4nP8xdQSbGrpwgdrz2xlcgEAfgAai51rjdeR0c0FSe22A1XWBrZPrTDbcf54jw/HyPvEsQAAAaGjzyelAAgAAAUAElzYrwQDAEcwRQIhAIWUonw8CUwhjvjPOsvntfmGh/2iRCH0qMwXAcQokf66AiB67fQGS9uk35TS3WuFNwEJKg/Lpo+1sIbNCn+plHQ0ejANBgkqhkiG9w0BAQsFAAOCAQEAvd7XGtdGxGfnuFagblyIxVPPL0E2WTtV/qFr2voINtBX5jY1npmpTwMf+t/mi79wZjAFiOdG/ib25fP+E2wHiRP7+uV+qViq+OHDR0hQDtK4u/V4+ukmE0R8+jlEKTZO+MaHxAgGq1RFfACN6ba1bwG8kHns5wfi4yddwGLTrtNLqsd7HDosUulo1GPgS0KP7guYaWcU7BGm1kWMxlE93xIbZoL4wQ713uXJnPaxyAv2bCIqUSBh9V8v8165FHdczN9yPjVhf/suHMCF9xDdN9bPkUlefJCa662eQagCSzGOc/4vigvraJOei9MfOSw6EtuM+QA34KTVZ3oI3mosxw==\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "cert_commonName <hostCert#1>",
+            "severity": "OK",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_commonName_wo_SNI <hostCert#1>",
+            "severity": "INFO",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_subjectAltName <hostCert#1>",
+            "severity": "INFO",
+            "finding": "cloudflare.com ns.cloudflare.com *.ns.cloudflare.com *.secondary.cloudflare.com secondary.cloudflare.com"
+          },
+          {
+            "id": "cert_trust <hostCert#1>",
+            "severity": "OK",
+            "finding": "Ok via SAN and CN (same w/o SNI)"
+          },
+          {
+            "id": "cert_chain_of_trust <hostCert#1>",
+            "severity": "OK",
+            "finding": "passed."
+          },
+          {
+            "id": "cert_certificatePolicies_EV <hostCert#1>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_expirationStatus <hostCert#1>",
+            "severity": "MEDIUM",
+            "finding": "expires < 60 days (58)"
+          },
+          {
+            "id": "cert_notBefore <hostCert#1>",
+            "severity": "INFO",
+            "finding": "2026-11-03 22:47"
+          },
+          {
+            "id": "cert_notAfter <hostCert#1>",
+            "severity": "MEDIUM",
+            "finding": "2027-02-01 23:44"
+          },
+          {
+            "id": "cert_extlifeSpan <hostCert#1>",
+            "severity": "OK",
+            "finding": "certificate has no extended life time according to browser forum"
+          },
+          {
+            "id": "cert_eTLS <hostCert#1>",
+            "severity": "INFO",
+            "finding": "not present"
+          },
+          {
+            "id": "cert_crlDistributionPoints <hostCert#1>",
+            "severity": "INFO",
+            "finding": "http://c.pki.goog/wr1/OkG_XwtU4fE.crl"
+          },
+          {
+            "id": "cert_ocspURL <hostCert#1>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "OCSP_stapling <hostCert#1>",
+            "severity": "INFO",
+            "finding": "not offered"
+          },
+          {
+            "id": "cert_mustStapleExtension <hostCert#1>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "DNS_CAArecord <hostCert#1>",
+            "severity": "OK",
+            "finding": "iodef=mailto:tls-abuse@cloudflare.com, issue=comodoca.com, issue=digicert.com;, issue=letsencrypt.org, issue=pki.goog;, issue=ssl.com, issuewild=comodoca.com, issuewild=digicert.com;, issuewild=letsencrypt.org, issuewild=pki.goog;, issuewild=ssl.com"
+          },
+          {
+            "id": "certificate_transparency <hostCert#1>",
+            "severity": "OK",
+            "finding": "yes (certificate extension)"
+          },
+          {
+            "id": "certs_countServer <hostCert#1>",
+            "severity": "INFO",
+            "finding": "3"
+          },
+          {
+            "id": "certs_list_ordering_problem <hostCert#1>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_caIssuers <hostCert#1>",
+            "severity": "INFO",
+            "finding": "WR1 (Google Trust Services from US)"
+          },
+          {
+            "id": "intermediate_cert <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIFCzCCAvOgAwIBAgIQf9niwtIEigR0tieibQhopzANBgkqhkiG9w0BAQsFADBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIwMTQwMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYDVQQDEwNXUjEwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDPbjYWircr7kaYAx1TcA937qNLoHK+jyMtwkfGj1yN+T3mGo7uMyINyRFIuLBizvRpDXICfd7VJg/DbpvPfg7XIM/GkDujggbaOp3/bFa/3OlhlEXkabxPD8kTwK1hRHIggdAPK55oamJqj4oiV3lpK+IkM352YyxdvFFpfiMHsf92gfHuuFi1azUV76HmSCg5lzHZBx+Vp56uz5i8no2KA+Gwl01Qb5NMSh/4233xkJkVf+OW7e4xgepyPVId3yVkpQtwqp7oqLlHyKdaECVgb0Lh1z/njwzwwoNGMyDmS3cEdqFop10VGO/YKHc1rQ6tRuRibuKq+MzvN34PJrMHAgMBAAGjgf4wgfswDgYDVR0PAQH/BAQDAgGGMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjASBgNVHRMBAf8ECDAGAQH/AgEAMB0GA1UdDgQWBBRmaUnU3iqckQPPiQ4kuA4wA26ILjAfBgNVHSMEGDAWgBTkrysmcRorSCeFL1JmLO/wiRNxPjA0BggrBgEFBQcBAQQoMCYwJAYIKwYBBQUHMAKGGGh0dHA6Ly9pLnBraS5nb29nL3IxLmNydDArBgNVHR8EJDAiMCCgHqAchhpodHRwOi8vYy5wa2kuZ29vZy9yL3IxLmNybDATBgNVHSAEDDAKMAgGBmeBDAECATANBgkqhkiG9w0BAQsFAAOCAgEATuazCBEgkWAn+VGQTQIY7rjBidUihJfm1t/mTjo7KQR+3iDx4o2L06oeF0Q3wpKYpQgI/TeMqUlYMWQmZbWPE0PX8pfsVAE5E5tVOjh34bNAJwDPVnsZVJwzN3nw5BGQ7sxRspFzIcM/qbbTpNeXf9II4Wsk2+Tv6FSVFZUL3/0uHradbruDWjRQ4IZ7mYqKiEqk08dpOZ+TmBzwykEGy1/IXberb6Ap1SSnn2+RI7t6N/fqPCrwwFjp8kg1G6etRATGBaPYCx+GjJMFPX+k97Alvoj3/98SvqdegLPYEPjvxUclHpiKLD63NMmVarVQddIL6kOvTe5k0pnxRnR+mndGHIQc77TLbcZFeja56PynlSqmer578c7CBrPqo1BVmPyWUK+v6sGuzs7Mq7QQaxVs4710cI/MpPp1ovxMVt17ENKxLk34LpEKAKVmqwnzbHHRjhXNeCC984XDOwLEp0K4MzHl8ZOWJQAakCdVlFC+PyA3GP2JX/QLoqWNHGuN9c9vLObDhHVs/L+65De+OdnnjpFGI9xxtsNyRsyaHdFAf5z7ulOoXDXkHCCej/Ehs5docReNt16W2xbH/EBuirJrOzFE2rtALxksl1TdEjOfIKXOJfUqQeVI5+hA7V+n1+A/n7Npg0S+5ODytWh5XW54ccN1drJnMK54ttozh0c=\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "B10B6F00E609509E8700F6D34687A2BFCE38EA05A8FDF1CDC40C3A2A0D0D0E45"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "2023-12-13 09:00"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#1> <hostCert#1>",
+            "severity": "OK",
+            "finding": "2029-02-20 14:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#1> <hostCert#1>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#1> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "WR1 <-- GTS Root R1"
+          },
+          {
+            "id": "intermediate_cert <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIFYjCCBEqgAwIBAgIQd70NbNs2+RrqIQ/E8FjTDTANBgkqhkiG9w0BAQsFADBXMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UECxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIwMDYxOTAwMDA0MloXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoTGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFIxMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAthECix7joXebO9y/lD63ladAPKH9gvl9MgaCcfb2jH/76Nu8ai6Xl6OMS/kr9rH5zoQdsfnFl97vufKj6bwSiV6nqlKr+CMny6SxnGPb15l+8Ape62im9MZaRw1NEDPjTrETo8gYbEvs/AmQ351kKSUjB6G00j0uYODP0gmHu81I8E3CwnqIiru6z1kZ1q+PsAewnjHxgsHA3y6mbWwZDrXYfiYaRQM9sHmklCitD38m5agI/pboPGiUU+6DOogrFZYJsuB6jC511pzrp1Zkj5ZPaK49l8KEj8C8QMALXL32h7M1bKwYUH+E4EzNktMg6TO8UpmvMrUpsyUqtEj5cuHKZPfmghCN6J3Cioj6OGaK/GP5Afl4/Xtcd/p2h/rs37EOeZVXtL0m79YB0esWCruOC7XFxYpVq9Os6pFLKcwZpDIlTirxZUTQAs6qzkm06p98g7BAe+dDq6dso499iYH6TKX/1Y7DzkvgtdizjkXPdsDtQCv9Uw+wp9U7DbGKogPeMa3Md+pvez7W35EiEua++tgy/BBjFFFy3l3WFpO9KWgz7zpm7AeKJt8T11dleCfeXkkUAKIAf5qoIbapsZWwpbkNFhHax2xIPEDgfg1azVY80ZcFuctL7TlLnMQ/0lUTbiSw1nH69MG6zO0b9f6BQdgAmD06yK56mDcYBZUCAwEAAaOCATgwggE0MA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBTkrysmcRorSCeFL1JmLO/wiRNxPjAfBgNVHSMEGDAWgBRge2YaRQ2XyolQL30EzTSo//z9SzBgBggrBgEFBQcBAQRUMFIwJQYIKwYBBQUHMAGGGWh0dHA6Ly9vY3NwLnBraS5nb29nL2dzcjEwKQYIKwYBBQUHMAKGHWh0dHA6Ly9wa2kuZ29vZy9nc3IxL2dzcjEuY3J0MDIGA1UdHwQrMCkwJ6AloCOGIWh0dHA6Ly9jcmwucGtpLmdvb2cvZ3NyMS9nc3IxLmNybDA7BgNVHSAENDAyMAgGBmeBDAECATAIBgZngQwBAgIwDQYLKwYBBAHWeQIFAwIwDQYLKwYBBAHWeQIFAwMwDQYJKoZIhvcNAQELBQADggEBADSkHrEoo9C0dhemMXoh6dFSPsjbdBZBiLg9NR3t5P+T4Vxfq7vqfM/b5A3Ri1fyJm9bvhdGaJQ3b2t6yMAYN/olUazsaL+yyEn9WprKASOshIArAoyZl+tJaox118fessmXn1hIVw41oeQa1v1vg4Fv74zPl6/AhSrw9U5pCZEt4Wi4wStz6dTZ/CLANx8LZh1J7QJVj2fhMtfTJr9w4z30Z209fOU0iOMy+qduBmpvvYuR7hZL6Dupszfnw0Skfths18dG9ZKb59UhvmaSGZRVbNQpsg3BZlvid0lIKO2d1xozclOzgjXPYovJJIultzkMu34qQb9Sz/yilrbCgj8=\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "3EE0278DF71FA3C125C4CD487F01D774694E6FC57E0CD94C24EFD769133918E5"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "2020-06-19 00:00"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#2> <hostCert#1>",
+            "severity": "OK",
+            "finding": "2028-01-28 00:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#2> <hostCert#1>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#2> <hostCert#1>",
+            "severity": "INFO",
+            "finding": "GTS Root R1 <-- GlobalSign Root CA"
+          },
+          {
+            "id": "intermediate_cert_badOCSP <hostCert#1>",
+            "severity": "OK",
+            "finding": "intermediate certificate(s) is/are ok"
+          },
+          {
+            "id": "cert_signatureAlgorithm <hostCert#2>",
+            "severity": "OK",
+            "finding": "ECDSA with SHA256"
+          },
+          {
+            "id": "cert_keySize <hostCert#2>",
+            "severity": "OK",
+            "finding": "EC 256 bits (curve P-256)"
+          },
+          {
+            "id": "cert_keyUsage <hostCert#2>",
+            "severity": "INFO",
+            "finding": "Digital Signature"
+          },
+          {
+            "id": "cert_extKeyUsage <hostCert#2>",
+            "severity": "INFO",
+            "finding": "TLS Web Server Authentication"
+          },
+          {
+            "id": "cert_serialNumber <hostCert#2>",
+            "severity": "INFO",
+            "finding": "385C2B2045C32937136C778FD85B1BE6"
+          },
+          {
+            "id": "cert_serialNumberLen <hostCert#2>",
+            "severity": "INFO",
+            "finding": "16"
+          },
+          {
+            "id": "cert_fingerprintSHA1 <hostCert#2>",
+            "severity": "INFO",
+            "finding": "4FB6A9F126F6FD68391614597DA2E883D9729A3B"
+          },
+          {
+            "id": "cert_fingerprintSHA256 <hostCert#2>",
+            "severity": "INFO",
+            "finding": "8C52547FD86249987285F55D10A781C685D41DAE1255F689C7530EDCD89472D9"
+          },
+          {
+            "id": "cert <hostCert#2>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIID2TCCA3+gAwIBAgIQOFwrIEXDKTcTbHeP2Fsb5jAKBggqhkjOPQQDAjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYDVQQDEwNXRTEwHhcNMjYxMTAzMjI0NzU2WhcNMjcwMjAxMjM0NzA4WjAZMRcwFQYDVQQDEw5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGCWfh0zTwljxBbC1tpqp7F3dgPvwZiJ+xzoWKp/1+WXuOSdKEWP50Lipk+fIt3OcBV1zKCW/gpyS00KAdjCBIijggKFMIICgTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUoZVD/4sKBjKiLNtAjU31yQBeGYIwHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYBBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0MHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYITKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22CGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2BgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93ZTEvQloxM0FVNnhUd00uY3JsMIIBDQYKKwYBBAHWeQIEAgSB/gSB+wD5AHYA7drrgVxjITRJtHvlB3kFq9DZMUfCesUUazvFjkPptscAAAGho8/23wAABAMARzBFAiB4ZR0uWSq0n2f2QnOxcPy1XPNrZzv0BfzjNz0+4TpJDAIhAKevbMoeGmTOum8UtBAk4N4Y6KWqVZXloAljBMbZvr6uAH8AWW5sM4aUsllyolbIoOjdkEp26Ag92oc7AQg4KBQ87lkAAAGho8/6/AAIAAAFABvBsoUEAwBIMEYCIQCKTsDI3hjaqiOJTbcUJY180gBE4CgL+WFXEhAhSE7rNwIhAPAHsLGi6JM+wbuj/Tl7BJbeVhUb9i7A1KvB5wJTVek5MAoGCCqGSM49BAMCA0gAMEUCIQCXjl7s3cQUKcSTc1fqySObB8POHDI+QNxcYiuwVcrtIwIgZ+b1Mhl1gkZDGUq3TZVGX1GqfqL3tj65q8Kfs6BO6tQ=\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "cert_commonName <hostCert#2>",
+            "severity": "OK",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_commonName_wo_SNI <hostCert#2>",
+            "severity": "INFO",
+            "finding": "cloudflare.com"
+          },
+          {
+            "id": "cert_subjectAltName <hostCert#2>",
+            "severity": "INFO",
+            "finding": "cloudflare.com ns.cloudflare.com *.ns.cloudflare.com *.secondary.cloudflare.com secondary.cloudflare.com"
+          },
+          {
+            "id": "cert_trust <hostCert#2>",
+            "severity": "OK",
+            "finding": "Ok via SAN and CN (same w/o SNI)"
+          },
+          {
+            "id": "cert_chain_of_trust <hostCert#2>",
+            "severity": "OK",
+            "finding": "passed."
+          },
+          {
+            "id": "cert_certificatePolicies_EV <hostCert#2>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_expirationStatus <hostCert#2>",
+            "severity": "MEDIUM",
+            "finding": "expires < 60 days (58)"
+          },
+          {
+            "id": "cert_notBefore <hostCert#2>",
+            "severity": "INFO",
+            "finding": "2026-11-03 22:47"
+          },
+          {
+            "id": "cert_notAfter <hostCert#2>",
+            "severity": "MEDIUM",
+            "finding": "2027-02-01 23:47"
+          },
+          {
+            "id": "cert_extlifeSpan <hostCert#2>",
+            "severity": "OK",
+            "finding": "certificate has no extended life time according to browser forum"
+          },
+          {
+            "id": "cert_eTLS <hostCert#2>",
+            "severity": "INFO",
+            "finding": "not present"
+          },
+          {
+            "id": "cert_crlDistributionPoints <hostCert#2>",
+            "severity": "INFO",
+            "finding": "http://c.pki.goog/we1/BZ13AU6xTwM.crl"
+          },
+          {
+            "id": "cert_ocspURL <hostCert#2>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "OCSP_stapling <hostCert#2>",
+            "severity": "INFO",
+            "finding": "not offered"
+          },
+          {
+            "id": "cert_mustStapleExtension <hostCert#2>",
+            "severity": "INFO",
+            "finding": "--"
+          },
+          {
+            "id": "DNS_CAArecord <hostCert#2>",
+            "severity": "OK",
+            "finding": "iodef=mailto:tls-abuse@cloudflare.com, issue=comodoca.com, issue=digicert.com;, issue=letsencrypt.org, issue=pki.goog;, issue=ssl.com, issuewild=comodoca.com, issuewild=digicert.com;, issuewild=letsencrypt.org, issuewild=pki.goog;, issuewild=ssl.com"
+          },
+          {
+            "id": "certificate_transparency <hostCert#2>",
+            "severity": "OK",
+            "finding": "yes (certificate extension)"
+          },
+          {
+            "id": "certs_countServer <hostCert#2>",
+            "severity": "INFO",
+            "finding": "3"
+          },
+          {
+            "id": "certs_list_ordering_problem <hostCert#2>",
+            "severity": "INFO",
+            "finding": "no"
+          },
+          {
+            "id": "cert_caIssuers <hostCert#2>",
+            "severity": "INFO",
+            "finding": "WE1 (Google Trust Services from US)"
+          },
+          {
+            "id": "intermediate_cert <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIICnzCCAiWgAwIBAgIQf/MZd5csIkp2FV0TttaF4zAKBggqhkjOPQQDAzBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjQwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIwMTQwMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYDVQQDEwNXRTEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARvzTr+Z1dHTCEDhUDCR127WEcPQMFcF4XGGTfn1XzthkubgdnXGhOlCgP4mMTG6J7/EFmPLCaY9eYmJbsPAvpWo4H+MIH7MA4GA1UdDwEB/wQEAwIBhjAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwEgYDVR0TAQH/BAgwBgEB/wIBADAdBgNVHQ4EFgQUkHeSNWfE/6jMqeZ72YB5e8yT+TgwHwYDVR0jBBgwFoAUgEzW63T/STaj1dj8tT7FavCUHYwwNAYIKwYBBQUHAQEEKDAmMCQGCCsGAQUFBzAChhhodHRwOi8vaS5wa2kuZ29vZy9yNC5jcnQwKwYDVR0fBCQwIjAgoB6gHIYaaHR0cDovL2MucGtpLmdvb2cvci9yNC5jcmwwEwYDVR0gBAwwCjAIBgZngQwBAgEwCgYIKoZIzj0EAwMDaAAwZQIxAOcCq1HW90OVznX+0RGU1cxAQXomvtgM8zItPZCuFQ8jSBJSjz5keROv9aYsAm5VsQIwJonMaAFi54mrfhfoFNZEfuNMSQ6/bIBiNLiyoX46FohQvKeIoJ99cx7sUkFN7uJW\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "1DFC1605FBAD358D8BC844F76D15203FAC9CA5C1A79FD4857FFAF2864FBEBF96"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "2023-12-13 09:00"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#1> <hostCert#2>",
+            "severity": "OK",
+            "finding": "2029-02-20 14:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#1> <hostCert#2>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#1> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "WE1 <-- GTS Root R4"
+          },
+          {
+            "id": "intermediate_cert <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "-----BEGIN CERTIFICATE-----\nMIIDejCCAmKgAwIBAgIQf+UwvzMTQ77dghYQST2KGzANBgkqhkiG9w0BAQsFADBXMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UECxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIzMTExNTAzNDMyMVoXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoTGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFI0MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE83Rzp2iLYK5DuDXFgTB7S0md+8FhzubeRr1r1WEYNa5A3XP3iZEwWus87oV8okB2O6nGuEfYKueSkWpz6bFyOZ8pn6KY019eWIZlD6GEZQbR3IvJx3PIjGov5cSr0R2Ko4H/MIH8MA4GA1UdDwEB/wQEAwIBhjAdBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUgEzW63T/STaj1dj8tT7FavCUHYwwHwYDVR0jBBgwFoAUYHtmGkUNl8qJUC99BM00qP/8/UswNgYIKwYBBQUHAQEEKjAoMCYGCCsGAQUFBzAChhpodHRwOi8vaS5wa2kuZ29vZy9nc3IxLmNydDAtBgNVHR8EJjAkMCKgIKAehhxodHRwOi8vYy5wa2kuZ29vZy9yL2dzcjEuY3JsMBMGA1UdIAQMMAowCAYGZ4EMAQIBMA0GCSqGSIb3DQEBCwUAA4IBAQAYQrsPBtYDh5bjP2OBDwmkoWhIDDkic574y04tfzHpn+cJodI2D4SseesQ6bDrarZ7C30ddLibZatoKiws3UL9xnELz4ct92vID24FfVbiI1hY+SW6FoVHkNeWIP0GCbaM4C6uVdF5dTUsMVs/ZbzNnIdCp5Gxmx5ejvEau8otR/CskGN+hr/W5GvT1tMBjgWKZ1i4//emhA1JG1BbPzoLJQvyEotc03lXjTaCzv8mEbep8RqZ7a2CPsgRbuvTPBwcOMBBmuFeU88+FSBX6+7iP0il8b4Z0QFqIwwMHfs/L6K1vepuoxtGzi4CZ68zJpiq1UvSqTbFJjtbD4seiMHl\n-----END CERTIFICATE-----"
+          },
+          {
+            "id": "intermediate_cert_fingerprintSHA256 <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "76B27B80A58027DC3CF1DA68DAC17010ED93997D0B603E2FADBE85012493B5A7"
+          },
+          {
+            "id": "intermediate_cert_notBefore <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "2023-11-15 03:43"
+          },
+          {
+            "id": "intermediate_cert_notAfter <#2> <hostCert#2>",
+            "severity": "OK",
+            "finding": "2028-01-28 00:00"
+          },
+          {
+            "id": "intermediate_cert_expiration <#2> <hostCert#2>",
+            "severity": "OK",
+            "finding": "ok > 40 days"
+          },
+          {
+            "id": "intermediate_cert_chain <#2> <hostCert#2>",
+            "severity": "INFO",
+            "finding": "GTS Root R4 <-- GlobalSign Root CA"
+          },
+          {
+            "id": "intermediate_cert_badOCSP <hostCert#2>",
+            "severity": "OK",
+            "finding": "intermediate certificate(s) is/are ok"
+          }
+        ],
+        "fs": [
+          {
+            "id": "FS",
+            "severity": "OK",
+            "finding": "offered"
+          },
+          {
+            "id": "FS_ciphers",
+            "severity": "INFO",
+            "finding": "TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256 ECDHE-RSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA384 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES256-SHA ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-RSA-CHACHA20-POLY1305 TLS_AES_128_GCM_SHA256 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-RSA-AES128-SHA256 ECDHE-ECDSA-AES128-SHA256 ECDHE-RSA-AES128-SHA ECDHE-ECDSA-AES128-SHA"
+          },
+          {
+            "id": "FS_KEMs",
+            "severity": "OK",
+            "finding": "X25519MLKEM768"
+          },
+          {
+            "id": "FS_ECDHE_curves",
+            "severity": "OK",
+            "finding": "prime256v1 secp384r1 secp521r1 X25519"
+          },
+          {
+            "id": "FS_TLS12_sig_algs",
+            "severity": "LOW",
+            "finding": "RSA-PSS-RSAE+SHA256 RSA+SHA256 RSA-PSS-RSAE+SHA384 RSA+SHA384 RSA-PSS-RSAE+SHA512 RSA+SHA512 RSA+SHA1 ECDSA+SHA256 ECDSA+SHA384 ECDSA+SHA512"
+          },
+          {
+            "id": "FS_TLS13_sig_algs",
+            "severity": "INFO",
+            "finding": "ECDSA+SHA256"
+          }
+        ],
+        "rating": [
+          {
+            "id": "rating_spec",
+            "severity": "INFO",
+            "finding": "SSL Labs's 'SSL Server Rating Guide' (version 2009r from 2025-05-16)"
+          },
+          {
+            "id": "rating_doc",
+            "severity": "INFO",
+            "finding": "https://github.com/ssllabs/research/wiki/SSL-Server-Rating-Guide"
+          },
+          {
+            "id": "protocol_support_score",
+            "severity": "INFO",
+            "finding": "95"
+          },
+          {
+            "id": "protocol_support_score_weighted",
+            "severity": "INFO",
+            "finding": "28"
+          },
+          {
+            "id": "key_exchange_score",
+            "severity": "INFO",
+            "finding": "90"
+          },
+          {
+            "id": "key_exchange_score_weighted",
+            "severity": "INFO",
+            "finding": "27"
+          },
+          {
+            "id": "cipher_strength_score",
+            "severity": "INFO",
+            "finding": "90"
+          },
+          {
+            "id": "cipher_strength_score_weighted",
+            "severity": "INFO",
+            "finding": "36"
+          },
+          {
+            "id": "final_score",
+            "severity": "INFO",
+            "finding": "91"
+          },
+          {
+            "id": "overall_grade",
+            "severity": "MEDIUM",
+            "finding": "B"
+          },
+          {
+            "id": "grade_cap_reason_1",
+            "severity": "INFO",
+            "finding": "Grade capped to B. TLS 1.1 offered"
+          },
+          {
+            "id": "grade_cap_reason_2",
+            "severity": "INFO",
+            "finding": "Grade capped to B. TLS 1.0 offered"
+          }
+        ],
+        "browserSimulations": [
+          {
+            "id": "clientsimulation-android_70",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-android_81",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-android_90",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_X",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_11_12",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_13_14",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-android_15",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-chrome_101_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-chromium_137_win11",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-firefox_100_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-firefox_137_win11",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_8_win7",
+            "severity": "INFO",
+            "finding": "TLSv1.0 ECDHE-RSA-AES128-SHA"
+          },
+          {
+            "id": "clientsimulation-ie_11_win7",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_11_win81",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_11_winphone81",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-ie_11_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-edge_15_win10",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-edge_101_win10_21h2",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-edge_133_win11_23h2",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-safari_184_ios_184",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-safari_154_osx_1231",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-safari_184_osx_154",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-java_7u25",
+            "severity": "INFO",
+            "finding": "TLSv1.0 ECDHE-RSA-AES128-SHA"
+          },
+          {
+            "id": "clientsimulation-java_80442",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-java_1102",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-java_1703",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-java_2106",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-go_1178",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          },
+          {
+            "id": "clientsimulation-libressl_336",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_CHACHA20_POLY1305_SHA256"
+          },
+          {
+            "id": "clientsimulation-openssl_102e",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-openssl_111d",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-openssl_315",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-openssl_350",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_256_GCM_SHA384"
+          },
+          {
+            "id": "clientsimulation-apple_mail_16_0",
+            "severity": "INFO",
+            "finding": "TLSv1.2 ECDHE-ECDSA-AES128-GCM-SHA256"
+          },
+          {
+            "id": "clientsimulation-thunderbird_91_9",
+            "severity": "INFO",
+            "finding": "TLSv1.3 TLS_AES_128_GCM_SHA256"
+          }
+        ]
+      }
+    ]
+  },
+  "headerlens": {
+    "target": "https://cloudflare.com",
+    "host": "cloudflare.com",
+    "port": 443,
+    "ip_address": "104.16.133.229",
+    "score": 91,
+    "grade": "B",
+    "negotiated_protocol": "TLS 1.3",
+    "negotiated_cipher": "TLS_AES_256_GCM_SHA384",
+    "alpn": "h2",
+    "dhe_bits": null,
+    "negotiated_kx_group": "X25519MLKEM768",
+    "hsts": {
+      "checked": true,
+      "status_code": 301,
+      "present": true,
+      "value": "max-age=15780000; includeSubDomains",
+      "max_age": 15780000,
+      "include_subdomains": true,
+      "preload": false,
+      "status": "secure",
+      "note": "HSTS enforced for 182 days (=15780000s) · includeSubDomains · not marked for preload."
+    },
+    "rating": {
+      "spec": "SSL Labs Server Rating Guide (version 2009r)",
+      "protocol_score": 95,
+      "protocol_weighted": 28,
+      "key_exchange_score": 90,
+      "key_exchange_weighted": 27,
+      "cipher_strength_score": 90,
+      "cipher_strength_weighted": 36,
+      "final_score": 91,
+      "grade": "B",
+      "grade_cap_reason": "TLS 1.0 / 1.1 offered (Grade capped at B)"
+    },
+    "best_practices": [
+      {
+        "id": "BP-01-HSTS",
+        "title": "HSTS Header (Strict-Transport-Security)",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Present (max-age=15780000; includeSubDomains)",
+        "evidence": [
+          "max-age=15780000; includeSubDomains"
+        ],
+        "description": "HTTP Strict Transport Security (HSTS) header enforces HTTPS-only communication between clients and the server (RFC 6797).",
+        "remediation": "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload"
+      },
+      {
+        "id": "BP-02-LEGACY-TLS",
+        "title": "Minimum Protocol Version (TLS >= 1.2)",
+        "passed": false,
+        "severity": "warning",
+        "finding": "Deprecated Protocols Enabled: TLSv1.0, TLSv1.1",
+        "evidence": [
+          "TLSv1.0",
+          "TLSv1.1"
+        ],
+        "description": "Server ยังคงสนับสนุน protocol ต่ำกว่า TLS 1.2 ทั้งนี้ TLSv1.0 ถูกประกาศให้เลิกใช้งานโดย PCI-DSS ตั้งแต่เดือนมิถุนายน 2018 และ TLSv1.1 ถูกเลิกใช้ใน web browser ส่วนใหญ่ตั้งแต่ปี 2020 (RFC 8996)",
+        "remediation": "Disable SSLv2, SSLv3, TLSv1.0, and TLSv1.1; allow only TLSv1.2 and TLSv1.3."
+      },
+      {
+        "id": "BP-03-WEAK-CIPHER",
+        "title": "Weak Encryption Cipher Suites",
+        "passed": false,
+        "severity": "warning",
+        "finding": "Weak Cipher Suite(s) Supported (1): TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+        "evidence": [
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "description": "Server มีการสนับสนุน algorithm ที่ไม่มีความแข็งแรง (เช่น NULL, EXPORT, Anonymous DH, DES, 3DES, RC4)",
+        "remediation": "Disable weak ciphers (!aNULL !eNULL !EXPORT !DES !3DES !RC4 !MD5); restrict to AES-GCM and ChaCha20-Poly1305."
+      },
+      {
+        "id": "BP-04-CBC-MODE",
+        "title": "Insecure Block Cipher Mode (CBC)",
+        "passed": false,
+        "severity": "warning",
+        "finding": "CBC Cipher Suite(s) Supported (13)",
+        "evidence": [
+          "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+          "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+          "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
+          "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+          "TLS_RSA_WITH_AES_128_CBC_SHA256",
+          "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
+          "TLS_RSA_WITH_AES_256_CBC_SHA256",
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "description": "Server มีการสนับสนุน block cipher mode of operation ที่ไม่ปลอดภัย คือ CBC ซึ่งเสี่ยงต่อการโจมตีแบบ Padding Oracle (เช่น LUCKY13, POODLE, Zombie POODLE)",
+        "remediation": "Prefer or enforce AEAD cipher suites (AES-128-GCM, AES-256-GCM, CHACHA20-POLY1305) and disable *_CBC_* suites."
+      },
+      {
+        "id": "BP-05-SHA1-MAC",
+        "title": "Weak MAC Algorithm (HMAC-SHA1 / MD5)",
+        "passed": false,
+        "severity": "warning",
+        "finding": "SHA-1 / MD5 MAC Suite(s) Supported (7)",
+        "evidence": [
+          "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "description": "Server มีการสนับสนุน Message Authentication Code (MAC) algorithm ที่ไม่ปลอดภัย คือ SHA1 (หรือ MD5) ในชุด Cipher Suite (*_SHA / *_MD5)",
+        "remediation": "Disable legacy *_SHA and *_MD5 MAC cipher suites; use AEAD cipher suites instead."
+      },
+      {
+        "id": "BP-06-DHE-2048",
+        "title": "Diffie-Hellman (DHE) Prime >= 2048-bit",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Compliant — DHE disabled (ECDHE / TLS 1.3 used)",
+        "evidence": [],
+        "description": "Server มีการใช้งาน Diffie-Hellman key exchange algorithm ที่ใช้งานจำนวนเฉพาะ (DH prime) ที่มีขนาดน้อยกว่า 2048-bits ซึ่งเสี่ยงต่อ Logjam (CVE-2015-4000)",
+        "remediation": "Generate dhparam >= 2048-bit (or 3072-bit) or disable DHE in favor of ECDHE (X25519 / secp256r1)."
+      },
+      {
+        "id": "BP-07-CA-TRUST",
+        "title": "Trusted CA Certificate (Not Self-Signed)",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Compliant — Trusted CA (WE1)",
+        "evidence": [
+          "Issuer: WE1"
+        ],
+        "description": "Server มีการใช้งาน Self-Signed certificate หรือ certificate ที่ถูกรับรองโดย Certificate Authority (CA) ที่ไม่น่าเชื่อถือ",
+        "remediation": "Install a certificate issued by a publicly trusted Certificate Authority (or enterprise Root CA properly deployed)."
+      },
+      {
+        "id": "BP-08-CERT-CHAIN",
+        "title": "Complete Certificate Chain of Trust",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Compliant — Full chain presented (3 certificates)",
+        "evidence": [
+          "[0] cloudflare.com",
+          "[1] WE1",
+          "[2] GTS Root R4"
+        ],
+        "description": "Server มีการติดตั้ง certificate ไม่ครบตาม Chain of Trust (เช่น ไม่ได้แนบ Intermediate CA มาพร้อมกับ Leaf certificate)",
+        "remediation": "Configure the server with the full certificate bundle (fullchain.pem = leaf + intermediate CA certificates)."
+      },
+      {
+        "id": "BP-09-MAX-398D",
+        "title": "Certificate Lifespan <= 398 Days",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Compliant — Validity period is 90 days (<= 398 days)",
+        "evidence": [
+          "2026-11-03 22:47 UTC -> 2027-02-01 23:47 UTC (90 days)"
+        ],
+        "description": "Server มีการใช้งาน certificate ที่มีกำหนดระยะเวลาหมดอายุยาวนานเกิน 398 วัน ซึ่งไม่เป็นไปตามข้อกำหนดของ Apple/Mozilla/Chrome (CA/B Forum Ballot SC31)",
+        "remediation": "Reissue the TLS certificate with a validity period of 398 days or less (recommended 90 days with automated renewal)."
+      },
+      {
+        "id": "BP-10-PFS-RSA",
+        "title": "Perfect Forward Secrecy (No Static RSA KX)",
+        "passed": false,
+        "severity": "warning",
+        "finding": "Static RSA Key Exchange Supported (7 suites)",
+        "evidence": [
+          "TLS_RSA_WITH_AES_128_GCM_SHA256",
+          "TLS_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_RSA_WITH_AES_256_GCM_SHA384",
+          "TLS_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_AES_128_CBC_SHA256",
+          "TLS_RSA_WITH_AES_256_CBC_SHA256",
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "description": "Server มีการสนับสนุน Key Exchange Algorithm ที่ไม่รองรับ Perfect Forward Secrecy (PFS) คือ RSA (TLS_RSA_WITH_*) หาก Private Key รั่วไหล ผู้โจมตีจะถอดรหัสทราฟฟิกย้อนหลังได้",
+        "remediation": "Disable static kRSA cipher suites (TLS_RSA_WITH_*); allow only ECDHE (and TLS 1.3 ephemeral key shares)."
+      },
+      {
+        "id": "BP-11-CERT-EXPIRY",
+        "title": "Certificate Validity (Not Expired)",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Valid — 58 days remaining (until 2027-02-01 23:47 UTC)",
+        "evidence": [
+          "NotAfter: 2027-02-01 23:47 UTC"
+        ],
+        "description": "Server มีการใช้งาน certificate ที่หมดอายุแล้ว (หรือยังไม่ถึงวันเริ่มใช้งาน)",
+        "remediation": "Renew the expired X.509 certificate immediately and automate renewal prior to expiration."
+      },
+      {
+        "id": "BP-12-SAN-MATCH",
+        "title": "Subject Alternative Name (SAN) Matches FQDN",
+        "passed": true,
+        "severity": "secure",
+        "finding": "Compliant — 'cloudflare.com' matches certificate SAN (5 entries)",
+        "evidence": [
+          "cloudflare.com",
+          "ns.cloudflare.com",
+          "*.ns.cloudflare.com",
+          "*.secondary.cloudflare.com",
+          "secondary.cloudflare.com"
+        ],
+        "description": "Server มีการใช้งาน certificate ที่มี subjectAltName (SAN) ไม่ตรงกับ Fully Qualified Domain Name (FQDN) ของเครื่อง server",
+        "remediation": "Issue a certificate whose X.509 subjectAltName (SAN) extension includes the exact server FQDN."
+      }
+    ],
+    "protocols": [
+      {
+        "protocol": "TLS 1.3",
+        "supported": true,
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure",
+        "note": "Offered with final RFC 8446 (3 cipher suites) — AEAD + mandatory PFS."
+      },
+      {
+        "protocol": "TLS 1.2",
+        "supported": true,
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "status": "secure",
+        "note": "Offered (20 cipher suites) — modern baseline when restricted to ECDHE + AEAD."
+      },
+      {
+        "protocol": "TLS 1.1",
+        "supported": true,
+        "cipher": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "status": "insecure",
+        "note": "Deprecated since 2020 (RFC 8996) — lacks AEAD ciphers. Disable TLSv1.1."
+      },
+      {
+        "protocol": "TLS 1.0",
+        "supported": true,
+        "cipher": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "status": "insecure",
+        "note": "Deprecated by PCI-DSS (June 2018) & RFC 8996 — vulnerable to BEAST and weak CBC."
+      },
+      {
+        "protocol": "SSLv3",
+        "supported": false,
+        "cipher": "",
+        "status": "secure",
+        "note": "Not offered — protected against POODLE."
+      },
+      {
+        "protocol": "SSLv2",
+        "supported": false,
+        "cipher": "",
+        "status": "secure",
+        "note": "Not offered — protected against DROWN."
+      }
+    ],
+    "cipher_categories": [
+      {
+        "label": "NULL Ciphers (cipherlist_NULL)",
+        "value": "Not offered",
+        "status": "secure",
+        "detail": "Unencrypted NULL cipher suites (CWE-327)."
+      },
+      {
+        "label": "Anonymous NULL Ciphers (cipherlist_aNULL)",
+        "value": "Not offered",
+        "status": "secure",
+        "detail": "Unauthenticated ADH / AECDH anonymous cipher suites (CWE-327)."
+      },
+      {
+        "label": "Export Ciphers (cipherlist_EXPORT)",
+        "value": "Not offered",
+        "status": "secure",
+        "detail": "40/56-bit US export-grade ciphers susceptible to FREAK/Logjam (CWE-327)."
+      },
+      {
+        "label": "LOW 64-bit / DES / RC4 Ciphers (cipherlist_LOW)",
+        "value": "Not offered",
+        "status": "secure",
+        "detail": "Single-DES, RC4 stream ciphers, and <= 64-bit encryption (CWE-327)."
+      },
+      {
+        "label": "Triple DES / IDEA Ciphers (cipherlist_3DES_IDEA)",
+        "value": "Offered (TLS_RSA_WITH_3DES_EDE_CBC_SHA)",
+        "status": "warning",
+        "detail": "64-bit block ciphers susceptible to SWEET32 birthday collisions (CWE-310)."
+      },
+      {
+        "label": "Obsoleted CBC / SHA-1 Ciphers (cipherlist_OBSOLETED)",
+        "value": "Offered (12 suites: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384, TLS_RSA_WITH_AES_256_CBC_SHA256)",
+        "status": "warning",
+        "detail": "Legacy CBC-mode or HMAC-SHA1 cipher suites (CWE-310)."
+      },
+      {
+        "label": "Strong AEAD Ciphers — No FS (cipherlist_STRONG_NOFS)",
+        "value": "Offered (TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_GCM_SHA384)",
+        "status": "warning",
+        "detail": "AEAD ciphers using Static RSA key exchange without Forward Secrecy."
+      },
+      {
+        "label": "Strong AEAD Ciphers — Forward Secrecy (cipherlist_STRONG_FS)",
+        "value": "Offered (9 suites)",
+        "status": "secure",
+        "detail": "Modern AEAD + Ephemeral Forward Secrecy ciphers: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+      }
+    ],
+    "cipher_checks": [
+      {
+        "label": "HSTS Header (Strict-Transport-Security)",
+        "value": "max-age=15780000; includeSubDomains",
+        "status": "secure",
+        "detail": "HSTS enforced for 182 days (=15780000s) · includeSubDomains · not marked for preload."
+      },
+      {
+        "label": "Negotiated Cipher Suite",
+        "value": "TLS_AES_256_GCM_SHA384",
+        "status": "secure",
+        "detail": "Primary cipher suite chosen by the server during standard modern TLS negotiation."
+      },
+      {
+        "label": "Forward Secrecy (PFS)",
+        "value": "Negotiated, but 7 Static RSA fallback(s) accepted",
+        "status": "warning",
+        "detail": "Perfect Forward Secrecy protects past sessions if the server private key is later compromised. Static RSA key exchange lacks PFS."
+      },
+      {
+        "label": "Diffie-Hellman (DHE) Prime Strength",
+        "value": "Not Offered (ECDHE / TLS 1.3 Preferred)",
+        "status": "secure",
+        "detail": "Verifies that finite-field Diffie-Hellman (DHE) key exchange uses a prime modulus of at least 2048 bits (mitigating Logjam CVE-2015-4000)."
+      },
+      {
+        "label": "Block Cipher Mode (CBC)",
+        "value": "Accepted (13 CBC suites)",
+        "status": "warning",
+        "detail": "CBC block cipher suites accepted: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256, TLS_RSA_WITH_AES_128_CBC_SHA256, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384, TLS_RSA_WITH_AES_256_CBC_SHA256, TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+      },
+      {
+        "label": "MAC Algorithm (HMAC-SHA1 / MD5)",
+        "value": "Accepted (7 SHA-1/MD5 MAC suites)",
+        "status": "warning",
+        "detail": "Weak MAC cipher suites accepted: TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+      },
+      {
+        "label": "Weak Encryption Ciphers",
+        "value": "Accepted (1: TLS_RSA_WITH_3DES_EDE_CBC_SHA)",
+        "status": "insecure",
+        "detail": "Checks for broken or weak symmetric ciphers including NULL, EXPORT, anonymous DH, DES, 3DES (SWEET32), and RC4."
+      },
+      {
+        "label": "ALPN Application Protocol",
+        "value": "h2",
+        "status": "secure",
+        "detail": "Application-Layer Protocol Negotiation selects HTTP/2 (h2) vs HTTP/1.1 inside the TLS handshake."
+      }
+    ],
+    "fs_details": [
+      {
+        "label": "Negotiated Key Exchange Group",
+        "value": "X25519MLKEM768 (Post-Quantum Hybrid)",
+        "status": "secure",
+        "detail": "Actual key exchange group negotiated during the full rustls TLS handshake (prefers X25519MLKEM768 with automatic classical fallback)."
+      },
+      {
+        "label": "TLS 1.3 Cipher Order Preference",
+        "value": "Client cipher order (no server preference) — TLS_AES_128_GCM_SHA256 TLS_AES_256_GCM_SHA384 TLS_CHACHA20_POLY1305_SHA256",
+        "status": "info",
+        "detail": "Tests whether the server enforces its own TLS 1.3 cipher suite order regardless of client order."
+      },
+      {
+        "label": "TLS 1.2 Cipher Order Preference",
+        "value": "Server cipher order enforced (prioritizes ChaCha when preferred by client) — ECDHE-ECDSA-AES128-GCM-SHA256 ECDHE-ECDSA-CHACHA20-POLY1305 ECDHE-ECDSA-AES128-SHA ECDHE-ECDSA-AES256-GCM-SHA384 ECDHE-ECDSA-AES256-SHA ECDHE-ECDSA-AES128-SHA256 ECDHE-ECDSA-AES256-SHA384 ECDHE-RSA-AES128-GCM-SHA256 ECDHE-RSA-CHACHA20-POLY1305 ECDHE-RSA-AES128-SHA AES128-GCM-SHA256 AES128-SHA ECDHE-RSA-AES256-GCM-SHA384 ECDHE-RSA-AES256-SHA AES256-GCM-SHA384 AES256-SHA ECDHE-RSA-AES128-SHA256 AES128-SHA256 ECDHE-RSA-AES256-SHA384 AES256-SHA256",
+        "status": "secure",
+        "detail": "Tests whether the server enforces its own TLS 1.2 cipher preference so weak client orderings cannot downgrade cipher choice."
+      },
+      {
+        "label": "TLS 1.1 Cipher Order Preference",
+        "value": "Server cipher order enforced — ECDHE-RSA-AES128-SHA AES128-SHA ECDHE-RSA-AES256-SHA AES256-SHA",
+        "status": "secure",
+        "detail": "Tests whether the server enforces its own TLS 1.1 cipher suite order."
+      },
+      {
+        "label": "TLS 1.0 Cipher Order Preference",
+        "value": "Server cipher order enforced — ECDHE-RSA-AES128-SHA AES128-SHA ECDHE-RSA-AES256-SHA AES256-SHA DES-CBC3-SHA",
+        "status": "secure",
+        "detail": "Tests whether the server enforces its own TLS 1.0 cipher suite order."
+      },
+      {
+        "label": "Post-Quantum Hybrid KEMs (FS_KEMs)",
+        "value": "X25519MLKEM768 (1-RTT), X25519Kyber768Draft00 (1-RTT)",
+        "status": "secure",
+        "detail": "Probes TLS 1.3 Post-Quantum hybrid KEMs via both HelloRetryRequest and 1-RTT full KeyShare (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, X25519Kyber768Draft00, P256Kyber768Draft00)."
+      },
+      {
+        "label": "Pure ML-KEM Groups (IANA)",
+        "value": "Not offered",
+        "status": "info",
+        "detail": "Probes standalone FIPS 203 ML-KEM groups (MLKEM512, MLKEM768, MLKEM1024)."
+      },
+      {
+        "label": "Post-Quantum Signature Algorithms (FIPS 204/205)",
+        "value": "Not offered (classical RSA/ECDSA/EdDSA only)",
+        "status": "info",
+        "detail": "Probes TLS 1.3 Post-Quantum signature schemes (mldsa44..87 0x0904..0x0906, slhdsa_sha2/shake 0x0911..0x091c)."
+      },
+      {
+        "label": "PQC 1-RTT & Large ClientHello Tolerance",
+        "value": "1-RTT PQC KeyShare accepted (no fragmentation/middlebox drop)",
+        "status": "secure",
+        "detail": "Tests whether the server and network path accept full-size (~1.2–1.7 KB) PQ KeyShare ClientHello packets without middlebox drops."
+      },
+      {
+        "label": "PQC Readiness Assessment",
+        "value": "Quantum-Ready (1-RTT ML-KEM)",
+        "status": "secure",
+        "detail": "Overall Post-Quantum Cryptography readiness based on TLS 1.3 ML-KEM/Kyber key-exchange negotiation."
+      },
+      {
+        "label": "Supported Elliptic Curves / Groups (FS_ECDHE_curves)",
+        "value": "X25519, prime256v1, secp384r1, secp521r1",
+        "status": "secure",
+        "detail": "Enumerates supported ECDHE curves and FFDHE groups across TLS 1.2 and TLS 1.3."
+      },
+      {
+        "label": "TLS 1.3 Signature Algorithms",
+        "value": "RSA-PSS-RSAE+SHA256, RSA-PSS-RSAE+SHA384, RSA-PSS-RSAE+SHA512, ECDSA+SHA256",
+        "status": "info",
+        "detail": "Signature schemes accepted by the server during TLS 1.3 CertificateVerify."
+      },
+      {
+        "label": "TLS 1.2 Signature Algorithms",
+        "value": "RSA-PSS-RSAE+SHA256, RSA-PSS-RSAE+SHA384, RSA-PSS-RSAE+SHA512, RSA+SHA256, RSA+SHA384, RSA+SHA512, ECDSA+SHA256, ECDSA+SHA384, ECDSA+SHA512, RSA+SHA1",
+        "status": "warning",
+        "detail": "Signature schemes accepted by the server during TLS 1.2 ServerKeyExchange."
+      }
+    ],
+    "server_defaults": [
+      {
+        "label": "ALPN / HTTP2 & NPN Protocols",
+        "value": "ALPN: h2, http/1.1 | NPN: offered (h2, http/1.1)",
+        "status": "secure",
+        "detail": "Checks Application-Layer Protocol Negotiation (h2, http/1.1) and obsolete Next Protocol Negotiation (NPN)."
+      },
+      {
+        "label": "TLS Extensions Negotiated",
+        "value": "server_name/#0, supported_groups/#10, ec_point_formats/#11, ALPN/#16, extended_master_secret/#23, compress_certificate/#27, session_ticket/#35, supported_versions/#43, key_share/#51, next_protocol_negotiation/#13172, renegotiation_info/#65281",
+        "status": "info",
+        "detail": "TLS extensions echoed by the server across ServerHello / handshake negotiation."
+      },
+      {
+        "label": "Session Resumption (Tickets & Session ID)",
+        "value": "Tickets: supported (lifetime 64800s) | Session ID: not supported",
+        "status": "info",
+        "detail": "Checks TLS Session Ticket (RFC 5077 / TLS 1.3 NewSessionTicket) lifetime (< 24–48h recommended for PFS) and Session ID caching."
+      },
+      {
+        "label": "TLS ServerHello Timestamp",
+        "value": "Unix clock timestamp leaked",
+        "status": "warning",
+        "detail": "Verifies that the first 4 bytes of ServerHello.random use random values rather than leaking server system uptime/clock."
+      },
+      {
+        "label": "> 128 Cipher Suites Tolerance",
+        "value": "No 128 cipher limit bug",
+        "status": "secure",
+        "detail": "Tests whether legacy load balancers or TLS stacks fail when ClientHello contains more than 128 cipher suites."
+      },
+      {
+        "label": "Certificate Compression & Client Auth",
+        "value": "Cert Compression: offered (0002/Brotli) | Client Auth (mTLS): none",
+        "status": "info",
+        "detail": "Checks RFC 8879 TLS Certificate Compression and whether mTLS client certificates are requested."
+      },
+      {
+        "label": "OCSP Revocation Check (Live)",
+        "value": "Not available (no OCSP URI in cert)",
+        "status": "info",
+        "detail": "Queries the certificate's AIA OCSP responder directly using a SHA-1 CertID request (RFC 6960)."
+      },
+      {
+        "label": "CRL Revocation",
+        "value": "Good",
+        "status": "secure",
+        "detail": "Downloads the certificate's CRL Distribution Point (max 2 MiB, 4s timeout) and checks if the leaf serial number is revoked."
+      },
+      {
+        "label": "Certificate Expiration Risk (< 60 Days)",
+        "value": "Warning — expires in 58 day(s) (2027-02-01 23:47 UTC)",
+        "status": "warning",
+        "detail": "Certificate is currently valid but expires within 60 days. Schedule renewal to prevent unexpected service outage."
+      },
+      {
+        "label": "TLS 1.3 0-RTT (Early Data)",
+        "value": "Enabled (max_early_data_size = 14336 bytes — replay surface)",
+        "status": "warning",
+        "detail": "TLS 1.3 0-RTT early data lacks replay protection across connections unless the application enforces single-use anti-replay tokens (RFC 8446 §8)."
+      },
+      {
+        "label": "DNS HTTPS / ECH (TYPE 65)",
+        "value": "HTTPS RR present (ALPN: h3, h2; ECH: not advertised)",
+        "status": "info",
+        "detail": "Queries DNS HTTPS (RFC 9460 TYPE 65) for ALPN hints (SvcParamKey 1) and Encrypted Client Hello (ECH, SvcParamKey 5) configuration."
+      },
+      {
+        "label": "DANE / TLSA Records",
+        "value": "No TLSA record at _443._tcp.cloudflare.com",
+        "status": "info",
+        "detail": "Queries DNS TLSA (RFC 6698 TYPE 52) at _<port>._tcp.<host> for DANE certificate/SPKI pinning."
+      }
+    ],
+    "http_summary": [],
+    "accepted_ciphers": [
+      {
+        "id_hex": "0x1301",
+        "name": "TLS_AES_128_GCM_SHA256",
+        "openssl_name": "TLS_AES_128_GCM_SHA256",
+        "protocols": [
+          "TLS 1.3"
+        ],
+        "kx": "TLS 1.3 (Ephemeral)",
+        "enc": "AES-128-GCM",
+        "bits": 128,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0x1302",
+        "name": "TLS_AES_256_GCM_SHA384",
+        "openssl_name": "TLS_AES_256_GCM_SHA384",
+        "protocols": [
+          "TLS 1.3"
+        ],
+        "kx": "TLS 1.3 (Ephemeral)",
+        "enc": "AES-256-GCM",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0x1303",
+        "name": "TLS_CHACHA20_POLY1305_SHA256",
+        "openssl_name": "TLS_CHACHA20_POLY1305_SHA256",
+        "protocols": [
+          "TLS 1.3"
+        ],
+        "kx": "TLS 1.3 (Ephemeral)",
+        "enc": "CHACHA20-POLY1305",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xc02b",
+        "name": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_name": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-128-GCM",
+        "bits": 128,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xcca9",
+        "name": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+        "openssl_name": "ECDHE-ECDSA-CHACHA20-POLY1305",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "CHACHA20-POLY1305",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xc009",
+        "name": "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+        "openssl_name": "ECDHE-ECDSA-AES128-SHA",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-128-CBC",
+        "bits": 128,
+        "mac": "SHA1",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": true,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc02c",
+        "name": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+        "openssl_name": "ECDHE-ECDSA-AES256-GCM-SHA384",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-256-GCM",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xc00a",
+        "name": "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+        "openssl_name": "ECDHE-ECDSA-AES256-SHA",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-256-CBC",
+        "bits": 256,
+        "mac": "SHA1",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": true,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc023",
+        "name": "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+        "openssl_name": "ECDHE-ECDSA-AES128-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-128-CBC",
+        "bits": 128,
+        "mac": "SHA256",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc024",
+        "name": "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
+        "openssl_name": "ECDHE-ECDSA-AES256-SHA384",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-256-CBC",
+        "bits": 256,
+        "mac": "SHA384",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc02f",
+        "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+        "openssl_name": "ECDHE-RSA-AES128-GCM-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-128-GCM",
+        "bits": 128,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xcca8",
+        "name": "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+        "openssl_name": "ECDHE-RSA-CHACHA20-POLY1305",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "CHACHA20-POLY1305",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xc013",
+        "name": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "openssl_name": "ECDHE-RSA-AES128-SHA",
+        "protocols": [
+          "TLS 1.2",
+          "TLS 1.1",
+          "TLS 1.0"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-128-CBC",
+        "bits": 128,
+        "mac": "SHA1",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": true,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x009c",
+        "name": "TLS_RSA_WITH_AES_128_GCM_SHA256",
+        "openssl_name": "AES128-GCM-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "RSA",
+        "enc": "AES-128-GCM",
+        "bits": 128,
+        "mac": "AEAD",
+        "is_pfs": false,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x002f",
+        "name": "TLS_RSA_WITH_AES_128_CBC_SHA",
+        "openssl_name": "AES128-SHA",
+        "protocols": [
+          "TLS 1.2",
+          "TLS 1.1",
+          "TLS 1.0"
+        ],
+        "kx": "RSA",
+        "enc": "AES-128-CBC",
+        "bits": 128,
+        "mac": "SHA1",
+        "is_pfs": false,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": true,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc030",
+        "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "openssl_name": "ECDHE-RSA-AES256-GCM-SHA384",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-256-GCM",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": true,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "secure"
+      },
+      {
+        "id_hex": "0xc014",
+        "name": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+        "openssl_name": "ECDHE-RSA-AES256-SHA",
+        "protocols": [
+          "TLS 1.2",
+          "TLS 1.1",
+          "TLS 1.0"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-256-CBC",
+        "bits": 256,
+        "mac": "SHA1",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": true,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x009d",
+        "name": "TLS_RSA_WITH_AES_256_GCM_SHA384",
+        "openssl_name": "AES256-GCM-SHA384",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "RSA",
+        "enc": "AES-256-GCM",
+        "bits": 256,
+        "mac": "AEAD",
+        "is_pfs": false,
+        "is_cbc": false,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x0035",
+        "name": "TLS_RSA_WITH_AES_256_CBC_SHA",
+        "openssl_name": "AES256-SHA",
+        "protocols": [
+          "TLS 1.2",
+          "TLS 1.1",
+          "TLS 1.0"
+        ],
+        "kx": "RSA",
+        "enc": "AES-256-CBC",
+        "bits": 256,
+        "mac": "SHA1",
+        "is_pfs": false,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": true,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc027",
+        "name": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+        "openssl_name": "ECDHE-RSA-AES128-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-128-CBC",
+        "bits": 128,
+        "mac": "SHA256",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x003c",
+        "name": "TLS_RSA_WITH_AES_128_CBC_SHA256",
+        "openssl_name": "AES128-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "RSA",
+        "enc": "AES-128-CBC",
+        "bits": 128,
+        "mac": "SHA256",
+        "is_pfs": false,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0xc028",
+        "name": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
+        "openssl_name": "ECDHE-RSA-AES256-SHA384",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "ECDHE",
+        "enc": "AES-256-CBC",
+        "bits": 256,
+        "mac": "SHA384",
+        "is_pfs": true,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x003d",
+        "name": "TLS_RSA_WITH_AES_256_CBC_SHA256",
+        "openssl_name": "AES256-SHA256",
+        "protocols": [
+          "TLS 1.2"
+        ],
+        "kx": "RSA",
+        "enc": "AES-256-CBC",
+        "bits": 256,
+        "mac": "SHA256",
+        "is_pfs": false,
+        "is_cbc": true,
+        "is_weak_enc": false,
+        "is_sha1_mac": false,
+        "status": "warning"
+      },
+      {
+        "id_hex": "0x000a",
+        "name": "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+        "openssl_name": "DES-CBC3-SHA",
+        "protocols": [
+          "TLS 1.0"
+        ],
+        "kx": "RSA",
+        "enc": "3DES-EDE-CBC",
+        "bits": 112,
+        "mac": "SHA1",
+        "is_pfs": false,
+        "is_cbc": true,
+        "is_weak_enc": true,
+        "is_sha1_mac": true,
+        "status": "insecure"
+      }
+    ],
+    "vulnerabilities": [
+      {
+        "id": "HEARTBLEED",
+        "name": "Heartbleed (TLS Heartbeat, CVE-2014-0160)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable, no heartbeat extension",
+        "description": "Checks RFC 6520 TLS Heartbeat extension exposure (non-destructive extension indicator; no memory-read exploit payload sent).",
+        "cve": "CVE-2014-0160",
+        "cwe": "CWE-119",
+        "evidence": [
+          "Heartbeat extension (0x000f) not advertised in ServerHello"
+        ],
+        "method": "extension_indicator"
+      },
+      {
+        "id": "CCS",
+        "name": "CCS Injection (OpenSSL ChangeCipherSpec, CVE-2014-0224)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable (premature CCS rejected)",
+        "description": "Tests whether the server properly rejects an out-of-order ChangeCipherSpec record prior to key exchange.",
+        "cve": "CVE-2014-0224",
+        "cwe": "CWE-310",
+        "evidence": [
+          "Server rejected premature ChangeCipherSpec before key exchange"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "TICKETBLEED",
+        "name": "Ticketbleed (F5 Session Ticket Memory Leak, CVE-2016-9244)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable (no oversized Session ID echo)",
+        "description": "Checks whether F5 BIG-IP TLS session resumption leaks uninitialized memory when echoing short session IDs.",
+        "cve": "CVE-2016-9244",
+        "cwe": "CWE-200",
+        "evidence": [
+          "Session ID echo length normal (no F5 Ticketbleed leak observed)"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "ROBOT",
+        "name": "ROBOT (Return Of Bleichenbacher's Oracle Threat)",
+        "vulnerable": null,
+        "status": "potentially_vulnerable",
+        "severity": "info",
+        "summary": "Potential surface — 7 Static RSA key transport suite(s) enabled (no oracle probe run)",
+        "description": "Cipher indicator check: servers that disable TLS_RSA_WITH_* key transport ciphers completely eliminate Bleichenbacher RSA PKCS#1 v1.5 oracle attack surface.",
+        "cve": "CVE-2017-13099",
+        "cwe": "CWE-203",
+        "evidence": [
+          "TLS_RSA_WITH_AES_128_GCM_SHA256",
+          "TLS_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_RSA_WITH_AES_256_GCM_SHA384",
+          "TLS_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_AES_128_CBC_SHA256",
+          "TLS_RSA_WITH_AES_256_CBC_SHA256",
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "method": "cipher_indicator"
+      },
+      {
+        "id": "SECURE_RENEGO",
+        "name": "Secure Renegotiation (RFC 5746)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Supported (RFC 5746 renegotiation_info echoed)",
+        "description": "RFC 5746 cryptographically binds renegotiation handshakes to prevent MITM prefix injection (CVE-2009-3555).",
+        "cve": "CVE-2009-3555",
+        "cwe": "CWE-310",
+        "evidence": [
+          "RFC 5746 renegotiation_info (0xff01) echoed in ServerHello"
+        ],
+        "method": "extension_indicator"
+      },
+      {
+        "id": "CLIENT_RENEGO",
+        "name": "Secure Client-Initiated Renegotiation (CVE-2011-1473)",
+        "vulnerable": null,
+        "status": "inconclusive",
+        "severity": "info",
+        "summary": "Inconclusive — TLS 1.0–1.2 offered; active post-handshake renegotiation probe not run",
+        "description": "Evaluates exposure to client-initiated TLS renegotiation DoS (CVE-2011-1473). TLS 1.3 removes renegotiation entirely.",
+        "cve": "CVE-2011-1473",
+        "cwe": "CWE-310",
+        "evidence": [
+          "TLS <= 1.2 offered; active post-handshake renegotiation probe not performed"
+        ],
+        "method": "protocol_indicator"
+      },
+      {
+        "id": "CRIME",
+        "name": "CRIME, TLS (TLS Record Compression, CVE-2012-4929)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable (TLS compression disabled)",
+        "description": "Compression Ratio Info-leak Made Easy leaks secret cookies via compressed TLS record lengths.",
+        "cve": "CVE-2012-4929",
+        "cwe": "CWE-310",
+        "evidence": [
+          "ServerHello selected null compression (0x00)"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "BREACH",
+        "name": "BREACH (HTTP Compression Side-Channel, CVE-2013-3587)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "No HTTP compression detected on '/'",
+        "description": "Checks Content-Encoding when sending Accept-Encoding: gzip, deflate, br. HTTP compression only becomes exploitable if pages simultaneously reflect attacker input and sensitive CSRF/session tokens.",
+        "cve": "CVE-2013-3587",
+        "cwe": "CWE-310",
+        "evidence": [
+          "No HTTP compression Content-Encoding on /"
+        ],
+        "method": "http_probe"
+      },
+      {
+        "id": "POODLE",
+        "name": "POODLE, SSL (SSLv3 CBC Padding, CVE-2014-3566)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable, no SSLv3",
+        "description": "Padding Oracle On Downgraded Legacy Encryption allows plaintext recovery when SSL 3.0 is enabled.",
+        "cve": "CVE-2014-3566",
+        "cwe": "CWE-310",
+        "evidence": [
+          "SSLv3 (0x0300) handshake rejected"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "FALLBACK_SCSV",
+        "name": "TLS_FALLBACK_SCSV (Downgrade Prevention, RFC 7507)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Supported (RFC 7507 downgrade protection enforced)",
+        "description": "Probes cipher suite 0x5600 (TLS_FALLBACK_SCSV) to verify the server aborts artificial protocol downgrade attempts.",
+        "cve": "",
+        "cwe": "",
+        "evidence": [
+          "RFC 7507 TLS_FALLBACK_SCSV (0x5600) downgrade protection verified or single-protocol"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "SWEET32",
+        "name": "SWEET32 (64-bit Block Ciphers: 3DES/IDEA, CVE-2016-2183)",
+        "vulnerable": true,
+        "status": "vulnerable",
+        "severity": "warning",
+        "summary": "VULNERABLE — 64-bit block cipher (3DES/IDEA) accepted",
+        "description": "64-bit block ciphers are vulnerable to birthday collision attacks after ~32 GB of data on a single connection.",
+        "cve": "CVE-2016-2183",
+        "cwe": "CWE-327",
+        "evidence": [
+          "64-bit block cipher (3DES/IDEA) accepted"
+        ],
+        "method": "cipher_indicator"
+      },
+      {
+        "id": "FREAK",
+        "name": "FREAK (512-bit Export RSA, CVE-2015-0204)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable (Export ciphers rejected)",
+        "description": "Factoring RSA Export Keys exploits servers accepting 512-bit RSA_EXPORT cipher suites.",
+        "cve": "CVE-2015-0204",
+        "cwe": "CWE-310",
+        "evidence": [
+          "Export-grade RSA cipher suites rejected"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "DROWN",
+        "name": "DROWN (SSLv2 Cross-Protocol Attack, CVE-2016-0800)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable on this host and port",
+        "description": "Decrypting RSA with Obsolete and Weakened eNcryption exploits SSLv2 endpoints sharing the same RSA private key.",
+        "cve": "CVE-2016-0800",
+        "cwe": "CWE-310",
+        "evidence": [
+          "SSLv2 handshake rejected on this host and port"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "LOGJAM",
+        "name": "LOGJAM (DH_EXPORT & Weak DHE Prime, CVE-2015-4000)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable (no DH EXPORT ciphers, no DHE with <= TLS 1.2)",
+        "description": "Inspects DHE ServerKeyExchange prime modulus length (< 2048-bit vulnerable to precomputation) and DH_EXPORT ciphers.",
+        "cve": "CVE-2015-4000",
+        "cwe": "CWE-310",
+        "evidence": [
+          "No DH_EXPORT ciphers and no weak DHE prime observed"
+        ],
+        "method": "active_probe"
+      },
+      {
+        "id": "BEAST",
+        "name": "BEAST (SSLv3 / TLS 1.0 CBC IV Attack, CVE-2011-3389)",
+        "vulnerable": null,
+        "status": "potentially_vulnerable",
+        "severity": "warning",
+        "summary": "Potentially vulnerable — TLS 1.0 / SSLv3 CBC ciphers enabled (TLS 1.1+ also offered)",
+        "description": "Browser Exploit Against SSL/TLS targets predictable initialization vectors in SSLv3 and TLS 1.0 CBC ciphers.",
+        "cve": "CVE-2011-3389",
+        "cwe": "CWE-20",
+        "evidence": [
+          "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "method": "cipher_indicator"
+      },
+      {
+        "id": "LUCKY13",
+        "name": "LUCKY13 (CBC MAC-then-Encrypt Timing, CVE-2013-0169)",
+        "vulnerable": null,
+        "status": "potentially_vulnerable",
+        "severity": "low",
+        "summary": "Potentially vulnerable (cipher indicator) — 13 obsolete TLS CBC suite(s) offered",
+        "description": "Cipher indicator check: legacy TLS CBC MAC-then-Encrypt cipher suites have historically suffered subtle padding timing oracles; Encrypt-then-MAC (RFC 7366) mitigates LUCKY13 on supporting clients, though AEAD is preferred.",
+        "cve": "CVE-2013-0169",
+        "cwe": "CWE-310",
+        "evidence": [
+          "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+          "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+          "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
+          "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_RSA_WITH_AES_128_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_RSA_WITH_AES_256_CBC_SHA",
+          "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+          "TLS_RSA_WITH_AES_128_CBC_SHA256",
+          "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
+          "TLS_RSA_WITH_AES_256_CBC_SHA256",
+          "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ],
+        "method": "cipher_indicator"
+      },
+      {
+        "id": "WINSHOCK",
+        "name": "Winshock (MS14-066 Schannel RCE, CVE-2014-6321)",
+        "vulnerable": null,
+        "status": "not_tested",
+        "severity": "info",
+        "summary": "Not tested — no explicit Schannel MS14-066 probe run",
+        "description": "Checks modern TLS cipher/extension profile against unpatched Windows Server 2008/2012 Schannel MS14-066 fingerprints.",
+        "cve": "CVE-2014-6321",
+        "cwe": "CWE-94",
+        "evidence": [
+          "No explicit MS14-066 Schannel probe executed"
+        ],
+        "method": "cipher_or_banner_heuristic"
+      },
+      {
+        "id": "RC4",
+        "name": "RC4 Stream Cipher Biases (CVE-2013-2566 / CVE-2015-2808)",
+        "vulnerable": false,
+        "status": "not_vulnerable",
+        "severity": "secure",
+        "summary": "Not vulnerable (RC4 rejected)",
+        "description": "RC4 exhibits statistical keystream biases (Bar Mitzvah / Royal Holloway) and is prohibited by RFC 7465.",
+        "cve": "CVE-2013-2566 CVE-2015-2808",
+        "cwe": "CWE-310",
+        "evidence": [
+          "No RC4 stream cipher suites accepted"
+        ],
+        "method": "cipher_indicator"
+      }
+    ],
+    "client_simulations": [
+      {
+        "id": "android_70",
+        "client": "Android 7.0 (Nougat)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "android_81",
+        "client": "Android 8.1 (Oreo)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "android_90",
+        "client": "Android 9.0 (Pie)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "android_11_12",
+        "client": "Android 11 / 12",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "android_15",
+        "client": "Android 13 / 14 / 15",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "android_60",
+        "client": "Android 6.0 (Marshmallow)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "android_x",
+        "client": "Android X (legacy/no-SNI client)",
+        "connected": true,
+        "protocol": "TLSv1.0",
+        "cipher": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "openssl_cipher": "ECDHE-RSA-AES128-SHA",
+        "status": "warning"
+      },
+      {
+        "id": "chrome_101_win10",
+        "client": "Chrome 101 (Win 10)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "chrome_79_win10",
+        "client": "Chrome 79 (Win 10)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "chromium_137_win11",
+        "client": "Chrome / Chromium 137 (Win 11)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "firefox_100_win10",
+        "client": "Firefox 100 (Win 10)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "firefox_137_win11",
+        "client": "Firefox 137 (Win 11)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "thunderbird_919",
+        "client": "Thunderbird 91.9 (ESR)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "ie_8_win7",
+        "client": "IE 8 (Win 7)",
+        "connected": true,
+        "protocol": "TLSv1.0",
+        "cipher": "TLS_RSA_WITH_AES_128_CBC_SHA",
+        "openssl_cipher": "AES128-SHA",
+        "status": "warning"
+      },
+      {
+        "id": "ie_11_win7",
+        "client": "IE 11 (Win 7)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "ie_11_win81",
+        "client": "IE 11 (Win 8.1)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "ie_11_winphone81",
+        "client": "IE 11 (WinPhone 8.1)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "ie_11_win10",
+        "client": "IE 11 (Win 10)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "edge_15_win10",
+        "client": "Edge 15 (Win 10)",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "edge_101_win10",
+        "client": "Edge 101 (Win 10)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "edge_133_win11",
+        "client": "Edge 133 (Win 11)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "safari_121_ios_macos",
+        "client": "Safari 12.1 (iOS 12.1.1 / macOS 10.14.4)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "safari_154_macos",
+        "client": "Safari 15.4 (macOS 12.3)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "safari_184_ios_macos",
+        "client": "Safari 18.4 (iOS 18.4 / macOS 15.4)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "java_7u25",
+        "client": "Java 7u25",
+        "connected": true,
+        "protocol": "TLSv1.0",
+        "cipher": "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+        "openssl_cipher": "ECDHE-RSA-AES128-SHA",
+        "status": "warning"
+      },
+      {
+        "id": "java_8u442",
+        "client": "Java 8u442",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "java_11",
+        "client": "Java 11 LTS",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "java_17_21",
+        "client": "Java 17 / Java 21 LTS",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "go_122",
+        "client": "Go (crypto/tls)",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "openssl_cipher": "TLS_AES_128_GCM_SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "openssl_102e",
+        "client": "OpenSSL 1.0.2e",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      },
+      {
+        "id": "openssl_111d",
+        "client": "OpenSSL 1.1.1d",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "openssl_315",
+        "client": "OpenSSL 3.1.5",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "openssl_350",
+        "client": "OpenSSL 3.5 / curl",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "libressl_336",
+        "client": "LibreSSL 3.3.6",
+        "connected": true,
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "openssl_cipher": "TLS_AES_256_GCM_SHA384",
+        "status": "secure"
+      },
+      {
+        "id": "apple_mail_16",
+        "client": "Apple Mail 16.0",
+        "connected": true,
+        "protocol": "TLSv1.2",
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "openssl_cipher": "ECDHE-ECDSA-AES128-GCM-SHA256",
+        "status": "secure"
+      }
+    ],
+    "certificate": {
+      "subject": "CN=cloudflare.com",
+      "common_name": "cloudflare.com",
+      "common_name_wo_sni": "cloudflare.com",
+      "issuer": "WE1",
+      "issuer_org": "Google Trust Services",
+      "not_before": "2026-11-03 22:47 UTC",
+      "not_after": "2027-02-01 23:47 UTC",
+      "days_remaining": 58,
+      "validity_days": 90,
+      "exceeds_398_days": false,
+      "is_expired": false,
+      "expiring_soon": true,
+      "is_not_yet_valid": false,
+      "is_self_signed": false,
+      "chain_complete": true,
+      "chain_issue": "",
+      "chain_order_valid": true,
+      "key_algorithm": "ECDSA",
+      "key_bits": 256,
+      "rsa_exponent": null,
+      "signature_algorithm": "ECDSA-with-SHA256",
+      "serial_hex": "38:5C:2B:20:45:C3:29:37:13:6C:77:8F:D8:5B:1B:E6",
+      "serial_bytes": 16,
+      "sha1_fingerprint": "4F:B6:A9:F1:26:F6:FD:68:39:16:14:59:7D:A2:E8:83:D9:72:9A:3B",
+      "sha256_fingerprint": "8C:52:54:7F:D8:62:49:98:72:85:F5:5D:10:A7:81:C6:85:D4:1D:AE:12:55:F6:89:C7:53:0E:DC:D8:94:72:D9",
+      "trusted": true,
+      "trust_error": "",
+      "hostname_match": true,
+      "san_match": true,
+      "wildcard_trust": false,
+      "is_ev": false,
+      "has_sct": true,
+      "sct_count": 2,
+      "ocsp_stapling": false,
+      "ocsp_status": "Not available (no OCSP URI in cert)",
+      "must_staple": false,
+      "key_usage": [
+        "Digital Signature"
+      ],
+      "ext_key_usage": [
+        "TLS Web Server Authentication"
+      ],
+      "crl_urls": [
+        "http://c.pki.goog/we1/BZ13AU6xTwM.crl"
+      ],
+      "crl_status": "Good",
+      "ocsp_urls": [],
+      "ca_issuers_urls": [
+        "http://i.pki.goog/we1.crt"
+      ],
+      "dns_caa": [
+        "0 issue \"pki.goog; cansignhttpexchanges=yes\"",
+        "0 issue \"digicert.com; cansignhttpexchanges=yes\"",
+        "0 issue \"letsencrypt.org\"",
+        "0 issuewild \"comodoca.com\"",
+        "0 issue \"comodoca.com\"",
+        "0 iodef \"mailto:tls-abuse@cloudflare.com\"",
+        "0 issuewild \"digicert.com; cansignhttpexchanges=yes\"",
+        "0 issuewild \"ssl.com\"",
+        "0 issuewild \"pki.goog; cansignhttpexchanges=yes\"",
+        "0 issue \"ssl.com\"",
+        "0 issuewild \"letsencrypt.org\""
+      ],
+      "pem": "-----BEGIN CERTIFICATE-----\nMIID2TCCA3+gAwIBAgIQOFwrIEXDKTcTbHeP2Fsb5jAKBggqhkjOPQQDAjA7MQsw\nCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYD\nVQQDEwNXRTEwHhcNMjYxMTAzMjI0NzU2WhcNMjcwMjAxMjM0NzA4WjAZMRcwFQYD\nVQQDEw5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGCW\nfh0zTwljxBbC1tpqp7F3dgPvwZiJ+xzoWKp/1+WXuOSdKEWP50Lipk+fIt3OcBV1\nzKCW/gpyS00KAdjCBIijggKFMIICgTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww\nCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUoZVD/4sKBjKiLNtA\njU31yQBeGYIwHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYB\nBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0\nMHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYIT\nKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22C\nGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2\nBgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93ZTEvQloxM0FVNnhU\nd00uY3JsMIIBDQYKKwYBBAHWeQIEAgSB/gSB+wD5AHYA7drrgVxjITRJtHvlB3kF\nq9DZMUfCesUUazvFjkPptscAAAGho8/23wAABAMARzBFAiB4ZR0uWSq0n2f2QnOx\ncPy1XPNrZzv0BfzjNz0+4TpJDAIhAKevbMoeGmTOum8UtBAk4N4Y6KWqVZXloAlj\nBMbZvr6uAH8AWW5sM4aUsllyolbIoOjdkEp26Ag92oc7AQg4KBQ87lkAAAGho8/6\n/AAIAAAFABvBsoUEAwBIMEYCIQCKTsDI3hjaqiOJTbcUJY180gBE4CgL+WFXEhAh\nSE7rNwIhAPAHsLGi6JM+wbuj/Tl7BJbeVhUb9i7A1KvB5wJTVek5MAoGCCqGSM49\nBAMCA0gAMEUCIQCXjl7s3cQUKcSTc1fqySObB8POHDI+QNxcYiuwVcrtIwIgZ+b1\nMhl1gkZDGUq3TZVGX1GqfqL3tj65q8Kfs6BO6tQ=\n-----END CERTIFICATE-----",
+      "sans": [
+        "cloudflare.com",
+        "ns.cloudflare.com",
+        "*.ns.cloudflare.com",
+        "*.secondary.cloudflare.com",
+        "secondary.cloudflare.com"
+      ]
+    },
+    "cert_chain": [
+      {
+        "index": 0,
+        "role": "Leaf / Server",
+        "subject": "cloudflare.com",
+        "issuer": "WE1 (Google Trust Services)",
+        "valid_from": "2026-11-03 22:47 UTC",
+        "valid_until": "2027-02-01 23:47 UTC",
+        "days_remaining": 58,
+        "key_info": "ECDSA 256-bit",
+        "sig_alg": "ECDSA-with-SHA256",
+        "sha256_fingerprint": "8C:52:54:7F:D8:62:49:98:72:85:F5:5D:10:A7:81:C6:85:D4:1D:AE:12:55:F6:89:C7:53:0E:DC:D8:94:72:D9",
+        "pem": "-----BEGIN CERTIFICATE-----\nMIID2TCCA3+gAwIBAgIQOFwrIEXDKTcTbHeP2Fsb5jAKBggqhkjOPQQDAjA7MQsw\nCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYD\nVQQDEwNXRTEwHhcNMjYxMTAzMjI0NzU2WhcNMjcwMjAxMjM0NzA4WjAZMRcwFQYD\nVQQDEw5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGCW\nfh0zTwljxBbC1tpqp7F3dgPvwZiJ+xzoWKp/1+WXuOSdKEWP50Lipk+fIt3OcBV1\nzKCW/gpyS00KAdjCBIijggKFMIICgTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww\nCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUoZVD/4sKBjKiLNtA\njU31yQBeGYIwHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYB\nBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0\nMHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYIT\nKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22C\nGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2\nBgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93ZTEvQloxM0FVNnhU\nd00uY3JsMIIBDQYKKwYBBAHWeQIEAgSB/gSB+wD5AHYA7drrgVxjITRJtHvlB3kF\nq9DZMUfCesUUazvFjkPptscAAAGho8/23wAABAMARzBFAiB4ZR0uWSq0n2f2QnOx\ncPy1XPNrZzv0BfzjNz0+4TpJDAIhAKevbMoeGmTOum8UtBAk4N4Y6KWqVZXloAlj\nBMbZvr6uAH8AWW5sM4aUsllyolbIoOjdkEp26Ag92oc7AQg4KBQ87lkAAAGho8/6\n/AAIAAAFABvBsoUEAwBIMEYCIQCKTsDI3hjaqiOJTbcUJY180gBE4CgL+WFXEhAh\nSE7rNwIhAPAHsLGi6JM+wbuj/Tl7BJbeVhUb9i7A1KvB5wJTVek5MAoGCCqGSM49\nBAMCA0gAMEUCIQCXjl7s3cQUKcSTc1fqySObB8POHDI+QNxcYiuwVcrtIwIgZ+b1\nMhl1gkZDGUq3TZVGX1GqfqL3tj65q8Kfs6BO6tQ=\n-----END CERTIFICATE-----"
+      },
+      {
+        "index": 1,
+        "role": "Intermediate CA #1",
+        "subject": "WE1",
+        "issuer": "GTS Root R4 (Google Trust Services LLC)",
+        "valid_from": "2023-12-13 09:00 UTC",
+        "valid_until": "2029-02-20 14:00 UTC",
+        "days_remaining": 807,
+        "key_info": "ECDSA 256-bit",
+        "sig_alg": "ECDSA-with-SHA384",
+        "sha256_fingerprint": "1D:FC:16:05:FB:AD:35:8D:8B:C8:44:F7:6D:15:20:3F:AC:9C:A5:C1:A7:9F:D4:85:7F:FA:F2:86:4F:BE:BF:96",
+        "pem": "-----BEGIN CERTIFICATE-----\nMIICnzCCAiWgAwIBAgIQf/MZd5csIkp2FV0TttaF4zAKBggqhkjOPQQDAzBHMQsw\nCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEU\nMBIGA1UEAxMLR1RTIFJvb3QgUjQwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIwMTQw\nMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZp\nY2VzMQwwCgYDVQQDEwNXRTEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARvzTr+\nZ1dHTCEDhUDCR127WEcPQMFcF4XGGTfn1XzthkubgdnXGhOlCgP4mMTG6J7/EFmP\nLCaY9eYmJbsPAvpWo4H+MIH7MA4GA1UdDwEB/wQEAwIBhjAdBgNVHSUEFjAUBggr\nBgEFBQcDAQYIKwYBBQUHAwIwEgYDVR0TAQH/BAgwBgEB/wIBADAdBgNVHQ4EFgQU\nkHeSNWfE/6jMqeZ72YB5e8yT+TgwHwYDVR0jBBgwFoAUgEzW63T/STaj1dj8tT7F\navCUHYwwNAYIKwYBBQUHAQEEKDAmMCQGCCsGAQUFBzAChhhodHRwOi8vaS5wa2ku\nZ29vZy9yNC5jcnQwKwYDVR0fBCQwIjAgoB6gHIYaaHR0cDovL2MucGtpLmdvb2cv\nci9yNC5jcmwwEwYDVR0gBAwwCjAIBgZngQwBAgEwCgYIKoZIzj0EAwMDaAAwZQIx\nAOcCq1HW90OVznX+0RGU1cxAQXomvtgM8zItPZCuFQ8jSBJSjz5keROv9aYsAm5V\nsQIwJonMaAFi54mrfhfoFNZEfuNMSQ6/bIBiNLiyoX46FohQvKeIoJ99cx7sUkFN\n7uJW\n-----END CERTIFICATE-----"
+      },
+      {
+        "index": 2,
+        "role": "Intermediate CA #2",
+        "subject": "GTS Root R4",
+        "issuer": "GlobalSign Root CA (GlobalSign nv-sa)",
+        "valid_from": "2023-11-15 03:43 UTC",
+        "valid_until": "2028-01-28 00:00 UTC",
+        "days_remaining": 418,
+        "key_info": "ECDSA 384-bit",
+        "sig_alg": "SHA256withRSA",
+        "sha256_fingerprint": "76:B2:7B:80:A5:80:27:DC:3C:F1:DA:68:DA:C1:70:10:ED:93:99:7D:0B:60:3E:2F:AD:BE:85:01:24:93:B5:A7",
+        "pem": "-----BEGIN CERTIFICATE-----\nMIIDejCCAmKgAwIBAgIQf+UwvzMTQ77dghYQST2KGzANBgkqhkiG9w0BAQsFADBX\nMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UE\nCxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIzMTEx\nNTAzNDMyMVoXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoT\nGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFI0\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE83Rzp2iLYK5DuDXFgTB7S0md+8Fhzube\nRr1r1WEYNa5A3XP3iZEwWus87oV8okB2O6nGuEfYKueSkWpz6bFyOZ8pn6KY019e\nWIZlD6GEZQbR3IvJx3PIjGov5cSr0R2Ko4H/MIH8MA4GA1UdDwEB/wQEAwIBhjAd\nBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDwYDVR0TAQH/BAUwAwEB/zAd\nBgNVHQ4EFgQUgEzW63T/STaj1dj8tT7FavCUHYwwHwYDVR0jBBgwFoAUYHtmGkUN\nl8qJUC99BM00qP/8/UswNgYIKwYBBQUHAQEEKjAoMCYGCCsGAQUFBzAChhpodHRw\nOi8vaS5wa2kuZ29vZy9nc3IxLmNydDAtBgNVHR8EJjAkMCKgIKAehhxodHRwOi8v\nYy5wa2kuZ29vZy9yL2dzcjEuY3JsMBMGA1UdIAQMMAowCAYGZ4EMAQIBMA0GCSqG\nSIb3DQEBCwUAA4IBAQAYQrsPBtYDh5bjP2OBDwmkoWhIDDkic574y04tfzHpn+cJ\nodI2D4SseesQ6bDrarZ7C30ddLibZatoKiws3UL9xnELz4ct92vID24FfVbiI1hY\n+SW6FoVHkNeWIP0GCbaM4C6uVdF5dTUsMVs/ZbzNnIdCp5Gxmx5ejvEau8otR/Cs\nkGN+hr/W5GvT1tMBjgWKZ1i4//emhA1JG1BbPzoLJQvyEotc03lXjTaCzv8mEbep\n8RqZ7a2CPsgRbuvTPBwcOMBBmuFeU88+FSBX6+7iP0il8b4Z0QFqIwwMHfs/L6K1\nvepuoxtGzi4CZ68zJpiq1UvSqTbFJjtbD4seiMHl\n-----END CERTIFICATE-----"
+      }
+    ],
+    "certificates": [
+      {
+        "subject": "CN=cloudflare.com",
+        "common_name": "cloudflare.com",
+        "common_name_wo_sni": "cloudflare.com",
+        "issuer": "WE1",
+        "issuer_org": "Google Trust Services",
+        "not_before": "2026-11-03 22:47 UTC",
+        "not_after": "2027-02-01 23:47 UTC",
+        "days_remaining": 58,
+        "validity_days": 90,
+        "exceeds_398_days": false,
+        "is_expired": false,
+        "expiring_soon": true,
+        "is_not_yet_valid": false,
+        "is_self_signed": false,
+        "chain_complete": true,
+        "chain_issue": "",
+        "chain_order_valid": true,
+        "key_algorithm": "ECDSA",
+        "key_bits": 256,
+        "rsa_exponent": null,
+        "signature_algorithm": "ECDSA-with-SHA256",
+        "serial_hex": "38:5C:2B:20:45:C3:29:37:13:6C:77:8F:D8:5B:1B:E6",
+        "serial_bytes": 16,
+        "sha1_fingerprint": "4F:B6:A9:F1:26:F6:FD:68:39:16:14:59:7D:A2:E8:83:D9:72:9A:3B",
+        "sha256_fingerprint": "8C:52:54:7F:D8:62:49:98:72:85:F5:5D:10:A7:81:C6:85:D4:1D:AE:12:55:F6:89:C7:53:0E:DC:D8:94:72:D9",
+        "trusted": true,
+        "trust_error": "",
+        "hostname_match": true,
+        "san_match": true,
+        "wildcard_trust": false,
+        "is_ev": false,
+        "has_sct": true,
+        "sct_count": 2,
+        "ocsp_stapling": false,
+        "ocsp_status": "",
+        "must_staple": false,
+        "key_usage": [
+          "Digital Signature"
+        ],
+        "ext_key_usage": [
+          "TLS Web Server Authentication"
+        ],
+        "crl_urls": [
+          "http://c.pki.goog/we1/BZ13AU6xTwM.crl"
+        ],
+        "ocsp_urls": [],
+        "ca_issuers_urls": [
+          "http://i.pki.goog/we1.crt"
+        ],
+        "dns_caa": [
+          "0 issue \"pki.goog; cansignhttpexchanges=yes\"",
+          "0 issue \"digicert.com; cansignhttpexchanges=yes\"",
+          "0 issue \"letsencrypt.org\"",
+          "0 issuewild \"comodoca.com\"",
+          "0 issue \"comodoca.com\"",
+          "0 iodef \"mailto:tls-abuse@cloudflare.com\"",
+          "0 issuewild \"digicert.com; cansignhttpexchanges=yes\"",
+          "0 issuewild \"ssl.com\"",
+          "0 issuewild \"pki.goog; cansignhttpexchanges=yes\"",
+          "0 issue \"ssl.com\"",
+          "0 issuewild \"letsencrypt.org\""
+        ],
+        "pem": "-----BEGIN CERTIFICATE-----\nMIID2TCCA3+gAwIBAgIQOFwrIEXDKTcTbHeP2Fsb5jAKBggqhkjOPQQDAjA7MQsw\nCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYD\nVQQDEwNXRTEwHhcNMjYxMTAzMjI0NzU2WhcNMjcwMjAxMjM0NzA4WjAZMRcwFQYD\nVQQDEw5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGCW\nfh0zTwljxBbC1tpqp7F3dgPvwZiJ+xzoWKp/1+WXuOSdKEWP50Lipk+fIt3OcBV1\nzKCW/gpyS00KAdjCBIijggKFMIICgTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww\nCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUoZVD/4sKBjKiLNtA\njU31yQBeGYIwHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYB\nBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0\nMHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYIT\nKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22C\nGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2\nBgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93ZTEvQloxM0FVNnhU\nd00uY3JsMIIBDQYKKwYBBAHWeQIEAgSB/gSB+wD5AHYA7drrgVxjITRJtHvlB3kF\nq9DZMUfCesUUazvFjkPptscAAAGho8/23wAABAMARzBFAiB4ZR0uWSq0n2f2QnOx\ncPy1XPNrZzv0BfzjNz0+4TpJDAIhAKevbMoeGmTOum8UtBAk4N4Y6KWqVZXloAlj\nBMbZvr6uAH8AWW5sM4aUsllyolbIoOjdkEp26Ag92oc7AQg4KBQ87lkAAAGho8/6\n/AAIAAAFABvBsoUEAwBIMEYCIQCKTsDI3hjaqiOJTbcUJY180gBE4CgL+WFXEhAh\nSE7rNwIhAPAHsLGi6JM+wbuj/Tl7BJbeVhUb9i7A1KvB5wJTVek5MAoGCCqGSM49\nBAMCA0gAMEUCIQCXjl7s3cQUKcSTc1fqySObB8POHDI+QNxcYiuwVcrtIwIgZ+b1\nMhl1gkZDGUq3TZVGX1GqfqL3tj65q8Kfs6BO6tQ=\n-----END CERTIFICATE-----",
+        "sans": [
+          "cloudflare.com",
+          "ns.cloudflare.com",
+          "*.ns.cloudflare.com",
+          "*.secondary.cloudflare.com",
+          "secondary.cloudflare.com"
+        ]
+      },
+      {
+        "subject": "CN=cloudflare.com",
+        "common_name": "cloudflare.com",
+        "common_name_wo_sni": "cloudflare.com",
+        "issuer": "WR1",
+        "issuer_org": "Google Trust Services",
+        "not_before": "2026-11-03 22:47 UTC",
+        "not_after": "2027-02-01 23:44 UTC",
+        "days_remaining": 58,
+        "validity_days": 90,
+        "exceeds_398_days": false,
+        "is_expired": false,
+        "expiring_soon": true,
+        "is_not_yet_valid": false,
+        "is_self_signed": false,
+        "chain_complete": true,
+        "chain_issue": "",
+        "chain_order_valid": true,
+        "key_algorithm": "RSA",
+        "key_bits": 2048,
+        "rsa_exponent": 65537,
+        "signature_algorithm": "SHA256withRSA",
+        "serial_hex": "00:FA:7F:C1:9A:C0:F2:7D:08:13:92:DB:1D:F9:46:23:05",
+        "serial_bytes": 17,
+        "sha1_fingerprint": "A2:99:96:2A:E0:F7:29:3B:D0:92:C9:6C:CC:6E:A4:76:5B:74:A0:29",
+        "sha256_fingerprint": "A6:33:F4:93:8E:4B:7C:E2:C7:02:14:F6:0E:CD:7C:55:70:C1:68:1E:FE:1B:96:73:84:6E:B9:27:5E:64:50:81",
+        "trusted": true,
+        "trust_error": "",
+        "hostname_match": true,
+        "san_match": true,
+        "wildcard_trust": false,
+        "is_ev": false,
+        "has_sct": true,
+        "sct_count": 2,
+        "ocsp_stapling": false,
+        "ocsp_status": "",
+        "must_staple": false,
+        "key_usage": [
+          "Digital Signature",
+          "Key Encipherment"
+        ],
+        "ext_key_usage": [
+          "TLS Web Server Authentication"
+        ],
+        "crl_urls": [
+          "http://c.pki.goog/wr1/OkG_XwtU4fE.crl"
+        ],
+        "ocsp_urls": [],
+        "ca_issuers_urls": [
+          "http://i.pki.goog/wr1.crt"
+        ],
+        "dns_caa": [
+          "0 issue \"pki.goog; cansignhttpexchanges=yes\"",
+          "0 issue \"digicert.com; cansignhttpexchanges=yes\"",
+          "0 issue \"letsencrypt.org\"",
+          "0 issuewild \"comodoca.com\"",
+          "0 issue \"comodoca.com\"",
+          "0 iodef \"mailto:tls-abuse@cloudflare.com\"",
+          "0 issuewild \"digicert.com; cansignhttpexchanges=yes\"",
+          "0 issuewild \"ssl.com\"",
+          "0 issuewild \"pki.goog; cansignhttpexchanges=yes\"",
+          "0 issue \"ssl.com\"",
+          "0 issuewild \"letsencrypt.org\""
+        ],
+        "pem": "-----BEGIN CERTIFICATE-----\nMIIFZDCCBEygAwIBAgIRAPp/wZrA8n0IE5LbHflGIwUwDQYJKoZIhvcNAQELBQAw\nOzELMAkGA1UEBhMCVVMxHjAcBgNVBAoTFUdvb2dsZSBUcnVzdCBTZXJ2aWNlczEM\nMAoGA1UEAxMDV1IxMB4XDTI2MTEwMzIyNDcwMloXDTI3MDIwMTIzNDQ0OFowGTEX\nMBUGA1UEAxMOY2xvdWRmbGFyZS5jb20wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAw\nggEKAoIBAQCh84GzIvRwqEWhLP0o/Knx/nCvTt7v0/VM08UVwSevKsSh9j2EbcUm\nIij72+mqxLjWtWc/VasvfAq562NQ+gvCm9se99fXrW6cye8sUvYWksWsHQJP8TJ1\n9g8KW2sqKcJIpIKJ/CBCrewPzwp+LJ9AfESYWAq821whjkRr+te3Cj6vigoqxOKi\nvEy766sT3a5EHe7wlXuDhTgSgzMfRfj2aDzr2axoIcP4k/NxQvM3ntsLXEj2tWJu\n3mNLbYxFv+kCnB0XQzS8Tn9+ZQLBNTPS80bSYN5umieC0s8X3D8uurT2OqmWfUfe\nN3eV9KRG7ZeIqnGj+xy7vypnnmeJAbuRAgMBAAGjggKDMIICfzAOBgNVHQ8BAf8E\nBAMCBaAwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4E\nFgQUgU/+h88q4dvK3qPInUruD6bs448wHwYDVR0jBBgwFoAUZmlJ1N4qnJEDz4kO\nJLgOMANuiC4wNQYIKwYBBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5w\na2kuZ29vZy93cjEuY3J0MHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5j\nbG91ZGZsYXJlLmNvbYITKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnku\nY2xvdWRmbGFyZS5jb22CGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAE\nDDAKMAgGBmeBDAECATA2BgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29v\nZy93cjEvT2tHX1h3dFU0ZkUuY3JsMIIBCwYKKwYBBAHWeQIEAgSB/ASB+QD3AHUA\nHJ9oLOn68EVpUPgbloqH3dsyENhM5siy44JSSsTPWZ8AAAGho88gwQAABAMARjBE\nAiBlPgBWUwL4BjW4CQePQnwgx5mvhgJNZnOS+m3QpxUVCwIgGA18dwduRIROUW+m\npyYU4nP8xdQSbGrpwgdrz2xlcgEAfgAai51rjdeR0c0FSe22A1XWBrZPrTDbcf54\njw/HyPvEsQAAAaGjzyelAAgAAAUAElzYrwQDAEcwRQIhAIWUonw8CUwhjvjPOsvn\ntfmGh/2iRCH0qMwXAcQokf66AiB67fQGS9uk35TS3WuFNwEJKg/Lpo+1sIbNCn+p\nlHQ0ejANBgkqhkiG9w0BAQsFAAOCAQEAvd7XGtdGxGfnuFagblyIxVPPL0E2WTtV\n/qFr2voINtBX5jY1npmpTwMf+t/mi79wZjAFiOdG/ib25fP+E2wHiRP7+uV+qViq\n+OHDR0hQDtK4u/V4+ukmE0R8+jlEKTZO+MaHxAgGq1RFfACN6ba1bwG8kHns5wfi\n4yddwGLTrtNLqsd7HDosUulo1GPgS0KP7guYaWcU7BGm1kWMxlE93xIbZoL4wQ71\n3uXJnPaxyAv2bCIqUSBh9V8v8165FHdczN9yPjVhf/suHMCF9xDdN9bPkUlefJCa\n662eQagCSzGOc/4vigvraJOei9MfOSw6EtuM+QA34KTVZ3oI3mosxw==\n-----END CERTIFICATE-----",
+        "sans": [
+          "cloudflare.com",
+          "ns.cloudflare.com",
+          "*.ns.cloudflare.com",
+          "*.secondary.cloudflare.com",
+          "secondary.cloudflare.com"
+        ]
+      }
+    ],
+    "cert_chains": [
+      [
+        {
+          "index": 0,
+          "role": "Leaf / Server",
+          "subject": "cloudflare.com",
+          "issuer": "WE1 (Google Trust Services)",
+          "valid_from": "2026-11-03 22:47 UTC",
+          "valid_until": "2027-02-01 23:47 UTC",
+          "days_remaining": 58,
+          "key_info": "ECDSA 256-bit",
+          "sig_alg": "ECDSA-with-SHA256",
+          "sha256_fingerprint": "8C:52:54:7F:D8:62:49:98:72:85:F5:5D:10:A7:81:C6:85:D4:1D:AE:12:55:F6:89:C7:53:0E:DC:D8:94:72:D9",
+          "pem": "-----BEGIN CERTIFICATE-----\nMIID2TCCA3+gAwIBAgIQOFwrIEXDKTcTbHeP2Fsb5jAKBggqhkjOPQQDAjA7MQsw\nCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZpY2VzMQwwCgYD\nVQQDEwNXRTEwHhcNMjYxMTAzMjI0NzU2WhcNMjcwMjAxMjM0NzA4WjAZMRcwFQYD\nVQQDEw5jbG91ZGZsYXJlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABGCW\nfh0zTwljxBbC1tpqp7F3dgPvwZiJ+xzoWKp/1+WXuOSdKEWP50Lipk+fIt3OcBV1\nzKCW/gpyS00KAdjCBIijggKFMIICgTAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAww\nCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4EFgQUoZVD/4sKBjKiLNtA\njU31yQBeGYIwHwYDVR0jBBgwFoAUkHeSNWfE/6jMqeZ72YB5e8yT+TgwNQYIKwYB\nBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5wa2kuZ29vZy93ZTEuY3J0\nMHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5jbG91ZGZsYXJlLmNvbYIT\nKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnkuY2xvdWRmbGFyZS5jb22C\nGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAEDDAKMAgGBmeBDAECATA2\nBgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29vZy93ZTEvQloxM0FVNnhU\nd00uY3JsMIIBDQYKKwYBBAHWeQIEAgSB/gSB+wD5AHYA7drrgVxjITRJtHvlB3kF\nq9DZMUfCesUUazvFjkPptscAAAGho8/23wAABAMARzBFAiB4ZR0uWSq0n2f2QnOx\ncPy1XPNrZzv0BfzjNz0+4TpJDAIhAKevbMoeGmTOum8UtBAk4N4Y6KWqVZXloAlj\nBMbZvr6uAH8AWW5sM4aUsllyolbIoOjdkEp26Ag92oc7AQg4KBQ87lkAAAGho8/6\n/AAIAAAFABvBsoUEAwBIMEYCIQCKTsDI3hjaqiOJTbcUJY180gBE4CgL+WFXEhAh\nSE7rNwIhAPAHsLGi6JM+wbuj/Tl7BJbeVhUb9i7A1KvB5wJTVek5MAoGCCqGSM49\nBAMCA0gAMEUCIQCXjl7s3cQUKcSTc1fqySObB8POHDI+QNxcYiuwVcrtIwIgZ+b1\nMhl1gkZDGUq3TZVGX1GqfqL3tj65q8Kfs6BO6tQ=\n-----END CERTIFICATE-----"
+        },
+        {
+          "index": 1,
+          "role": "Intermediate CA #1",
+          "subject": "WE1",
+          "issuer": "GTS Root R4 (Google Trust Services LLC)",
+          "valid_from": "2023-12-13 09:00 UTC",
+          "valid_until": "2029-02-20 14:00 UTC",
+          "days_remaining": 807,
+          "key_info": "ECDSA 256-bit",
+          "sig_alg": "ECDSA-with-SHA384",
+          "sha256_fingerprint": "1D:FC:16:05:FB:AD:35:8D:8B:C8:44:F7:6D:15:20:3F:AC:9C:A5:C1:A7:9F:D4:85:7F:FA:F2:86:4F:BE:BF:96",
+          "pem": "-----BEGIN CERTIFICATE-----\nMIICnzCCAiWgAwIBAgIQf/MZd5csIkp2FV0TttaF4zAKBggqhkjOPQQDAzBHMQsw\nCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEU\nMBIGA1UEAxMLR1RTIFJvb3QgUjQwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIwMTQw\nMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNlcnZp\nY2VzMQwwCgYDVQQDEwNXRTEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARvzTr+\nZ1dHTCEDhUDCR127WEcPQMFcF4XGGTfn1XzthkubgdnXGhOlCgP4mMTG6J7/EFmP\nLCaY9eYmJbsPAvpWo4H+MIH7MA4GA1UdDwEB/wQEAwIBhjAdBgNVHSUEFjAUBggr\nBgEFBQcDAQYIKwYBBQUHAwIwEgYDVR0TAQH/BAgwBgEB/wIBADAdBgNVHQ4EFgQU\nkHeSNWfE/6jMqeZ72YB5e8yT+TgwHwYDVR0jBBgwFoAUgEzW63T/STaj1dj8tT7F\navCUHYwwNAYIKwYBBQUHAQEEKDAmMCQGCCsGAQUFBzAChhhodHRwOi8vaS5wa2ku\nZ29vZy9yNC5jcnQwKwYDVR0fBCQwIjAgoB6gHIYaaHR0cDovL2MucGtpLmdvb2cv\nci9yNC5jcmwwEwYDVR0gBAwwCjAIBgZngQwBAgEwCgYIKoZIzj0EAwMDaAAwZQIx\nAOcCq1HW90OVznX+0RGU1cxAQXomvtgM8zItPZCuFQ8jSBJSjz5keROv9aYsAm5V\nsQIwJonMaAFi54mrfhfoFNZEfuNMSQ6/bIBiNLiyoX46FohQvKeIoJ99cx7sUkFN\n7uJW\n-----END CERTIFICATE-----"
+        },
+        {
+          "index": 2,
+          "role": "Intermediate CA #2",
+          "subject": "GTS Root R4",
+          "issuer": "GlobalSign Root CA (GlobalSign nv-sa)",
+          "valid_from": "2023-11-15 03:43 UTC",
+          "valid_until": "2028-01-28 00:00 UTC",
+          "days_remaining": 418,
+          "key_info": "ECDSA 384-bit",
+          "sig_alg": "SHA256withRSA",
+          "sha256_fingerprint": "76:B2:7B:80:A5:80:27:DC:3C:F1:DA:68:DA:C1:70:10:ED:93:99:7D:0B:60:3E:2F:AD:BE:85:01:24:93:B5:A7",
+          "pem": "-----BEGIN CERTIFICATE-----\nMIIDejCCAmKgAwIBAgIQf+UwvzMTQ77dghYQST2KGzANBgkqhkiG9w0BAQsFADBX\nMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UE\nCxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIzMTEx\nNTAzNDMyMVoXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoT\nGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFI0\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE83Rzp2iLYK5DuDXFgTB7S0md+8Fhzube\nRr1r1WEYNa5A3XP3iZEwWus87oV8okB2O6nGuEfYKueSkWpz6bFyOZ8pn6KY019e\nWIZlD6GEZQbR3IvJx3PIjGov5cSr0R2Ko4H/MIH8MA4GA1UdDwEB/wQEAwIBhjAd\nBgNVHSUEFjAUBggrBgEFBQcDAQYIKwYBBQUHAwIwDwYDVR0TAQH/BAUwAwEB/zAd\nBgNVHQ4EFgQUgEzW63T/STaj1dj8tT7FavCUHYwwHwYDVR0jBBgwFoAUYHtmGkUN\nl8qJUC99BM00qP/8/UswNgYIKwYBBQUHAQEEKjAoMCYGCCsGAQUFBzAChhpodHRw\nOi8vaS5wa2kuZ29vZy9nc3IxLmNydDAtBgNVHR8EJjAkMCKgIKAehhxodHRwOi8v\nYy5wa2kuZ29vZy9yL2dzcjEuY3JsMBMGA1UdIAQMMAowCAYGZ4EMAQIBMA0GCSqG\nSIb3DQEBCwUAA4IBAQAYQrsPBtYDh5bjP2OBDwmkoWhIDDkic574y04tfzHpn+cJ\nodI2D4SseesQ6bDrarZ7C30ddLibZatoKiws3UL9xnELz4ct92vID24FfVbiI1hY\n+SW6FoVHkNeWIP0GCbaM4C6uVdF5dTUsMVs/ZbzNnIdCp5Gxmx5ejvEau8otR/Cs\nkGN+hr/W5GvT1tMBjgWKZ1i4//emhA1JG1BbPzoLJQvyEotc03lXjTaCzv8mEbep\n8RqZ7a2CPsgRbuvTPBwcOMBBmuFeU88+FSBX6+7iP0il8b4Z0QFqIwwMHfs/L6K1\nvepuoxtGzi4CZ68zJpiq1UvSqTbFJjtbD4seiMHl\n-----END CERTIFICATE-----"
+        }
+      ],
+      [
+        {
+          "index": 0,
+          "role": "Leaf / Server",
+          "subject": "cloudflare.com",
+          "issuer": "WR1 (Google Trust Services)",
+          "valid_from": "2026-11-03 22:47 UTC",
+          "valid_until": "2027-02-01 23:44 UTC",
+          "days_remaining": 58,
+          "key_info": "RSA 2048-bit",
+          "sig_alg": "SHA256withRSA",
+          "sha256_fingerprint": "A6:33:F4:93:8E:4B:7C:E2:C7:02:14:F6:0E:CD:7C:55:70:C1:68:1E:FE:1B:96:73:84:6E:B9:27:5E:64:50:81",
+          "pem": "-----BEGIN CERTIFICATE-----\nMIIFZDCCBEygAwIBAgIRAPp/wZrA8n0IE5LbHflGIwUwDQYJKoZIhvcNAQELBQAw\nOzELMAkGA1UEBhMCVVMxHjAcBgNVBAoTFUdvb2dsZSBUcnVzdCBTZXJ2aWNlczEM\nMAoGA1UEAxMDV1IxMB4XDTI2MTEwMzIyNDcwMloXDTI3MDIwMTIzNDQ0OFowGTEX\nMBUGA1UEAxMOY2xvdWRmbGFyZS5jb20wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAw\nggEKAoIBAQCh84GzIvRwqEWhLP0o/Knx/nCvTt7v0/VM08UVwSevKsSh9j2EbcUm\nIij72+mqxLjWtWc/VasvfAq562NQ+gvCm9se99fXrW6cye8sUvYWksWsHQJP8TJ1\n9g8KW2sqKcJIpIKJ/CBCrewPzwp+LJ9AfESYWAq821whjkRr+te3Cj6vigoqxOKi\nvEy766sT3a5EHe7wlXuDhTgSgzMfRfj2aDzr2axoIcP4k/NxQvM3ntsLXEj2tWJu\n3mNLbYxFv+kCnB0XQzS8Tn9+ZQLBNTPS80bSYN5umieC0s8X3D8uurT2OqmWfUfe\nN3eV9KRG7ZeIqnGj+xy7vypnnmeJAbuRAgMBAAGjggKDMIICfzAOBgNVHQ8BAf8E\nBAMCBaAwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDAYDVR0TAQH/BAIwADAdBgNVHQ4E\nFgQUgU/+h88q4dvK3qPInUruD6bs448wHwYDVR0jBBgwFoAUZmlJ1N4qnJEDz4kO\nJLgOMANuiC4wNQYIKwYBBQUHAQEEKTAnMCUGCCsGAQUFBzAChhlodHRwOi8vaS5w\na2kuZ29vZy93cjEuY3J0MHcGA1UdEQRwMG6CDmNsb3VkZmxhcmUuY29tghFucy5j\nbG91ZGZsYXJlLmNvbYITKi5ucy5jbG91ZGZsYXJlLmNvbYIaKi5zZWNvbmRhcnku\nY2xvdWRmbGFyZS5jb22CGHNlY29uZGFyeS5jbG91ZGZsYXJlLmNvbTATBgNVHSAE\nDDAKMAgGBmeBDAECATA2BgNVHR8ELzAtMCugKaAnhiVodHRwOi8vYy5wa2kuZ29v\nZy93cjEvT2tHX1h3dFU0ZkUuY3JsMIIBCwYKKwYBBAHWeQIEAgSB/ASB+QD3AHUA\nHJ9oLOn68EVpUPgbloqH3dsyENhM5siy44JSSsTPWZ8AAAGho88gwQAABAMARjBE\nAiBlPgBWUwL4BjW4CQePQnwgx5mvhgJNZnOS+m3QpxUVCwIgGA18dwduRIROUW+m\npyYU4nP8xdQSbGrpwgdrz2xlcgEAfgAai51rjdeR0c0FSe22A1XWBrZPrTDbcf54\njw/HyPvEsQAAAaGjzyelAAgAAAUAElzYrwQDAEcwRQIhAIWUonw8CUwhjvjPOsvn\ntfmGh/2iRCH0qMwXAcQokf66AiB67fQGS9uk35TS3WuFNwEJKg/Lpo+1sIbNCn+p\nlHQ0ejANBgkqhkiG9w0BAQsFAAOCAQEAvd7XGtdGxGfnuFagblyIxVPPL0E2WTtV\n/qFr2voINtBX5jY1npmpTwMf+t/mi79wZjAFiOdG/ib25fP+E2wHiRP7+uV+qViq\n+OHDR0hQDtK4u/V4+ukmE0R8+jlEKTZO+MaHxAgGq1RFfACN6ba1bwG8kHns5wfi\n4yddwGLTrtNLqsd7HDosUulo1GPgS0KP7guYaWcU7BGm1kWMxlE93xIbZoL4wQ71\n3uXJnPaxyAv2bCIqUSBh9V8v8165FHdczN9yPjVhf/suHMCF9xDdN9bPkUlefJCa\n662eQagCSzGOc/4vigvraJOei9MfOSw6EtuM+QA34KTVZ3oI3mosxw==\n-----END CERTIFICATE-----"
+        },
+        {
+          "index": 1,
+          "role": "Intermediate CA #1",
+          "subject": "WR1",
+          "issuer": "GTS Root R1 (Google Trust Services LLC)",
+          "valid_from": "2023-12-13 09:00 UTC",
+          "valid_until": "2029-02-20 14:00 UTC",
+          "days_remaining": 807,
+          "key_info": "RSA 2048-bit",
+          "sig_alg": "SHA256withRSA",
+          "sha256_fingerprint": "B1:0B:6F:00:E6:09:50:9E:87:00:F6:D3:46:87:A2:BF:CE:38:EA:05:A8:FD:F1:CD:C4:0C:3A:2A:0D:0D:0E:45",
+          "pem": "-----BEGIN CERTIFICATE-----\nMIIFCzCCAvOgAwIBAgIQf9niwtIEigR0tieibQhopzANBgkqhkiG9w0BAQsFADBH\nMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExM\nQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMjMxMjEzMDkwMDAwWhcNMjkwMjIw\nMTQwMDAwWjA7MQswCQYDVQQGEwJVUzEeMBwGA1UEChMVR29vZ2xlIFRydXN0IFNl\ncnZpY2VzMQwwCgYDVQQDEwNXUjEwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEK\nAoIBAQDPbjYWircr7kaYAx1TcA937qNLoHK+jyMtwkfGj1yN+T3mGo7uMyINyRFI\nuLBizvRpDXICfd7VJg/DbpvPfg7XIM/GkDujggbaOp3/bFa/3OlhlEXkabxPD8kT\nwK1hRHIggdAPK55oamJqj4oiV3lpK+IkM352YyxdvFFpfiMHsf92gfHuuFi1azUV\n76HmSCg5lzHZBx+Vp56uz5i8no2KA+Gwl01Qb5NMSh/4233xkJkVf+OW7e4xgepy\nPVId3yVkpQtwqp7oqLlHyKdaECVgb0Lh1z/njwzwwoNGMyDmS3cEdqFop10VGO/Y\nKHc1rQ6tRuRibuKq+MzvN34PJrMHAgMBAAGjgf4wgfswDgYDVR0PAQH/BAQDAgGG\nMB0GA1UdJQQWMBQGCCsGAQUFBwMBBggrBgEFBQcDAjASBgNVHRMBAf8ECDAGAQH/\nAgEAMB0GA1UdDgQWBBRmaUnU3iqckQPPiQ4kuA4wA26ILjAfBgNVHSMEGDAWgBTk\nrysmcRorSCeFL1JmLO/wiRNxPjA0BggrBgEFBQcBAQQoMCYwJAYIKwYBBQUHMAKG\nGGh0dHA6Ly9pLnBraS5nb29nL3IxLmNydDArBgNVHR8EJDAiMCCgHqAchhpodHRw\nOi8vYy5wa2kuZ29vZy9yL3IxLmNybDATBgNVHSAEDDAKMAgGBmeBDAECATANBgkq\nhkiG9w0BAQsFAAOCAgEATuazCBEgkWAn+VGQTQIY7rjBidUihJfm1t/mTjo7KQR+\n3iDx4o2L06oeF0Q3wpKYpQgI/TeMqUlYMWQmZbWPE0PX8pfsVAE5E5tVOjh34bNA\nJwDPVnsZVJwzN3nw5BGQ7sxRspFzIcM/qbbTpNeXf9II4Wsk2+Tv6FSVFZUL3/0u\nHradbruDWjRQ4IZ7mYqKiEqk08dpOZ+TmBzwykEGy1/IXberb6Ap1SSnn2+RI7t6\nN/fqPCrwwFjp8kg1G6etRATGBaPYCx+GjJMFPX+k97Alvoj3/98SvqdegLPYEPjv\nxUclHpiKLD63NMmVarVQddIL6kOvTe5k0pnxRnR+mndGHIQc77TLbcZFeja56Pyn\nlSqmer578c7CBrPqo1BVmPyWUK+v6sGuzs7Mq7QQaxVs4710cI/MpPp1ovxMVt17\nENKxLk34LpEKAKVmqwnzbHHRjhXNeCC984XDOwLEp0K4MzHl8ZOWJQAakCdVlFC+\nPyA3GP2JX/QLoqWNHGuN9c9vLObDhHVs/L+65De+OdnnjpFGI9xxtsNyRsyaHdFA\nf5z7ulOoXDXkHCCej/Ehs5docReNt16W2xbH/EBuirJrOzFE2rtALxksl1TdEjOf\nIKXOJfUqQeVI5+hA7V+n1+A/n7Npg0S+5ODytWh5XW54ccN1drJnMK54ttozh0c=\n-----END CERTIFICATE-----"
+        },
+        {
+          "index": 2,
+          "role": "Intermediate CA #2",
+          "subject": "GTS Root R1",
+          "issuer": "GlobalSign Root CA (GlobalSign nv-sa)",
+          "valid_from": "2020-06-19 00:00 UTC",
+          "valid_until": "2028-01-28 00:00 UTC",
+          "days_remaining": 418,
+          "key_info": "RSA 4096-bit",
+          "sig_alg": "SHA256withRSA",
+          "sha256_fingerprint": "3E:E0:27:8D:F7:1F:A3:C1:25:C4:CD:48:7F:01:D7:74:69:4E:6F:C5:7E:0C:D9:4C:24:EF:D7:69:13:39:18:E5",
+          "pem": "-----BEGIN CERTIFICATE-----\nMIIFYjCCBEqgAwIBAgIQd70NbNs2+RrqIQ/E8FjTDTANBgkqhkiG9w0BAQsFADBX\nMQswCQYDVQQGEwJCRTEZMBcGA1UEChMQR2xvYmFsU2lnbiBudi1zYTEQMA4GA1UE\nCxMHUm9vdCBDQTEbMBkGA1UEAxMSR2xvYmFsU2lnbiBSb290IENBMB4XDTIwMDYx\nOTAwMDA0MloXDTI4MDEyODAwMDA0MlowRzELMAkGA1UEBhMCVVMxIjAgBgNVBAoT\nGUdvb2dsZSBUcnVzdCBTZXJ2aWNlcyBMTEMxFDASBgNVBAMTC0dUUyBSb290IFIx\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAthECix7joXebO9y/lD63\nladAPKH9gvl9MgaCcfb2jH/76Nu8ai6Xl6OMS/kr9rH5zoQdsfnFl97vufKj6bwS\niV6nqlKr+CMny6SxnGPb15l+8Ape62im9MZaRw1NEDPjTrETo8gYbEvs/AmQ351k\nKSUjB6G00j0uYODP0gmHu81I8E3CwnqIiru6z1kZ1q+PsAewnjHxgsHA3y6mbWwZ\nDrXYfiYaRQM9sHmklCitD38m5agI/pboPGiUU+6DOogrFZYJsuB6jC511pzrp1Zk\nj5ZPaK49l8KEj8C8QMALXL32h7M1bKwYUH+E4EzNktMg6TO8UpmvMrUpsyUqtEj5\ncuHKZPfmghCN6J3Cioj6OGaK/GP5Afl4/Xtcd/p2h/rs37EOeZVXtL0m79YB0esW\nCruOC7XFxYpVq9Os6pFLKcwZpDIlTirxZUTQAs6qzkm06p98g7BAe+dDq6dso499\niYH6TKX/1Y7DzkvgtdizjkXPdsDtQCv9Uw+wp9U7DbGKogPeMa3Md+pvez7W35Ei\nEua++tgy/BBjFFFy3l3WFpO9KWgz7zpm7AeKJt8T11dleCfeXkkUAKIAf5qoIbap\nsZWwpbkNFhHax2xIPEDgfg1azVY80ZcFuctL7TlLnMQ/0lUTbiSw1nH69MG6zO0b\n9f6BQdgAmD06yK56mDcYBZUCAwEAAaOCATgwggE0MA4GA1UdDwEB/wQEAwIBhjAP\nBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBTkrysmcRorSCeFL1JmLO/wiRNxPjAf\nBgNVHSMEGDAWgBRge2YaRQ2XyolQL30EzTSo//z9SzBgBggrBgEFBQcBAQRUMFIw\nJQYIKwYBBQUHMAGGGWh0dHA6Ly9vY3NwLnBraS5nb29nL2dzcjEwKQYIKwYBBQUH\nMAKGHWh0dHA6Ly9wa2kuZ29vZy9nc3IxL2dzcjEuY3J0MDIGA1UdHwQrMCkwJ6Al\noCOGIWh0dHA6Ly9jcmwucGtpLmdvb2cvZ3NyMS9nc3IxLmNybDA7BgNVHSAENDAy\nMAgGBmeBDAECATAIBgZngQwBAgIwDQYLKwYBBAHWeQIFAwIwDQYLKwYBBAHWeQIF\nAwMwDQYJKoZIhvcNAQELBQADggEBADSkHrEoo9C0dhemMXoh6dFSPsjbdBZBiLg9\nNR3t5P+T4Vxfq7vqfM/b5A3Ri1fyJm9bvhdGaJQ3b2t6yMAYN/olUazsaL+yyEn9\nWprKASOshIArAoyZl+tJaox118fessmXn1hIVw41oeQa1v1vg4Fv74zPl6/AhSrw\n9U5pCZEt4Wi4wStz6dTZ/CLANx8LZh1J7QJVj2fhMtfTJr9w4z30Z209fOU0iOMy\n+qduBmpvvYuR7hZL6Dupszfnw0Skfths18dG9ZKb59UhvmaSGZRVbNQpsg3BZlvi\nd0lIKO2d1xozclOzgjXPYovJJIultzkMu34qQb9Sz/yilrbCgj8=\n-----END CERTIFICATE-----"
+        }
+      ]
+    ],
+    "raw_summary": "",
+    "error": null
+  },
+  "http_peer": "2606:4700::6810:85e5"
+}

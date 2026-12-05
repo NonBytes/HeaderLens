@@ -135,7 +135,14 @@
     if (!targets.length) throw Error('No testssl.sh findings found. Use JSON (-oj/-oJ), CSV (-oC), HTML (-oH), or a console LOG/TXT report.');
     return { source: SOURCE, format, targets };
   }
-  const api = { parse, looksLike, csvRows };
+  function selectEndpoint(report, { host, ip, port }) {
+    if (!host || !ip || port === undefined) throw Error('Endpoint requires host, IP and port');
+    const target = `${host.includes(':') && !host.startsWith('[') ? `[${host}]` : host}:${port}`;
+    const matches = (report.targets || []).filter(t => t.target === target && t.ip === ip && String(t.port) === String(port));
+    if (matches.length !== 1) throw Error(`Expected one matching endpoint for ${target} (${ip}); found ${matches.length}`);
+    return matches[0];
+  }
+  const api = { parse, looksLike, csvRows, selectEndpoint };
   root.TestsslImport = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

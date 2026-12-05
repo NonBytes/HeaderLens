@@ -49,6 +49,10 @@ pub struct ScanResult {
     pub final_url: String,
     pub status_code: u16,
     pub http_version: String,
+    #[serde(default)]
+    pub followed_redirects: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redirect_chain: Vec<String>,
     pub transport_security: Vec<TransportInfo>,
     pub cors: Vec<CorsInfo>,
     pub cookie_warnings: Vec<CookieWarning>,
@@ -56,6 +60,8 @@ pub struct ScanResult {
     pub missing_headers: Vec<HeaderEntry>,
     pub warnings: Vec<Warning>,
     pub all_headers: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_ip: Option<String>,
     pub error: Option<String>,
 }
 
@@ -100,12 +106,18 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
         None
     };
 
-    let mut client_builder = Client::builder().timeout(Duration::from_secs(10));
-    client_builder = if opts.follow_redirects {
-        client_builder
-    } else {
-        client_builder.redirect(reqwest::redirect::Policy::none())
-    };
+    let is_loopback = initial_url.starts_with("http://127.0.0.1")
+        || initial_url.starts_with("https://127.0.0.1")
+        || initial_url.starts_with("http://localhost")
+        || initial_url.starts_with("https://localhost");
+
+    let redirect_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let mut client_builder = Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(build_redirect_policy(opts.follow_redirects, std::sync::Arc::clone(&redirect_log)));
+    if is_loopback {
+        client_builder = client_builder.no_proxy();
+    }
 
     let client = match client_builder.build() {
         Ok(c) => c,
@@ -132,9 +144,14 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
                 || err_msg.contains("expired")
             {
                 cert_error = Some(e.to_string());
-                let mut insecure_builder = Client::builder().timeout(Duration::from_secs(10));
-                if !opts.follow_redirects {
-                    insecure_builder = insecure_builder.redirect(reqwest::redirect::Policy::none());
+                if let Ok(mut guard) = redirect_log.lock() {
+                    guard.clear();
+                }
+                let mut insecure_builder = Client::builder()
+                    .timeout(Duration::from_secs(10))
+                    .redirect(build_redirect_policy(opts.follow_redirects, std::sync::Arc::clone(&redirect_log)));
+                if is_loopback {
+                    insecure_builder = insecure_builder.no_proxy();
                 }
                 let insecure_client = match insecure_builder.danger_accept_invalid_certs(true).build() {
                     Ok(c) => c,
@@ -157,18 +174,36 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
     };
 
     let final_url = response.url().clone().to_string();
-    let status_code = response.status().as_u16();
+    let peer_ip = response.remote_addr().map(|a| a.ip().to_string());
+    let status = response.status();
+    let status_code = status.as_u16();
     let http_version = format!("{:?}", response.version());
     let headers = response.headers().clone();
     let initial_is_https = initial_url.starts_with("https://");
 
+    let mut redirect_chain = redirect_log.lock().map(|g| g.clone()).unwrap_or_default();
+    if opts.follow_redirects {
+        if !redirect_chain.is_empty() {
+            redirect_chain.push(format!("{} {}", status_code, final_url));
+        }
+    } else if status.is_redirection() {
+        let location = headers.get("location").and_then(|v| v.to_str().ok()).unwrap_or("");
+        if location.is_empty() {
+            redirect_chain.push(format!("{} {} (not followed)", status_code, final_url));
+        } else {
+            redirect_chain.push(format!("{} {} -> {} (not followed)", status_code, final_url, location));
+        }
+    }
+
     let mut alt_discovery_status: Option<(String, String, String)> = None;
     if let Some((disco_url, label)) = alt_discovery_url {
-        if let Ok(dc) = Client::builder()
+        let mut dc_builder = Client::builder()
             .timeout(Duration::from_secs(5))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-        {
+            .redirect(reqwest::redirect::Policy::none());
+        if is_loopback {
+            dc_builder = dc_builder.no_proxy();
+        }
+        if let Ok(dc) = dc_builder.build() {
             match dc.get(&disco_url).send().await {
                 Ok(resp) => {
                     if label == "Plain HTTP Upgrade" {
@@ -232,6 +267,29 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
 
     let (present_headers, missing_headers, mut warnings) = analyze_security_headers(&headers);
 
+    if !opts.follow_redirects && status.is_redirection() {
+        let location = headers.get("location").and_then(|v| v.to_str().ok()).unwrap_or("(none)");
+        transport_security.push(TransportInfo {
+            label: "Redirect Scope".into(),
+            value: format!("HTTP {} not followed (target: {}); headers reflect redirect response only", status_code, location),
+            status: "info".into(),
+        });
+        warnings.push(Warning {
+            header: "redirect-scope".into(),
+            message: format!(
+                "Response is HTTP {} (redirects not followed; target: {}). Missing headers reflect the redirect response, not the destination.",
+                status_code, location
+            ),
+            severity: "info".into(),
+        });
+    } else if opts.follow_redirects && !redirect_chain.is_empty() {
+        transport_security.push(TransportInfo {
+            label: "Redirect Scope".into(),
+            value: format!("Followed {} -> {} ({})", initial_url, final_url, status_code),
+            status: "info".into(),
+        });
+    }
+
     if !final_is_https && cert_error.is_none() {
         warnings.push(Warning { header: "transport-security".into(), message: "CRITICAL: Connection is not encrypted.".into(), severity: "critical".into() });
     }
@@ -254,6 +312,8 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
         final_url,
         status_code,
         http_version,
+        followed_redirects: opts.follow_redirects,
+        redirect_chain,
         transport_security,
         cors,
         cookie_warnings,
@@ -261,6 +321,7 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
         missing_headers,
         warnings,
         all_headers,
+        peer_ip,
         error: None,
     }
 }
@@ -320,6 +381,8 @@ pub fn scan_file(content: &str) -> ScanResult {
         final_url: "(file)".into(),
         status_code,
         http_version,
+        followed_redirects: false,
+        redirect_chain: Vec::new(),
         transport_security: vec![TransportInfo { label: "Source".into(), value: "Local File".into(), status: "info".into() }],
         cors,
         cookie_warnings,
@@ -327,6 +390,7 @@ pub fn scan_file(content: &str) -> ScanResult {
         missing_headers,
         warnings,
         all_headers,
+        peer_ip: None,
         error: None,
     }
 }
@@ -419,30 +483,94 @@ fn analyze_cors(headers: &reqwest::header::HeaderMap, warnings: &mut Vec<Warning
     cors
 }
 
+fn build_redirect_policy(
+    follow_redirects: bool,
+    chain: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+) -> reqwest::redirect::Policy {
+    if follow_redirects {
+        reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 10 {
+                attempt.error("too many redirects")
+            } else {
+                let status = attempt.status().as_u16();
+                let from_url = attempt.previous().last().map(|u| u.as_str()).unwrap_or("");
+                let to_url = attempt.url().as_str();
+                if let Ok(mut guard) = chain.lock() {
+                    guard.push(format!("{} {} -> {}", status, from_url, to_url));
+                }
+                attempt.follow()
+            }
+        })
+    } else {
+        reqwest::redirect::Policy::none()
+    }
+}
+
 fn analyze_cookies(headers: &reqwest::header::HeaderMap) -> Vec<CookieWarning> {
     let mut cookie_warnings = Vec::new();
     for cookie in headers.get_all("set-cookie") {
         let cookie_str = cookie.to_str().unwrap_or("");
-        let mut missing: Vec<String> = Vec::new();
-        let lower = cookie_str.to_lowercase();
-        if !lower.contains("httponly") { missing.push("HttpOnly".into()); }
-        if !lower.contains("secure") { missing.push("Secure".into()); }
-        if !lower.contains("samesite") {
-            missing.push("SameSite".into());
-        } else {
-            let samesite_val = lower.split(';')
-                .find_map(|part| {
-                    let t = part.trim();
-                    t.starts_with("samesite=").then(|| t.trim_start_matches("samesite=").trim().to_string())
-                })
-                .unwrap_or_default();
-            if samesite_val != "lax" && samesite_val != "strict" {
-                missing.push(format!("SameSite=Lax/Strict (got '{}')", samesite_val));
+        let mut parts = cookie_str.split(';');
+        let name_part = parts.next().unwrap_or("").trim();
+        let name = name_part
+            .split('=')
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Unknown")
+            .to_string();
+
+        let mut has_httponly = false;
+        let mut has_secure = false;
+        let mut has_partitioned = false;
+        let mut samesite: Option<String> = None;
+
+        for attr in parts {
+            let trimmed = attr.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let (key, val) = match trimmed.split_once('=') {
+                Some((k, v)) => (k.trim().to_ascii_lowercase(), Some(v.trim().to_ascii_lowercase())),
+                None => (trimmed.to_ascii_lowercase(), None),
+            };
+            match key.as_str() {
+                "httponly" => has_httponly = true,
+                "secure" => has_secure = true,
+                "partitioned" => has_partitioned = true,
+                "samesite" => {
+                    samesite = Some(val.unwrap_or_default());
+                }
+                _ => {}
             }
         }
+
+        let mut missing: Vec<String> = Vec::new();
+        if !has_httponly {
+            missing.push("HttpOnly".into());
+        }
+        if !has_secure {
+            missing.push("Secure".into());
+        }
+
+        match samesite.as_deref() {
+            None => missing.push("SameSite".into()),
+            Some("lax") | Some("strict") => {}
+            Some("none") => {
+                // SameSite=None with Partitioned (CHIPS) is an explicit cross-site partitioned cookie;
+                // Secure is still enforced above. Unpartitioned SameSite=None remains flagged.
+                if !has_partitioned {
+                    missing.push("SameSite=Lax/Strict (got 'none')".into());
+                }
+            }
+            Some(other) => {
+                missing.push(format!("SameSite=Lax/Strict (got '{}')", other));
+            }
+        }
+
         if !missing.is_empty() {
             cookie_warnings.push(CookieWarning {
-                name: cookie_str.split('=').next().unwrap_or("Unknown").into(),
+                name,
                 missing_flags: missing.join(", "),
             });
         }
@@ -468,6 +596,8 @@ fn error_result(url: &str, error: String) -> ScanResult {
         final_url: String::new(),
         status_code: 0,
         http_version: String::new(),
+        followed_redirects: false,
+        redirect_chain: Vec::new(),
         transport_security: Vec::new(),
         cors: Vec::new(),
         cookie_warnings: Vec::new(),
@@ -475,6 +605,197 @@ fn error_result(url: &str, error: String) -> ScanResult {
         missing_headers: Vec::new(),
         warnings: Vec::new(),
         all_headers: HashMap::new(),
+        peer_ip: None,
         error: Some(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::header::{HeaderMap, HeaderValue, SET_COOKIE};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[test]
+    fn test_analyze_cookies_samesite_none_partitioned_multi_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.append(
+            SET_COOKIE,
+            HeaderValue::from_static("chips_id=abc; Path=/; Secure; HttpOnly; SameSite=None; Partitioned"),
+        );
+        headers.append(
+            SET_COOKIE,
+            HeaderValue::from_static("cross_unpart=def; Path=/; Secure; HttpOnly; SameSite=None"),
+        );
+        headers.append(
+            SET_COOKIE,
+            HeaderValue::from_static("secure_token=samesite_val; Path=/"),
+        );
+        headers.append(
+            SET_COOKIE,
+            HeaderValue::from_static("part_no_secure=ghi; HttpOnly; SameSite=None; Partitioned"),
+        );
+        headers.append(
+            SET_COOKIE,
+            HeaderValue::from_static("strict_ok=jkl; HttpOnly; Secure; SameSite=Strict"),
+        );
+
+        let warnings = analyze_cookies(&headers);
+        assert_eq!(warnings.len(), 3, "expected 3 cookie warnings, got: {:?}", warnings);
+
+        assert_eq!(warnings[0].name, "cross_unpart");
+        assert_eq!(warnings[0].missing_flags, "SameSite=Lax/Strict (got 'none')");
+
+        assert_eq!(warnings[1].name, "secure_token");
+        assert_eq!(warnings[1].missing_flags, "HttpOnly, Secure, SameSite");
+
+        assert_eq!(warnings[2].name, "part_no_secure");
+        assert_eq!(warnings[2].missing_flags, "Secure");
+    }
+
+    #[test]
+    fn test_scan_file_multi_cookie_samesite_none_partitioned() {
+        let raw = "\
+HTTP/2 200
+Set-Cookie: a=1; Secure; HttpOnly; SameSite=None; Partitioned
+Set-Cookie: b=2; Path=/
+Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
+";
+        let res = scan_file(raw);
+        assert_eq!(res.cookie_warnings.len(), 1);
+        assert_eq!(res.cookie_warnings[0].name, "b");
+        assert_eq!(res.cookie_warnings[0].missing_flags, "HttpOnly, Secure, SameSite");
+        assert!(!res.followed_redirects);
+        assert!(res.redirect_chain.is_empty());
+    }
+
+    #[test]
+    fn test_scan_result_redirect_fields_serde_compat() {
+        let legacy_json = r#"{
+            "url": "https://example.com",
+            "final_url": "https://example.com/",
+            "status_code": 200,
+            "http_version": "HTTP/2.0",
+            "transport_security": [],
+            "cors": [],
+            "cookie_warnings": [],
+            "present_headers": [],
+            "missing_headers": [],
+            "warnings": [],
+            "all_headers": {},
+            "error": null
+        }"#;
+        let parsed: ScanResult = serde_json::from_str(legacy_json).expect("legacy json should deserialize");
+        assert!(!parsed.followed_redirects);
+        assert!(parsed.redirect_chain.is_empty());
+
+        let serialized = serde_json::to_string(&parsed).expect("should serialize");
+        assert!(!serialized.contains("redirect_chain"));
+        assert!(serialized.contains("followed_redirects"));
+    }
+
+    #[test]
+    fn test_scan_result_peer_ip_serde_compat() {
+        let legacy_json = r#"{
+            "url": "https://example.com",
+            "final_url": "https://example.com/",
+            "status_code": 200,
+            "http_version": "HTTP/2.0",
+            "transport_security": [],
+            "cors": [],
+            "cookie_warnings": [],
+            "present_headers": [],
+            "missing_headers": [],
+            "warnings": [],
+            "all_headers": {},
+            "error": null
+        }"#;
+        let mut parsed: ScanResult = serde_json::from_str(legacy_json).expect("legacy json without peer_ip should deserialize");
+        assert_eq!(parsed.peer_ip, None);
+
+        let serialized_none = serde_json::to_string(&parsed).expect("should serialize without peer_ip");
+        assert!(!serialized_none.contains("peer_ip"));
+
+        parsed.peer_ip = Some("203.0.113.10".to_string());
+        let serialized_some = serde_json::to_string(&parsed).expect("should serialize with peer_ip");
+        assert!(serialized_some.contains("\"peer_ip\":\"203.0.113.10\""));
+
+        let reparsed: ScanResult = serde_json::from_str(&serialized_some).expect("json with peer_ip should deserialize");
+        assert_eq!(reparsed.peer_ip.as_deref(), Some("203.0.113.10"));
+    }
+
+    #[tokio::test]
+    async fn test_redirect_scope_no_follow_vs_followed() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let Ok(n) = sock.read(&mut buf).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    if req.starts_with("GET /start ") {
+                        let resp = format!(
+                            "HTTP/1.1 301 Moved Permanently\r\nLocation: http://{}/dest\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                            addr
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    } else if req.starts_with("GET /dest ") {
+                        let resp = "HTTP/1.1 200 OK\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nX-Content-Type-Options: nosniff\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    }
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        let start_url = format!("http://{}/start", addr);
+
+        // 1. No-follow: should stop at 301, record unfollowed redirect scope, and warn about redirect scope.
+        let no_follow = scan_url(ScanOptions {
+            url: start_url.clone(),
+            follow_redirects: false,
+            custom_headers: vec![],
+        })
+        .await;
+        assert_eq!(no_follow.status_code, 301);
+        assert_eq!(no_follow.peer_ip.as_deref(), Some("127.0.0.1"));
+        assert!(!no_follow.followed_redirects);
+        assert_eq!(no_follow.final_url, start_url);
+        assert_eq!(no_follow.redirect_chain.len(), 1);
+        assert!(no_follow.redirect_chain[0].contains("301"));
+        assert!(no_follow.redirect_chain[0].contains("(not followed)"));
+        assert!(no_follow.redirect_chain[0].contains("/dest"));
+        assert!(no_follow.warnings.iter().any(|w| w.header == "redirect-scope"));
+
+        // 2. Followed: should follow 301 -> 200 and inspect destination headers.
+        let followed = scan_url(ScanOptions {
+            url: start_url.clone(),
+            follow_redirects: true,
+            custom_headers: vec![],
+        })
+        .await;
+        assert_eq!(followed.status_code, 200);
+        assert_eq!(followed.peer_ip.as_deref(), Some("127.0.0.1"));
+        assert!(followed.followed_redirects);
+        assert_eq!(followed.final_url, format!("http://{}/dest", addr));
+        assert_eq!(followed.redirect_chain.len(), 2);
+        assert!(followed.redirect_chain[0].starts_with("301 "));
+        assert!(followed.redirect_chain[1].starts_with("200 "));
+        assert!(followed.present_headers.iter().any(|h| h.name == "strict-transport-security"));
+        assert!(followed.present_headers.iter().any(|h| h.name == "x-content-type-options"));
+        assert!(!followed.warnings.iter().any(|w| w.header == "redirect-scope"));
+
+        server.abort();
     }
 }

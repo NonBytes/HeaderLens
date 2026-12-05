@@ -175,7 +175,7 @@ assert([...sections.keys()].some(k => k.startsWith('Post-Quantum Cryptography (P
 assert([...sections.keys()].some(k => k.startsWith('Forward Secrecy, Curves & Cipher Order')));
 assert([...sections.keys()].some(k => k.startsWith('Server Defaults & TLS Extensions')));
 assert([...sections.keys()].some(k => k.startsWith('HTTP & Application Metadata')));
-assert([...sections.keys()].some(k => k.startsWith('Client Handshake Simulations')));
+assert([...sections.keys()].some(k => k.startsWith('Client Model Predictions')));
 assert(fullHtml.includes('SecP256r1MLKEM768'));
 assert(fullHtml.includes('Key Exchange'));
 assert(fullHtml.includes('X25519MLKEM768'));
@@ -186,5 +186,100 @@ assert(fullHtml.includes('CWE-310'));
 assert(fullHtml.includes('*.cdn.example.net'));
 assert(fullHtml.includes('OCSP Stapling: offered'));
 assert(fullHtml.includes('data-inspect-kind="tls-pem"'));
-assert(fullHtml.includes('No connection'));
+assert(fullHtml.includes('No modeled match') || fullHtml.includes('No modeled protocol/cipher intersection'));
 console.log('Full testssl.sh parity sections (rating, categories, PQ KEMs, extensions, OCSP/CAA, PEM, CVE/CWE, client sims) passed');
+
+// Verify TlsVulnItem status verdicts (potentially_vulnerable, inconclusive, not_tested, vulnerable, not_vulnerable) & evidence chips
+sections.clear();
+context.renderTlsResult({
+  host: 'vuln.example.com',
+  port: 443,
+  vulnerabilities: [
+    { id: 'ROBOT', name: 'ROBOT', cve: 'CVE-2017-13099', cwe: 'CWE-203', vulnerable: null, status: 'potentially_vulnerable', severity: 'info', summary: 'Static RSA cipher suites offered (oracle not probed)', evidence: ['TLS_RSA_WITH_AES_128_GCM_SHA256', '<img src=x>'], method: 'static_rsa_suite_check', description: 'Static RSA key exchange check' },
+    { id: 'BEAST', name: 'BEAST', cve: 'CVE-2011-3389', cwe: 'CWE-326', vulnerable: null, status: 'potentially_vulnerable', severity: 'warning', summary: 'TLS 1.0 CBC suites offered', evidence: ['TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA'], description: 'BEAST CBC check' },
+    { id: 'LUCKY13', name: 'LUCKY13', cve: 'CVE-2013-0169', cwe: 'CWE-203', vulnerable: null, status: 'inconclusive', severity: 'info', summary: 'Timing oracle not probed', description: 'LUCKY13 check' },
+    { id: 'HEARTBLEED', name: 'Heartbleed', cve: 'CVE-2014-0160', cwe: 'CWE-119', vulnerable: null, status: 'not_tested', severity: 'info', summary: 'Skipped', description: 'Heartbleed check' },
+    { id: 'CCS', name: 'CCS Injection', cve: 'CVE-2014-0224', cwe: 'CWE-20', vulnerable: false, status: 'not_vulnerable', severity: 'secure', summary: 'Not vulnerable', description: 'CCS check' },
+    { id: 'POODLE_SSL', name: 'POODLE (SSLv3)', cve: 'CVE-2014-3566', cwe: 'CWE-310', vulnerable: true, status: 'vulnerable', severity: 'critical', summary: 'Vulnerable to SSLv3 POODLE', description: 'POODLE check' },
+  ],
+});
+assert.strictEqual(context.tlsVulnStatus({ vulnerable: null, status: 'potentially_vulnerable' }), 'potentially_vulnerable');
+assert.strictEqual(context.tlsVulnStatus({ vulnerable: null, status: 'inconclusive' }), 'inconclusive');
+assert.strictEqual(context.tlsVulnStatus({ vulnerable: null, status: 'not_tested' }), 'not_tested');
+assert.strictEqual(context.tlsVulnStatus({ vulnerable: null }), 'inconclusive');
+assert.strictEqual(context.tlsVulnStatus({ vulnerable: true }), 'vulnerable');
+assert.strictEqual(context.tlsVulnStatus({ vulnerable: false }), 'not_vulnerable');
+const vulnSection = [...sections.entries()].find(([key]) => key.startsWith('Cryptographic Vulnerability Checks'))[1];
+assert(vulnSection.includes('Potentially Vulnerable'));
+assert(vulnSection.includes('TLS_RSA_WITH_AES_128_GCM_SHA256'));
+assert(vulnSection.includes('static_rsa_suite_check'));
+assert(vulnSection.includes('TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA'));
+assert(!vulnSection.includes('<img src=x>'));
+assert(vulnSection.includes('Inconclusive'));
+assert(vulnSection.includes('Not Tested'));
+assert(vulnSection.includes('Not Vulnerable'));
+assert(vulnSection.includes('Vulnerable'));
+assert(vulnSection.includes('is-weak-cipher'));
+console.log('TlsVulnItem status verdicts and evidence chips passed');
+
+// Verify dual certificates[] + cert_chains[] rendering and single-cert fallback
+sections.clear();
+const rsaCert = {
+  subject: 'CN=dual.example.com', common_name: 'dual.example.com', issuer: 'Example RSA CA', issuer_org: 'Example CA',
+  not_before: '2026-11-30 00:00 UTC', not_after: '2027-05-30 23:59 UTC', days_remaining: 179, validity_days: 182,
+  exceeds_398_days: false, is_expired: false, is_not_yet_valid: false, is_self_signed: false, chain_complete: true,
+  signature_algorithm: 'SHA256withRSA', key_algorithm: 'RSA', key_bits: 2048, sha256_fingerprint: '11:22:33:44:55:66:77:88:99:00',
+  trusted: true, hostname_match: true, san_match: true, sans: ['dual.example.com'],
+};
+const ecdsaCert = {
+  ...rsaCert, issuer: 'Example ECDSA CA', signature_algorithm: 'SHA256withECDSA', key_algorithm: 'ECDSA', key_bits: 256,
+  sha256_fingerprint: 'AA:BB:CC:DD:EE:FF:00:11:22:33',
+};
+const rsaChain = [
+  { index: 0, role: 'Leaf / Server', subject: 'dual.example.com', issuer: 'Example RSA CA', is_self_signed: false, valid_until: '2027-05-30', key_info: 'RSA 2048-bit', sig_alg: 'SHA256withRSA', sha256_fingerprint: '11:22:33:44:55:66:77:88:99:00' },
+  { index: 1, role: 'Intermediate CA', subject: 'Example RSA CA', issuer: 'Example Root CA', is_self_signed: false, valid_until: '2030-01-01', key_info: 'RSA 4096-bit', sig_alg: 'SHA256withRSA', sha256_fingerprint: '99:88:77:66:55:44:33:22:11:00' },
+];
+const ecdsaChain = [
+  { index: 0, role: 'Leaf / Server', subject: 'dual.example.com', issuer: 'Example ECDSA CA', is_self_signed: false, valid_until: '2027-05-30', key_info: 'ECDSA 256-bit', sig_alg: 'SHA256withECDSA', sha256_fingerprint: 'AA:BB:CC:DD:EE:FF:00:11:22:33' },
+];
+context.renderTlsResult({
+  host: 'dual.example.com',
+  port: 443,
+  certificate: rsaCert,
+  cert_chain: rsaChain,
+  certificates: [rsaCert, ecdsaCert],
+  cert_chains: [rsaChain, ecdsaChain],
+});
+assert(sections.has('Leaf Certificate #1 (RSA 2048-bit)'));
+assert(sections.has('Leaf Certificate #2 (ECDSA 256-bit)'));
+assert(sections.has('Certificate Chain #1 (RSA 2048-bit) (2)'));
+assert(sections.has('Certificate Chain #2 (ECDSA 256-bit) (1)'));
+assert(sections.get('Leaf Certificate #1 (RSA 2048-bit)').includes('11:22:33:44:55:66:77:88:99:00'));
+assert(sections.get('Leaf Certificate #2 (ECDSA 256-bit)').includes('AA:BB:CC:DD:EE:FF:00:11:22:33'));
+console.log('Dual certificates[] and cert_chains[] rendering passed');
+assert.equal(context.tlsVulnStatus(null), 'inconclusive');
+assert.equal(context.tlsVulnStatus({vulnerable:false,summary:'Potential surface, oracle not tested'}), 'potentially_vulnerable');
+const priorRenderSection = context.renderSection;
+const sectionColors = new Map();
+const sectionActions = new Map();
+context.renderSection = (color, icon, title, rows, ...rest) => {
+  sectionColors.set(title,color);
+  sectionActions.set(title,rest.join(''));
+  return priorRenderSection(color,icon,title,rows,...rest);
+};
+const unknownOnly = context.renderTlsResult({host:'example.test',score:91,grade:'B',vulnerabilities:[{
+ id:'UNKNOWN',name:'Unknown probe',status:'inconclusive',vulnerable:null,severity:'info',summary:'Probe failed',
+ scope:'TLS 192.0.2.1:443',probe_outcome:'timeout',probe_error:'<untrusted error>',evidence:[],description:'Constrained probe'
+}]});
+assert(unknownOnly.includes('1 potential / inconclusive / not tested'));
+assert.equal(sectionColors.get('Cryptographic Vulnerability Checks (1)'), 'cyan');
+assert(unknownOnly.includes('Scope: TLS 192.0.2.1:443'));
+assert(!unknownOnly.includes('<untrusted error>'));
+assert(![...sections.entries()].find(([key])=>key==='Cryptographic Vulnerability Checks (1)')[1].includes('Not Vulnerable'));
+const modelHtml = context.renderTlsResult({host:'example.test',client_simulations:[{
+ id:'java_11',client:'Java 11 LTS',connected:true,protocol:'TLSv1.3',cipher:'TLS_AES_256_GCM_SHA384',
+ profile_version:'headerlens-intersection-v1',comparison_status:'not_comparable',comparison_reason:'Groups and signature algorithms not modeled'
+}]});
+assert(modelHtml.includes('not_comparable'));assert(sectionActions.get('Client Model Predictions (1)').includes('MODELED MATCH'));
+assert(!modelHtml.includes('Simulated ClientHello handshake'));
+console.log('Unknown verdicts retain neutral coverage, escaped probe context and incomparable client model labels');
