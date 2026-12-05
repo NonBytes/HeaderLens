@@ -1293,6 +1293,23 @@ input[type="checkbox"] {
 }
 .compare-tls-diff-metric { font-weight: 600; color: var(--text); white-space: nowrap; }
 .compare-tls-diff-val { font-family: var(--font-mono); font-size: 0.8rem; word-break: break-word; }
+/* Cells carry the TLS-tab chips. Keep the cell itself a table-cell (a flex display here would
+   take it out of the table layout and collapse the columns); the chips are inline-flex and
+   wrap on their own. */
+.compare-tls-diff-val.has-chips {
+  font-family: var(--font-sans);
+  line-height: 2;
+}
+.compare-tls-diff-val.has-chips .csp-mini-chip {
+  margin: 2px 4px 2px 0;
+  max-width: 100%;
+}
+/* The Match / Diff badge must never wrap into two lines when the chip cells get wide. */
+.compare-tls-diff-table th:last-child,
+.compare-tls-diff-table td:last-child {
+  white-space: nowrap;
+  width: 1%;
+}
 .vs-side {
   background: var(--bg-card);
   border: 1px solid var(--border);

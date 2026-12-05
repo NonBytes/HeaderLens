@@ -1194,67 +1194,71 @@ function buildCompareProtoTabsHTML(sideKey, side) {
 }
 
 function extractCompareTlsMetrics(side) {
-  const tls = side?.tls;
-  if (!tls) {
-    return {
-      scoreGrade: 'Not Scanned',
-      protocol: '—',
-      cipher: '—',
-      kx: '—',
-      pqcReadiness: '—',
-      pqcStatus: 'info',
-      isPqcKx: false,
-    };
-  }
-  if (tls.error) {
-    return {
-      scoreGrade: 'Error',
-      protocol: '—',
-      cipher: '—',
-      kx: '—',
-      pqcReadiness: '—',
-      pqcStatus: 'insecure',
-      isPqcKx: false,
-    };
-  }
+  const tls = side && side.tls;
+  const blank = {
+    scoreGrade: '—', protocol: '—', cipher: '—', kx: '—', pqcReadiness: '—',
+    pqcStatus: 'info', isPqcKx: false, protocols: '—', curves: '—', sigAlgs: '—',
+    hsts: '—', hstsStatus: 'info', vulns: '—', vulnsStatus: 'info',
+    bestPractices: '—', bestStatus: 'info',
+  };
+  if (!tls) return Object.assign({}, blank, { scoreGrade: 'Not Scanned' });
+  if (tls.error) return Object.assign({}, blank, { scoreGrade: 'Error', pqcStatus: 'insecure' });
   const fsDetails = Array.isArray(tls.fs_details) ? tls.fs_details : [];
   const kxEntry = fsDetails.find(item => /Negotiated Key Exchange Group/i.test(item.label || ''));
-  const kx = tls.negotiated_kx_group || kxEntry?.value || '—';
+  const kx = tls.negotiated_kx_group || (kxEntry && kxEntry.value) || '—';
   const pqcEntry = fsDetails.find(item => /PQC Readiness/i.test(item.label || ''));
-  const pqcReadiness = pqcEntry?.value || '—';
   const isPqcKx = /ML-?KEM|KYBER|SNTRUP/i.test(kx);
+  const protocols = (tls.protocols || []).filter(p => p.supported).map(p => p.protocol).join(', ') || '—';
+  const curvesEntry = fsDetails.find(item => /Supported Elliptic Curves/i.test(item.label || ''));
+  const sigEntry = fsDetails.find(item => /TLS 1\.2 Signature Algorithms/i.test(item.label || ''));
+  const hsts = tls.hsts || {};
+  const vulns = Array.isArray(tls.vulnerabilities) ? tls.vulnerabilities : [];
+  const vulnerable = vulns.filter(v => v.status === 'vulnerable').length;
+  const potential = vulns.filter(v => v.status === 'potentially_vulnerable').length;
+  const bps = Array.isArray(tls.best_practices) ? tls.best_practices : [];
+  const bpPassed = bps.filter(b => b.passed).length;
   return {
-    scoreGrade: tls.score != null ? `${tls.score}/100 · ${tls.grade || '—'}` : '—',
+    scoreGrade: tls.score != null ? tls.score + '/100 · ' + (tls.grade || '—') : '—',
     protocol: tls.negotiated_protocol || '—',
     cipher: tls.negotiated_cipher || '—',
     kx,
-    pqcReadiness,
-    pqcStatus: pqcEntry?.status || (isPqcKx ? 'secure' : 'info'),
+    pqcReadiness: (pqcEntry && pqcEntry.value) || '—',
+    pqcStatus: (pqcEntry && pqcEntry.status) || (isPqcKx ? 'secure' : 'info'),
     isPqcKx,
+    protocols,
+    curves: curvesEntry ? curvesEntry.value : '—',
+    sigAlgs: sigEntry ? sigEntry.value : '—',
+    hsts: hsts.checked ? (hsts.present ? (hsts.value || 'present') : 'Not set') : '—',
+    hstsStatus: hsts.status || 'info',
+    vulns: vulns.length ? vulnerable + ' vulnerable · ' + potential + ' potential' : '—',
+    vulnsStatus: vulnerable ? 'insecure' : potential ? 'warning' : 'secure',
+    bestPractices: bps.length ? bpPassed + '/' + bps.length + ' passed' : '—',
+    bestStatus: bps.length ? (bpPassed === bps.length ? 'secure' : 'warning') : 'info',
   };
+}
+
+/// A comparison cell uses the same chip renderer as the TLS tab, so lists split into neutral
+/// chips and a leading summary keeps the row colour.
+function compareTlsCell(value, status) {
+  if (value === '—') return '<span class="csp-mini-chip is-more">—</span>';
+  return renderTlsDetailChips({ value: value, status: status || 'info' });
 }
 
 function renderCompareTlsDiffCard(sideA, sideB, labelA, labelB) {
   const a = extractCompareTlsMetrics(sideA);
   const b = extractCompareTlsMetrics(sideB);
   const rows = [
-    { label: 'Score / Grade', valA: a.scoreGrade, valB: b.scoreGrade },
-    { label: 'Protocol', valA: a.protocol, valB: b.protocol },
-    { label: 'Cipher', valA: a.cipher, valB: b.cipher },
-    {
-      label: 'Key Exchange (PQC)',
-      valA: a.kx,
-      valB: b.kx,
-      chipA: a.isPqcKx ? 'is-good' : '',
-      chipB: b.isPqcKx ? 'is-good' : '',
-    },
-    {
-      label: 'PQC Readiness',
-      valA: a.pqcReadiness,
-      valB: b.pqcReadiness,
-      chipA: a.pqcStatus === 'secure' ? 'is-good' : a.pqcStatus === 'warning' ? 'is-risk' : a.pqcStatus === 'insecure' ? 'is-danger' : '',
-      chipB: b.pqcStatus === 'secure' ? 'is-good' : b.pqcStatus === 'warning' ? 'is-risk' : b.pqcStatus === 'insecure' ? 'is-danger' : '',
-    },
+    { label: 'Score / Grade', valA: a.scoreGrade, valB: b.scoreGrade, statusA: 'info', statusB: 'info', mono: true },
+    { label: 'Protocol', valA: a.protocol, valB: b.protocol, statusA: 'info', statusB: 'info', mono: true },
+    { label: 'Cipher', valA: a.cipher, valB: b.cipher, statusA: 'info', statusB: 'info', mono: true },
+    { label: 'Protocols offered', valA: a.protocols, valB: b.protocols, statusA: 'info', statusB: 'info' },
+    { label: 'Key Exchange (PQC)', valA: a.kx, valB: b.kx, statusA: a.isPqcKx ? 'secure' : 'info', statusB: b.isPqcKx ? 'secure' : 'info', mono: true },
+    { label: 'PQC Readiness', valA: a.pqcReadiness, valB: b.pqcReadiness, statusA: a.pqcStatus, statusB: b.pqcStatus },
+    { label: 'Curves / Groups', valA: a.curves, valB: b.curves, statusA: 'info', statusB: 'info' },
+    { label: 'TLS 1.2 Signatures', valA: a.sigAlgs, valB: b.sigAlgs, statusA: 'info', statusB: 'info' },
+    { label: 'HSTS', valA: a.hsts, valB: b.hsts, statusA: a.hstsStatus, statusB: b.hstsStatus, mono: true },
+    { label: 'Vulnerabilities', valA: a.vulns, valB: b.vulns, statusA: a.vulnsStatus, statusB: b.vulnsStatus },
+    { label: 'Best practices', valA: a.bestPractices, valB: b.bestPractices, statusA: a.bestStatus, statusB: b.bestStatus },
   ];
   const body = rows.map(row => {
     const same = row.valA === row.valB && row.valA !== '—';
@@ -1263,30 +1267,21 @@ function renderCompareTlsDiffCard(sideA, sideB, labelA, labelB) {
       : same
         ? '<span class="csp-mini-chip is-good">Match</span>'
         : '<span class="csp-mini-chip is-risk">Diff</span>';
-    const cellA = row.chipA ? `<span class="csp-mini-chip ${row.chipA}">${esc(row.valA)}</span>` : esc(row.valA);
-    const cellB = row.chipB ? `<span class="csp-mini-chip ${row.chipB}">${esc(row.valB)}</span>` : esc(row.valB);
-    return `<tr>
-      <td class="compare-tls-diff-metric">${esc(row.label)}</td>
-      <td class="compare-tls-diff-val">${cellA}</td>
-      <td class="compare-tls-diff-val">${cellB}</td>
-      <td>${diffBadge}</td>
-    </tr>`;
+    const rawCls = row.mono ? ' compare-tls-diff-val-mono' : '';
+    return '<tr>'
+      + '<td class="compare-tls-diff-metric">' + esc(row.label) + '</td>'
+      + '<td class="compare-tls-diff-val has-chips">' + compareTlsCell(row.valA, row.statusA) + '</td>'
+      + '<td class="compare-tls-diff-val has-chips">' + compareTlsCell(row.valB, row.statusB) + '</td>'
+      + '<td>' + diffBadge + '</td>'
+      + '</tr>';
   }).join('');
-  return `
-    <div class="compare-tls-diff-card">
-      <div class="compare-tls-diff-title">TLS &amp; PQC Comparison</div>
-      <table class="compare-tls-diff-table">
-        <thead>
-          <tr>
-            <th>Metric</th>
-            <th>Side A (${esc(labelA)})</th>
-            <th>Side B (${esc(labelB)})</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>${body}</tbody>
-      </table>
-    </div>`;
+  return ''
+    + '<div class="compare-tls-diff-card">'
+    + '<div class="compare-tls-diff-title">TLS &amp; PQC Comparison</div>'
+    + '<table class="compare-tls-diff-table">'
+    + '<thead><tr><th>Metric</th><th>Side A (' + esc(labelA) + ')</th><th>Side B (' + esc(labelB) + ')</th><th>Status</th></tr></thead>'
+    + '<tbody>' + body + '</tbody>'
+    + '</table></div>';
 }
 
 function renderCompareTlsState(sideA, sideB) {
@@ -1790,11 +1785,11 @@ function renderImportedTestssl(report) {
         const chipClass = tlsStatusChipClass(status);
         const icon = status === 'secure' ? 'check' : status === 'insecure' ? 'xCircle' : status === 'warning' ? 'zap' : 'info';
         const rowClass = status === 'insecure' ? ' is-weak-cipher' : status === 'warning' ? ' is-weak-alg' : '';
-        const valueParts = display.value.split(/(\b(?:TLS|SSL)_[A-Z0-9_]+\b)/g).filter(part => part.trim() && !/^[,;\s]+$/.test(part));
+        // Same chip treatment as the TLS tab: lists split, a leading summary keeps the colour.
         return `<div class="result-item csp-clickable-row${rowClass}" tabindex="0" role="button" data-inspect-kind="tls" data-inspect-name="${esc(display.label)}" data-inspect-value="${esc(display.value)}" data-inspect-extra="${status}||Imported testssl.sh — ${esc(finding.severity)}||${esc([`Source record: ${finding.id}`, finding.finding, finding.cve, finding.cwe, finding.hint].filter(Boolean).join(' | '))}">
           <div class="item-head"><span class="item-title"><span class="item-icon ${status === 'secure' ? 'ok' : ['warning', 'insecure'].includes(status) ? 'bad' : ''}">${ICONS[icon] || ICONS.lock}</span><span class="result-label">${esc(display.label)}</span></span><span class="csp-inspect-chip">${ICONS.search} Inspect</span></div>
           <div class="result-value csp-summary-chips"><span class="csp-mini-chip ${chipClass}">${esc(finding.severity)}</span>
-          ${valueParts.map(value => `<span class="csp-mini-chip import-finding ${chipClass}">${esc(value.trim())}</span>`).join('')}
+          ${renderTlsDetailChips({ value: display.value, status })}
           ${[finding.cve, finding.cwe].filter(Boolean).map(value => `<span class="csp-mini-chip">${esc(value)}</span>`).join('')}</div>
         </div>`;
       }));

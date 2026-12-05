@@ -11,6 +11,8 @@ vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('async function saveCompareHttpHistory('),source.indexOf('function buildCompareProtoTabsHTML(')),ctx);
 vm.runInContext(source.slice(source.indexOf('function extractCompareTlsMetrics('),source.indexOf('function renderCompareState(')),ctx);
 vm.runInContext(source.slice(source.indexOf("document.getElementById('export-compare-json-btn')"),source.indexOf('// Enter key triggers')),ctx);
+// Comparison cells render through the same chip helper as the TLS tab.
+vm.runInContext(source.slice(source.indexOf('function tlsStatusChipClass('),source.indexOf('const TLS_VULN_STATUSES')),ctx);
 (async()=>{
  const a=await ctx.scanCompareUrlSide('http://example.com:80/path',true,['X-Test: yes'],true);
  assert(calls.some(c=>c.command==='save_to_history'&&c.args.url==='http://example.com:80/path'));

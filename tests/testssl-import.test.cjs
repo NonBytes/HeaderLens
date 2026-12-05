@@ -23,6 +23,8 @@ const nestedReport=parser.parse(nestedHtml);assert.equal(nestedReport.format,'ht
 const source=fs.readFileSync(path.join(__dirname,'../src/app.js'),'utf8');
 const ctx={esc:value=>String(value||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),ICONS:{},tlsStatusChipClass:s=>s==='secure'?'is-good':s==='insecure'?'is-danger':'',renderSection:(_c,_i,title,rows)=>`<h2>${title}</h2>`+rows.join('')};
 vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('function renderTlsExplanation('),source.indexOf('function openHeaderModal(')),ctx);vm.runInContext(source.slice(source.indexOf('function importedTestsslStatus('),source.indexOf('// --- History ---')),ctx);
+// Imported findings now render through the same chip helper as the TLS tab.
+vm.runInContext(source.slice(source.indexOf('function tlsStatusChipClass('),source.indexOf('const TLS_VULN_STATUSES')),ctx);
 const rendered=ctx.renderImportedTestssl(report);assert(!rendered.includes('<img'));assert(rendered.includes('&lt;img'));assert(rendered.includes('CRITICAL'));assert(ctx.importedTestsslMarkdown(report).includes('&lt;img'));
 const text=parser.parse('testssl.sh\n TLS1.3  offered');assert(text.targets[0].findings.every(f=>f.severity==='INFO'));
 assert(parser.looksLike(log));assert(parser.looksLike(csv));assert(!parser.looksLike('HTTP/1.1 200 OK\r\nServer: nginx'));
