@@ -9,7 +9,7 @@ const ctx={document:{getElementById:getNode},console,esc:String,requestAnimation
  invoke:async(command,args)=>{calls.push({command,args});if(command==='scan_tls'){if(args.target.includes('tls-fail'))throw Error('TLS failed');return{target:args.target,score:95,grade:'A'};}if(command==='scan_url'){if(args.url.includes('http-fail'))throw Error('HTTP failed');return{url:args.url,final_url:args.url};}return command==='export_tls_report'?'TLS Markdown':'HTTP Markdown';}};
 vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('async function saveCompareHttpHistory('),source.indexOf('function buildCompareProtoTabsHTML(')),ctx);
-vm.runInContext(source.slice(source.indexOf('function extractCompareTlsMetrics('),source.indexOf('function renderCompareState(')),ctx);
+vm.runInContext(source.slice(source.indexOf('function compareTlsDetail('),source.indexOf('function renderCompareState(')),ctx);
 vm.runInContext(source.slice(source.indexOf("document.getElementById('export-compare-json-btn')"),source.indexOf('// Enter key triggers')),ctx);
 // Comparison cells render through the same chip helper as the TLS tab.
 vm.runInContext(source.slice(source.indexOf('function tlsStatusChipClass('),source.indexOf('const TLS_VULN_STATUSES')),ctx);

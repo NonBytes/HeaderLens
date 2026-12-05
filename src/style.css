@@ -1304,6 +1304,40 @@ input[type="checkbox"] {
   margin: 2px 4px 2px 0;
   max-width: 100%;
 }
+/* "Where the two sides differ" panel below the diff table. */
+.compare-tls-diff-extra {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare-tls-diff-extra-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.compare-tls-diff-extra-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-tls-diff-extra-row .compare-tls-diff-metric {
+  min-width: 190px;
+  white-space: nowrap;
+}
+
+.compare-tls-diff-extra-row .compare-tls-diff-val.has-chips {
+  flex: 1 1 320px;
+}
+
 /* The Match / Diff badge must never wrap into two lines when the chip cells get wide. */
 .compare-tls-diff-table th:last-child,
 .compare-tls-diff-table td:last-child {

@@ -1193,13 +1193,39 @@ function buildCompareProtoTabsHTML(sideKey, side) {
     </div>`;
 }
 
+function compareTlsDetail(tls, re, field) {
+  if (!tls || tls.error) return null;
+  const list = Array.isArray(tls[field || 'fs_details']) ? tls[field || 'fs_details'] : [];
+  return list.find(item => re.test(item.label || '')) || null;
+}
+
+/// Serialise client simulations as id -> "protocol / cipher" so two sides can be diffed.
+function compareClientSimMap(tls) {
+  const map = {};
+  if (!tls || tls.error) return map;
+  (tls.client_simulations || []).forEach(sim => {
+    if (!sim || !sim.model_matched) return;
+    map[sim.id] = (sim.predicted_protocol || sim.protocol || '') + ' / ' + (sim.predicted_openssl_cipher || sim.predicted_cipher || sim.cipher || '');
+  });
+  return map;
+}
+
+function compareVulnMap(tls) {
+  const map = {};
+  if (!tls || tls.error) return map;
+  (tls.vulnerabilities || []).forEach(v => { if (v && v.id) map[v.id] = v.status; });
+  return map;
+}
+
 function extractCompareTlsMetrics(side) {
   const tls = side && side.tls;
   const blank = {
     scoreGrade: '—', protocol: '—', cipher: '—', kx: '—', pqcReadiness: '—',
     pqcStatus: 'info', isPqcKx: false, protocols: '—', curves: '—', sigAlgs: '—',
-    hsts: '—', hstsStatus: 'info', vulns: '—', vulnsStatus: 'info',
-    bestPractices: '—', bestStatus: 'info',
+    sigAlgs13: '—', hsts: '—', hstsStatus: 'info', vulns: '—', vulnsStatus: 'info',
+    bestPractices: '—', bestStatus: 'info', cert: '—', certStatus: 'info',
+    zeroRtt: '—', zeroRttStatus: 'info', extensions: '—',
+    vulnMap: {}, clientMap: {},
   };
   if (!tls) return Object.assign({}, blank, { scoreGrade: 'Not Scanned' });
   if (tls.error) return Object.assign({}, blank, { scoreGrade: 'Error', pqcStatus: 'insecure' });
@@ -1211,12 +1237,18 @@ function extractCompareTlsMetrics(side) {
   const protocols = (tls.protocols || []).filter(p => p.supported).map(p => p.protocol).join(', ') || '—';
   const curvesEntry = fsDetails.find(item => /Supported Elliptic Curves/i.test(item.label || ''));
   const sigEntry = fsDetails.find(item => /TLS 1\.2 Signature Algorithms/i.test(item.label || ''));
+  const sig13Entry = fsDetails.find(item => /TLS 1\.3 Signature Algorithms/i.test(item.label || ''));
+  const extEntry = compareTlsDetail(tls, /TLS Extensions Negotiated/i, 'server_defaults');
+  const rttEntry = compareTlsDetail(tls, /0-RTT/i, 'server_defaults');
   const hsts = tls.hsts || {};
   const vulns = Array.isArray(tls.vulnerabilities) ? tls.vulnerabilities : [];
   const vulnerable = vulns.filter(v => v.status === 'vulnerable').length;
   const potential = vulns.filter(v => v.status === 'potentially_vulnerable').length;
   const bps = Array.isArray(tls.best_practices) ? tls.best_practices : [];
   const bpPassed = bps.filter(b => b.passed).length;
+  const cert = tls.certificate || {};
+  const certLabel = cert.issuer ? (cert.issuer + (cert.issuer_org ? ' (' + cert.issuer_org + ')' : '')) : '—';
+  const certStatus = cert.trusted === false ? 'warning' : cert.days_remaining != null && cert.days_remaining < 30 ? 'warning' : 'secure';
   return {
     scoreGrade: tls.score != null ? tls.score + '/100 · ' + (tls.grade || '—') : '—',
     protocol: tls.negotiated_protocol || '—',
@@ -1228,35 +1260,71 @@ function extractCompareTlsMetrics(side) {
     protocols,
     curves: curvesEntry ? curvesEntry.value : '—',
     sigAlgs: sigEntry ? sigEntry.value : '—',
+    sigAlgs13: sig13Entry ? sig13Entry.value : '—',
     hsts: hsts.checked ? (hsts.present ? (hsts.value || 'present') : 'Not set') : '—',
     hstsStatus: hsts.status || 'info',
     vulns: vulns.length ? vulnerable + ' vulnerable · ' + potential + ' potential' : '—',
     vulnsStatus: vulnerable ? 'insecure' : potential ? 'warning' : 'secure',
     bestPractices: bps.length ? bpPassed + '/' + bps.length + ' passed' : '—',
     bestStatus: bps.length ? (bpPassed === bps.length ? 'secure' : 'warning') : 'info',
+    cert: certLabel,
+    certStatus,
+    extensions: extEntry ? extEntry.value : '—',
+    zeroRtt: rttEntry ? rttEntry.value : '—',
+    zeroRttStatus: rttEntry ? rttEntry.status : 'info',
+    vulnMap: compareVulnMap(tls),
+    clientMap: compareClientSimMap(tls),
   };
+}
+
+/// Only ids present on both sides can be compared; a side that never produced an id (older
+/// report, or a profile it did not model) must not show up as "X -> undefined".
+function compareMapDiff(a, b) {
+  const common = Object.keys(a).filter(id => Object.prototype.hasOwnProperty.call(b, id));
+  const items = common.filter(id => a[id] !== b[id]).map(id => id + ': ' + a[id] + ' → ' + b[id]);
+  return { items, identical: items.length === 0, total: common.length };
+}
+
+function compareVulnDiff(a, b) {
+  return compareMapDiff(a, b);
+}
+
+function compareClientDiff(a, b) {
+  return compareMapDiff(a, b);
 }
 
 /// A comparison cell uses the same chip renderer as the TLS tab, so lists split into neutral
 /// chips and a leading summary keeps the row colour.
 function compareTlsCell(value, status) {
-  if (value === '—') return '<span class="csp-mini-chip is-more">—</span>';
+  if (value === '—' || value == null || value === '') return '<span class="csp-mini-chip is-more">—</span>';
   return renderTlsDetailChips({ value: value, status: status || 'info' });
+}
+
+function compareDiffChips(diff, emptyLabel, max) {
+  const limit = max || 6;
+  if (diff.identical) return '<span class="csp-mini-chip is-good">' + esc(emptyLabel) + '</span>';
+  const shown = diff.items.slice(0, limit).map(item => '<span class="csp-mini-chip is-risk">' + esc(item) + '</span>').join('');
+  const more = diff.items.length > limit ? '<span class="csp-mini-chip is-more">+' + (diff.items.length - limit) + ' more</span>' : '';
+  return shown + more;
 }
 
 function renderCompareTlsDiffCard(sideA, sideB, labelA, labelB) {
   const a = extractCompareTlsMetrics(sideA);
   const b = extractCompareTlsMetrics(sideB);
   const rows = [
-    { label: 'Score / Grade', valA: a.scoreGrade, valB: b.scoreGrade, statusA: 'info', statusB: 'info', mono: true },
-    { label: 'Protocol', valA: a.protocol, valB: b.protocol, statusA: 'info', statusB: 'info', mono: true },
-    { label: 'Cipher', valA: a.cipher, valB: b.cipher, statusA: 'info', statusB: 'info', mono: true },
+    { label: 'Score / Grade', valA: a.scoreGrade, valB: b.scoreGrade, statusA: 'info', statusB: 'info' },
+    { label: 'Protocol', valA: a.protocol, valB: b.protocol, statusA: 'info', statusB: 'info' },
+    { label: 'Cipher', valA: a.cipher, valB: b.cipher, statusA: 'info', statusB: 'info' },
     { label: 'Protocols offered', valA: a.protocols, valB: b.protocols, statusA: 'info', statusB: 'info' },
-    { label: 'Key Exchange (PQC)', valA: a.kx, valB: b.kx, statusA: a.isPqcKx ? 'secure' : 'info', statusB: b.isPqcKx ? 'secure' : 'info', mono: true },
+    { label: 'Key Exchange (PQC)', valA: a.kx, valB: b.kx, statusA: a.isPqcKx ? 'secure' : 'info', statusB: b.isPqcKx ? 'secure' : 'info' },
     { label: 'PQC Readiness', valA: a.pqcReadiness, valB: b.pqcReadiness, statusA: a.pqcStatus, statusB: b.pqcStatus },
     { label: 'Curves / Groups', valA: a.curves, valB: b.curves, statusA: 'info', statusB: 'info' },
+    { label: 'TLS 1.3 Signatures', valA: a.sigAlgs13, valB: b.sigAlgs13, statusA: 'info', statusB: 'info' },
     { label: 'TLS 1.2 Signatures', valA: a.sigAlgs, valB: b.sigAlgs, statusA: 'info', statusB: 'info' },
-    { label: 'HSTS', valA: a.hsts, valB: b.hsts, statusA: a.hstsStatus, statusB: b.hstsStatus, mono: true },
+    { label: 'TLS extensions', valA: a.extensions, valB: b.extensions, statusA: 'info', statusB: 'info' },
+    { label: 'HSTS', valA: a.hsts, valB: b.hsts, statusA: a.hstsStatus, statusB: b.hstsStatus },
+    { label: '0-RTT / early data', valA: a.zeroRtt, valB: b.zeroRtt, statusA: a.zeroRttStatus, statusB: b.zeroRttStatus },
+    { label: 'Certificate', valA: a.cert, valB: b.cert, statusA: a.certStatus, statusB: b.certStatus },
     { label: 'Vulnerabilities', valA: a.vulns, valB: b.vulns, statusA: a.vulnsStatus, statusB: b.vulnsStatus },
     { label: 'Best practices', valA: a.bestPractices, valB: b.bestPractices, statusA: a.bestStatus, statusB: b.bestStatus },
   ];
@@ -1267,7 +1335,6 @@ function renderCompareTlsDiffCard(sideA, sideB, labelA, labelB) {
       : same
         ? '<span class="csp-mini-chip is-good">Match</span>'
         : '<span class="csp-mini-chip is-risk">Diff</span>';
-    const rawCls = row.mono ? ' compare-tls-diff-val-mono' : '';
     return '<tr>'
       + '<td class="compare-tls-diff-metric">' + esc(row.label) + '</td>'
       + '<td class="compare-tls-diff-val has-chips">' + compareTlsCell(row.valA, row.statusA) + '</td>'
@@ -1275,14 +1342,26 @@ function renderCompareTlsDiffCard(sideA, sideB, labelA, labelB) {
       + '<td>' + diffBadge + '</td>'
       + '</tr>';
   }).join('');
+
+  const vulnDiff = compareVulnDiff(a.vulnMap, b.vulnMap);
+  const clientDiff = compareClientDiff(a.clientMap, b.clientMap);
+  const extras = ''
+    + '<div class="compare-tls-diff-extra">'
+    + '<div class="compare-tls-diff-extra-title">Where the two sides differ</div>'
+    + '<div class="compare-tls-diff-extra-row"><span class="compare-tls-diff-metric">Vulnerability verdicts (' + vulnDiff.total + ')</span>'
+    + '<span class="compare-tls-diff-val has-chips">' + compareDiffChips(vulnDiff, 'identical verdict on every check') + '</span></div>'
+    + '<div class="compare-tls-diff-extra-row"><span class="compare-tls-diff-metric">Client predictions (' + clientDiff.total + ')</span>'
+    + '<span class="compare-tls-diff-val has-chips">' + compareDiffChips(clientDiff, 'identical prediction on every profile') + '</span></div>'
+    + '</div>';
   return ''
     + '<div class="compare-tls-diff-card">'
     + '<div class="compare-tls-diff-title">TLS &amp; PQC Comparison</div>'
     + '<table class="compare-tls-diff-table">'
     + '<thead><tr><th>Metric</th><th>Side A (' + esc(labelA) + ')</th><th>Side B (' + esc(labelB) + ')</th><th>Status</th></tr></thead>'
     + '<tbody>' + body + '</tbody>'
-    + '</table></div>';
+    + '</table>' + extras + '</div>';
 }
+
 
 function renderCompareTlsState(sideA, sideB) {
   const sides = [sideA, sideB];
