@@ -5,7 +5,7 @@
 <h1 align="center">HeaderLens</h1>
 
 <p align="center">
-  A lightweight, cross-platform desktop app &amp; CLI (v1.3.2) for auditing and comparing <strong>HTTP security headers</strong>, <strong>TLS/SSL</strong>, and <strong>Post-Quantum Cryptography (PQC)</strong>.<br />
+  A lightweight, cross-platform desktop app &amp; CLI (v1.3.3) for auditing and comparing <strong>HTTP security headers</strong>, <strong>TLS/SSL</strong>, and <strong>Post-Quantum Cryptography (PQC)</strong>.<br />
   Built with <strong>Tauri v2</strong> &amp; pure <strong>Rust</strong> on the backend and a zero-dependency <strong>HTML5 / CSS3 / JavaScript</strong> frontend.
 </p>
 
