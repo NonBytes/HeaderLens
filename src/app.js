@@ -2388,8 +2388,13 @@ function renderTlsDetailChips(item) {
     const parts = val.split(', ').map(s => s.trim()).filter(Boolean);
     if (parts.length >= 2) {
       const maxShown = 8;
+      // A bare token list (cipher suites, curves, signature schemes) carries no per-item
+      // verdict. Colouring the first token with the row status reads as a judgement on that
+      // token, e.g. X25519 green next to prime256v1 grey although both are simply supported.
+      // Only a leading summary sentence keeps the row status colour.
+      const isTokenList = parts.every(p => !/\s/.test(p));
       return parts.slice(0, maxShown).map((p, idx) =>
-        `<span class="csp-mini-chip${idx === 0 && chipCls ? ' ' + chipCls : ''}">${esc(p)}</span>`
+        `<span class="csp-mini-chip${idx === 0 && chipCls && !isTokenList ? ' ' + chipCls : ''}">${esc(p)}</span>`
       ).join('') + (parts.length > maxShown ? `<span class="csp-mini-chip is-more">+${parts.length - maxShown} more</span>` : '');
     }
   }
