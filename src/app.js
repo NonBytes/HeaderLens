@@ -3062,7 +3062,7 @@ function renderTlsResult(res) {
       }
 
       const payloadJson = JSON.stringify(bp);
-      return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls-bp" data-inspect-name="${esc(bp.title)}" data-inspect-value="${esc(bp.finding)}" data-inspect-extra="${esc(payloadJson)}" title="Click for full Thai VA description, evidence &amp; remediation">
+      return `<div class="result-item csp-clickable-row${rowWeakCls}" tabindex="0" role="button" data-inspect-kind="tls-bp" data-inspect-name="${esc(bp.title)}" data-inspect-value="${esc(bp.finding)}" data-inspect-extra="${esc(payloadJson)}" title="Click for the full VA description, evidence and remediation">
         <div class="item-head">
           <span class="item-title">
             <span class="item-icon ${iconCls}">${iconSvg}</span>
