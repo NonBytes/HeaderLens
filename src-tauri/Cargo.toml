@@ -15,6 +15,13 @@ path = "src/main.rs"
 name = "headerlens-cli"
 path = "src/bin/headerlens-cli.rs"
 
+[profile.release]
+# Smaller, faster release binaries: whole-crate optimisation across the dependency graph,
+# one codegen unit so cross-crate inlining is possible, and no DWARF symbols in the shipped app.
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
