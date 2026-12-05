@@ -78,7 +78,11 @@
         let prev;
         do {
           prev = plain;
-          plain = plain.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, '');
+          plain = plain.replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '');
+        } while (plain !== prev);
+        do {
+          prev = plain;
+          plain = plain.replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, '');
         } while (plain !== prev);
         const pre = [...plain.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre\s*>/gi)];
         if (pre.length) plain = pre.map(match => match[1]).join('\n');
