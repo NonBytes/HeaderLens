@@ -448,16 +448,20 @@
         </span>
         <div>
           <h1 id="guide-dialog-title" class="csp-dialog-title">HeaderLens Docs &mdash; Colors &amp; Result Blocks</h1>
-          <p class="csp-dialog-sub">Quick reference for severity badges, TLS/SSL checks, PQC indicators &amp; exports</p>
+          <p id="guide-dialog-sub" class="csp-dialog-sub">Quick reference for severity badges, TLS/SSL checks, PQC indicators &amp; exports</p>
         </div>
       </div>
       <div class="csp-dialog-actions">
+        <div class="guide-lang-toggle" role="group" aria-label="Documentation language">
+          <button type="button" id="guide-lang-en-btn" class="guide-lang-btn is-active" aria-pressed="true" title="English documentation">EN</button>
+          <button type="button" id="guide-lang-th-btn" class="guide-lang-btn" aria-pressed="false" title="เอกสารภาษาไทย">ไทย</button>
+        </div>
         <form method="dialog">
           <button type="submit" id="guide-close-btn" class="btn-icon csp-close-btn" autofocus aria-label="Close Docs" title="Close (Esc)">&times;</button>
         </form>
       </div>
     </div>
-    <div class="guide-dialog-body">
+    <div class="guide-dialog-body" id="guide-body-en" data-guide-lang="en">
       <section class="guide-section" aria-labelledby="guide-colors-heading">
         <h2 id="guide-colors-heading" class="guide-section-title">Color &amp; Severity Meaning</h2>
         <div class="guide-legend-grid">
@@ -674,6 +678,235 @@
                 <td class="guide-block-name">Exports</td>
                 <td>
                   Download or copy scan results in standalone report, CI/CD security, raw data, and docs/PR formats.
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-more">HTML</span>
+                    <span class="csp-mini-chip is-more">SARIF</span>
+                    <span class="csp-mini-chip is-more">JSON</span>
+                    <span class="csp-mini-chip is-more">Markdown</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <div class="guide-dialog-body" id="guide-body-th" data-guide-lang="th" lang="th" hidden>
+      <section class="guide-section" aria-labelledby="guide-th-colors-heading">
+        <h2 id="guide-th-colors-heading" class="guide-section-title">ความหมายของสีและระดับความรุนแรง</h2>
+        <div class="guide-legend-grid">
+          <div class="guide-legend-card guide-tone-green">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-green" aria-hidden="true"></span>
+              <span class="guide-tone-name">เขียว</span>
+              <span class="guide-tone-tag">ปลอดภัย / ผ่าน</span>
+            </div>
+            <p class="guide-legend-desc">การตั้งค่า header หรือ TLS ที่แข็งแรง โปรโตคอล/ชุดรหัสที่ทันสมัย ใบรับรองถูกต้องครบโซ่ หรือไม่พบช่องโหว่</p>
+            <div class="guide-sample guide-sample-green" aria-label="ตัวอย่างสถานะเขียว">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Strict-Transport-Security</span>
+                <span class="pill pill-secure">Secure</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-good">HSTS: max-age=31536000</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-amber">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-amber" aria-hidden="true"></span>
+              <span class="guide-tone-name">เหลืองอำพัน</span>
+              <span class="guide-tone-tag">เตือน / เลิกใช้แล้ว / บางส่วน</span>
+            </div>
+            <p class="guide-legend-desc">คำสั่งที่ยังไม่เหมาะสม มี fallback เป็น TLS/ชุดรหัสเก่า PQC พร้อมใช้งานเพียงบางส่วน (เช่น ต้องใช้ HRR) หรือมีช่องว่างการเสริมความปลอดภัยเล็กน้อย</p>
+            <div class="guide-sample guide-sample-amber" aria-label="ตัวอย่างสถานะเหลืองอำพัน">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Legacy Protocol</span>
+                <span class="pill pill-warning">Warning</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-warn">TLSv1.1 Deprecated</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-red">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-red" aria-hidden="true"></span>
+              <span class="guide-tone-name">แดง</span>
+              <span class="guide-tone-tag">วิกฤต / ไม่ปลอดภัย / ไม่ผ่าน</span>
+            </div>
+            <p class="guide-legend-desc">header สำคัญหายไป ใบรับรองเสียหายหรือหมดอายุ ชุดรหัส/โปรโตคอลอ่อน หรือพบช่องโหว่ที่ใช้โจมตีได้จริง</p>
+            <div class="guide-sample guide-sample-red" aria-label="ตัวอย่างสถานะแดง">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">CA Trust</span>
+                <span class="pill pill-critical">Critical</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-danger">Self-Signed Cert</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-cyan">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-cyan" aria-hidden="true"></span>
+              <span class="guide-tone-name">ฟ้า (Cyan)</span>
+              <span class="guide-tone-tag">ข้อมูล / เมทาดาตา</span>
+            </div>
+            <p class="guide-legend-desc">ข้อมูลโทรมาตร พารามิเตอร์ที่เจรจาได้ รายละเอียด ALPN/SNI หรือคำแนะนำที่กดเข้าไปดูในหน้าต่าง Inspect</p>
+            <div class="guide-sample guide-sample-cyan" aria-label="ตัวอย่างสถานะฟ้า">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Negotiated Extension</span>
+                <span class="pill pill-info">Info</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-info">ALPN: h2</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-neutral">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-neutral" aria-hidden="true"></span>
+              <span class="guide-tone-name">เทา (Neutral)</span>
+              <span class="guide-tone-tag">ไม่มีผล / ไม่รองรับ</span>
+            </div>
+            <p class="guide-legend-desc">รายการที่ไม่เกี่ยวข้องกับเป้าหมาย เซิร์ฟเวอร์ไม่รองรับ หรือถูกข้ามในโหมดสแกนปัจจุบัน</p>
+            <div class="guide-sample guide-sample-neutral" aria-label="ตัวอย่างสถานะเทา">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Optional Policy</span>
+                <span class="pill pill-neutral">N/A</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-more">N/A</span>
+                <span class="csp-mini-chip is-rec">Not Offered</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="guide-section" aria-labelledby="guide-th-chips-heading">
+        <h2 id="guide-th-chips-heading" class="guide-section-title">ชิปค่าแบบอินไลน์ (ป้ายเล็กในแต่ละแถว)</h2>
+        <p class="guide-legend-desc">ทุกแถวแสดงข้อมูลเป็น &ldquo;ชิป&rdquo; หนึ่งป้ายต่อหนึ่งค่า (คำสั่งใน header, ชุดรหัส, เส้นโค้ง, อัลกอริทึมลายเซ็น, รายการ SAN&hellip;) และชิปจะได้สีก็ต่อเมื่อ <em>ค่านั้นถูกประเมินแล้ว</em></p>
+        <div class="guide-table-wrap">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th scope="col">ชนิดชิป</th>
+                <th scope="col">ความหมาย</th>
+                <th scope="col">ตัวอย่าง</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>มีสี</strong></td>
+                <td>ค่าถูกประเมินจริง เช่น <code>max-age</code> ของ HSTS, ระดับความเสี่ยงของ CSP directive, flag ของคุกกี้ที่ขาดไป</td>
+                <td><span class="csp-mini-chip is-good">HSTS: max-age=31536000</span> <span class="csp-mini-chip is-danger">Missing: Secure</span></td>
+              </tr>
+              <tr>
+                <td><strong>เทา (neutral)</strong></td>
+                <td>ค่าดิบจากลิสต์ ได้แก่ ลำดับความชอบของชุดรหัส, เส้นโค้งที่รองรับ, อัลกอริทึมลายเซ็น TLS 1.2/1.3, รายการ SAN, เรกคอร์ด DNS &mdash; ลิสต์เหล่านี้ไม่ได้จัดอันดับ ทุกตัวจึงเป็นสีเทา และคำตัดสินของแถวอยู่ที่ไอคอนและชิปสรุป</td>
+                <td><span class="csp-mini-chip">X25519</span> <span class="csp-mini-chip">prime256v1</span></td>
+              </tr>
+              <tr>
+                <td><strong>สรุป</strong></td>
+                <td>เมื่อค่าเป็นประโยคตามด้วยลิสต์ เฉพาะประโยคนำหน้าจะได้สีของแถว ส่วนค่าที่ไล่หลังมาเป็นสีเทา</td>
+                <td><span class="csp-mini-chip is-good">Server cipher order enforced</span> <span class="csp-mini-chip">ECDHE-RSA-AES256-GCM-SHA384</span></td>
+              </tr>
+              <tr>
+                <td><strong>หลักฐาน</strong></td>
+                <td>ในรายการ best practice ที่ไม่ผ่าน ทุกชิปหลักฐานจะรับระดับความรุนแรงของรายการนั้น เพราะชุดรหัสที่แสดงคือตัวที่ทำให้ไม่ผ่านจริง</td>
+                <td><span class="csp-mini-chip is-warn">TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA</span></td>
+              </tr>
+              <tr>
+                <td><strong>+N more</strong></td>
+                <td>ลิสต์ถูกตัดที่ 6&ndash;8 ชิป กด <strong>Inspect</strong> ที่แถวนั้น หรือดูไฟล์ JSON ที่ส่งออก เพื่อดูหลักฐานครบทั้งหมด</td>
+                <td><span class="csp-mini-chip is-more">+5 more</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="guide-section" aria-labelledby="guide-th-blocks-heading">
+        <h2 id="guide-th-blocks-heading" class="guide-section-title">บล็อกผลลัพธ์</h2>
+        <div class="guide-table-wrap">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th scope="col">บล็อก</th>
+                <th scope="col">เนื้อหาที่ตรวจ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="guide-block-name">HTTP Headers &amp; Score</td>
+                <td>
+                  ตรวจ security header (CSP, HSTS, XFO, XCTO, Referrer-Policy, Permissions-Policy, COOP/COEP/CORP) แล้วคำนวณคะแนนถ่วงน้ำหนัก 0&ndash;100 พร้อมเกรด
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-good">Score 96/100</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">TLS Rating <span class="mono">(2009r)</span></td>
+                <td>
+                  เกรด TLS รวม (A+ ถึง F/T) พร้อมคะแนนย่อยของ Protocol Support, Key Exchange และ Cipher Strength และเหตุผลที่ถูกจำกัดเกรด
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-good">Protocol 30%: 100</span>
+                    <span class="csp-mini-chip is-warn">Cap B</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Best Practices <span class="mono">(12)</span></td>
+                <td>รายการตรวจสุขลักษณะ TLS 12 ข้อ ครอบคลุม TLS 1.3, ชุดรหัส AEAD สมัยใหม่, HSTS, OCSP stapling, SCSV fallback, secure renegotiation และ compression</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Protocols &amp; Cipher Categories <span class="mono">(8)</span></td>
+                <td>โปรโตคอล SSL/TLS ที่เจรจาได้ (SSLv2/3, TLS 1.0&ndash;1.3) และหมวดความแข็งแรงของชุดรหัส 8 กลุ่ม (NULL, Export, Low, Weak, Medium, Strong, AEAD, PFS)</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Post-Quantum Cryptography</td>
+                <td>
+                  ความพร้อมของ PQC ทั้งการแลกกุญแจและลายเซ็น: hybrid handshake โดยตรงเทียบกับ fallback แบบ HelloRetryRequest, การห่อกุญแจ <span class="mono">ML-KEM</span>, ลายเซ็น <span class="mono">ML-DSA/SLH-DSA</span> และผลประเมินความพร้อมโดยรวม
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-good">1-RTT</span>
+                    <span class="csp-mini-chip is-warn">HRR</span>
+                    <span class="csp-mini-chip is-info">ML-KEM</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Forward Secrecy</td>
+                <td>ตรวจว่ามีการแลกกุญแจแบบชั่วคราว (ECDHE / DHE / ML-KEM hybrid) ทำให้ข้อมูลที่ดักไว้ในอดีตยังปลอดภัยแม้กุญแจเซิร์ฟเวอร์รั่ว</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Server Defaults</td>
+                <td>ส่วนขยายฝั่งเซิร์ฟเวอร์: สถานะการเพิกถอนผ่าน <span class="mono">OCSP/CRL</span>, early data แบบ <span class="mono">0-RTT</span> และนโยบาย <span class="mono">DANE/ECH/MTA-STS</span></td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Vulnerabilities <span class="mono">(19)</span></td>
+                <td>
+                  รายการตรวจช่องโหว่ TLS/SSL 19 รายการ เช่น Heartbleed, CCS Injection, Ticketbleed, ROBOT, POODLE, BEAST, CRIME, BREACH, DROWN, FREAK, Logjam, WINSHOCK และ SWEET32
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-danger">Vulnerable</span>
+                    <span class="csp-mini-chip">CVE-2014-0160</span>
+                    <span class="csp-mini-chip is-rec">CWE-119</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Client Simulations <span class="mono">(35)</span></td>
+                <td>จำลองการจับมือกับไคลเอนต์ 35 แบบ (เบราว์เซอร์ ระบบปฏิบัติการ และ CLI รุ่นใหม่และรุ่นเก่า) แสดงโปรโตคอล ชุดรหัส และการแลกกุญแจที่ได้</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">X.509 &amp; Chain</td>
+                <td>ตรวจใบรับรอง leaf และ intermediate: SAN, ผู้ออก, ช่วงอายุ, อัลกอริทึมลายเซ็น, ขนาดกุญแจ, ความครบของโซ่ และการส่งออก PEM</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Exports</td>
+                <td>
+                  ดาวน์โหลดหรือคัดลอกผลสแกนได้หลายรูปแบบ: รายงานสำหรับอ่าน ความปลอดภัยสำหรับ CI/CD ข้อมูลดิบ และเอกสาร/PR
                   <div class="guide-block-chips">
                     <span class="csp-mini-chip is-more">HTML</span>
                     <span class="csp-mini-chip is-more">SARIF</span>

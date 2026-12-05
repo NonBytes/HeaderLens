@@ -4678,12 +4678,67 @@ function openHeaderModal({ kind, name, value, extra }) {
   if (!dialog.open) dialog.showModal();
 }
 
+const GUIDE_LANG_KEY = 'headerlens.docsLang';
+const GUIDE_TEXT = {
+  en: {
+    title: 'HeaderLens Docs — Colors & Result Blocks',
+    sub: 'Quick reference for severity badges, TLS/SSL checks, PQC indicators & exports',
+  },
+  th: {
+    title: 'HeaderLens Docs — สีและบล็อกผลลัพธ์',
+    sub: 'คู่มืออ้างอิงเร็วสำหรับป้ายระดับความรุนแรง การตรวจ TLS/SSL ตัวชี้วัด PQC และการส่งออก',
+  },
+};
+
+function readGuideLang() {
+  try {
+    return localStorage.getItem(GUIDE_LANG_KEY) === 'th' ? 'th' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+function applyGuideLanguage(lang) {
+  const isThai = lang === 'th';
+  const enBody = document.getElementById('guide-body-en');
+  const thBody = document.getElementById('guide-body-th');
+  if (enBody) enBody.hidden = isThai;
+  if (thBody) thBody.hidden = !isThai;
+  const text = GUIDE_TEXT[isThai ? 'th' : 'en'];
+  const titleEl = document.getElementById('guide-dialog-title');
+  const subEl = document.getElementById('guide-dialog-sub');
+  if (titleEl) titleEl.textContent = text.title;
+  if (subEl) subEl.textContent = text.sub;
+  const enBtn = document.getElementById('guide-lang-en-btn');
+  const thBtn = document.getElementById('guide-lang-th-btn');
+  [[enBtn, !isThai], [thBtn, isThai]].forEach(([el, active]) => {
+    if (!el) return;
+    if (el.classList && typeof el.classList.toggle === 'function') {
+      el.classList.toggle('is-active', active);
+    }
+    if (typeof el.setAttribute === 'function') {
+      el.setAttribute('aria-pressed', String(active));
+    }
+  });
+  try {
+    localStorage.setItem(GUIDE_LANG_KEY, isThai ? 'th' : 'en');
+  } catch {
+    /* private mode: language choice just is not remembered */
+  }
+}
+
 (function initGuideDialog() {
   const btn = document.getElementById('guide-btn');
   const dialog = document.getElementById('guide-dialog');
   if (!btn || !dialog) return;
 
   bindDialogBackdropClose(dialog);
+
+  applyGuideLanguage(readGuideLang());
+  const enBtn = document.getElementById('guide-lang-en-btn');
+  const thBtn = document.getElementById('guide-lang-th-btn');
+  if (enBtn) enBtn.addEventListener('click', () => applyGuideLanguage('en'));
+  if (thBtn) thBtn.addEventListener('click', () => applyGuideLanguage('th'));
 
   btn.addEventListener('click', () => {
     if (!dialog.open) dialog.showModal();
