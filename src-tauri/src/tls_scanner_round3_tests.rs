@@ -173,8 +173,14 @@ async fn signature_proofs_require_selected_verified_completed_handshake() {
     assert!(!rejected.signature_verified && !rejected.handshake_completed);
     assert_ne!(rejected.outcome, "verified");
     assert!(rejected.error.is_some());
+    // Post-quantum schemes are no longer skipped: the probe offers them on the wire even though
+    // the local provider cannot verify the signature. This fixture server has no ML-DSA
+    // certificate, so the probe must record a real rejection instead of "not_tested".
     let pq = probe_verified_signature(addr, "localhost", 0x0904).await;
-    assert_eq!(pq.outcome, "not_tested");
+    assert_eq!(pq.outcome, "rejected_profile", "{pq:?}");
+    assert!(!pq.signature_verified && !pq.handshake_completed);
+    assert_ne!(pq.outcome, "verified");
+    assert_ne!(pq.outcome, "not_tested");
     server.abort();
     let (addr, server) = controlled_tls_server(&rustls::version::TLS12, true).await;
     let fallback = probe_verified_signature(addr, "localhost", 0x0804).await;
@@ -1322,3 +1328,82 @@ fn tls12_handshake_walker_detects_server_hello_done() {
     hs2.extend_from_slice(&partial);
     assert!(!tls12_handshake_has(&hs2, 0x04));
 }
+
+/// Cross-tool validation of the FIPS 204 / FIPS 205 verifiers.
+///
+/// Every fixture under tests/fixtures/pq/ was produced by OpenSSL 4.1.1 (genpkey + pkeyutl
+/// -sign -rawin) over the exact 130-byte TLS 1.3 VerifyMessage shape: 64 spaces ||
+/// "TLS 1.3, server CertificateVerify" || 0x00 || 32-byte transcript hash. If the scheme ->
+/// parameter-set mapping were wrong (for example 0x0917 wired to Sha2_128s instead of Shake128s)
+/// the signature would not verify, so this also pins the IANA scheme ids.
+fn pq_fixtures() -> Vec<(u16, &'static [u8], &'static [u8])> {
+    vec![
+        (0x0904, &include_bytes!("../../tests/fixtures/pq/0904.pk")[..], &include_bytes!("../../tests/fixtures/pq/0904.sig")[..]),
+        (0x0905, &include_bytes!("../../tests/fixtures/pq/0905.pk")[..], &include_bytes!("../../tests/fixtures/pq/0905.sig")[..]),
+        (0x0906, &include_bytes!("../../tests/fixtures/pq/0906.pk")[..], &include_bytes!("../../tests/fixtures/pq/0906.sig")[..]),
+        (0x0911, &include_bytes!("../../tests/fixtures/pq/0911.pk")[..], &include_bytes!("../../tests/fixtures/pq/0911.sig")[..]),
+        (0x0912, &include_bytes!("../../tests/fixtures/pq/0912.pk")[..], &include_bytes!("../../tests/fixtures/pq/0912.sig")[..]),
+        (0x0913, &include_bytes!("../../tests/fixtures/pq/0913.pk")[..], &include_bytes!("../../tests/fixtures/pq/0913.sig")[..]),
+        (0x0914, &include_bytes!("../../tests/fixtures/pq/0914.pk")[..], &include_bytes!("../../tests/fixtures/pq/0914.sig")[..]),
+        (0x0915, &include_bytes!("../../tests/fixtures/pq/0915.pk")[..], &include_bytes!("../../tests/fixtures/pq/0915.sig")[..]),
+        (0x0916, &include_bytes!("../../tests/fixtures/pq/0916.pk")[..], &include_bytes!("../../tests/fixtures/pq/0916.sig")[..]),
+        (0x0917, &include_bytes!("../../tests/fixtures/pq/0917.pk")[..], &include_bytes!("../../tests/fixtures/pq/0917.sig")[..]),
+        (0x0918, &include_bytes!("../../tests/fixtures/pq/0918.pk")[..], &include_bytes!("../../tests/fixtures/pq/0918.sig")[..]),
+        (0x0919, &include_bytes!("../../tests/fixtures/pq/0919.pk")[..], &include_bytes!("../../tests/fixtures/pq/0919.sig")[..]),
+        (0x091a, &include_bytes!("../../tests/fixtures/pq/091a.pk")[..], &include_bytes!("../../tests/fixtures/pq/091a.sig")[..]),
+        (0x091b, &include_bytes!("../../tests/fixtures/pq/091b.pk")[..], &include_bytes!("../../tests/fixtures/pq/091b.sig")[..]),
+        (0x091c, &include_bytes!("../../tests/fixtures/pq/091c.pk")[..], &include_bytes!("../../tests/fixtures/pq/091c.sig")[..]),
+]
+}
+
+const PQ_MSG: &[u8] = include_bytes!("../../tests/fixtures/pq/msg.bin");
+
+#[test]
+fn pq_signature_verification_matches_openssl_for_all_fifteen_schemes() {
+    assert_eq!(PQ_MSG.len(), 130, "fixture message must be the TLS 1.3 VerifyMessage shape");
+    let fixtures = pq_fixtures();
+    assert_eq!(fixtures.len(), 15);
+    for (scheme, pk, sig) in &fixtures {
+        verify_pq_signature(*scheme, PQ_MSG, pk, sig)
+            .unwrap_or_else(|e| panic!("scheme 0x{scheme:04x} must verify: {e}"));
+    }
+}
+
+#[test]
+fn pq_signature_verification_rejects_tampering_and_mismatched_schemes() {
+    let fixtures = pq_fixtures();
+
+    // 1. A flipped message byte must fail for every scheme.
+    let mut bad_msg = PQ_MSG.to_vec();
+    bad_msg[0] ^= 0x01;
+    for (scheme, pk, sig) in &fixtures {
+        assert!(
+            verify_pq_signature(*scheme, &bad_msg, pk, sig).is_err(),
+            "scheme 0x{scheme:04x} must reject a tampered message"
+        );
+    }
+
+    // 2. A flipped signature byte must fail.
+    for (scheme, pk, sig) in &fixtures {
+        let mut bad_sig = sig.to_vec();
+        let idx = bad_sig.len() / 2;
+        bad_sig[idx] ^= 0x01;
+        assert!(
+            verify_pq_signature(*scheme, PQ_MSG, pk, &bad_sig).is_err(),
+            "scheme 0x{scheme:04x} must reject a tampered signature"
+        );
+    }
+
+    // 3. A SHAKE-128s signature must not verify as SHA2-128s (same key/signature sizes), which
+    //    proves the scheme ids are mapped to the right parameter sets rather than just decoded.
+    let shake = fixtures.iter().find(|(s, _, _)| *s == 0x0917).unwrap();
+    assert!(
+        verify_pq_signature(0x0911, PQ_MSG, shake.1, shake.2).is_err(),
+        "a SHAKE-128s signature must not verify as SHA2-128s"
+    );
+
+    // 4. Unknown schemes must be refused rather than guessed.
+    let first = &fixtures[0];
+    assert!(verify_pq_signature(0x0999, PQ_MSG, first.1, first.2).is_err());
+}
+

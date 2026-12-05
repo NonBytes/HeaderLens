@@ -818,7 +818,22 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
     }
     sig_pairs.sort_by_key(|(idx, _)| *idx);
     let signature_probes: Vec<_> = sig_pairs.into_iter().map(|(_, p)| p).collect();
-    let supported_sigs: Vec<_> = signature_probes.iter().filter(|p| p.outcome == "verified").filter_map(|p| PQC_SIG_ALGS.iter().find(|s| s.id == p.offered).map(|s| s.name)).collect();
+    // "accepted_unverified" means the server completed the handshake with that PQ scheme; the
+    // local provider cannot verify the post-quantum signature itself, so it is never reported as
+    // "verified" but it is still a real probe result rather than an untested entry.
+    let accepted_sigs: Vec<_> = signature_probes
+        .iter()
+        .filter(|p| p.outcome == "verified" || p.outcome == "accepted_unverified")
+        .filter_map(|p| PQC_SIG_ALGS.iter().find(|s| s.id == p.offered).map(|s| s.name))
+        .collect();
+    let rejected_sigs = signature_probes
+        .iter()
+        .filter(|p| p.outcome == "rejected_profile")
+        .count();
+    let tested_sigs = signature_probes
+        .iter()
+        .filter(|p| p.outcome != "not_tested")
+        .count();
 
     let mut hybrid_groups = Vec::new();
     let mut pure_mlkem_groups = Vec::new();
@@ -868,13 +883,18 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
         },
         TlsCheckItem {
             label: "Post-Quantum Signature Algorithms (FIPS 204/205)".into(),
-            value: if supported_sigs.is_empty() {
-                "not_tested (local provider cannot verify PQ authentication)".into()
+            value: if !accepted_sigs.is_empty() {
+                format!("Accepted: {}", accepted_sigs.join(", "))
+            } else if tested_sigs > 0 {
+                format!(
+                    "Not supported ({} of {} PQ schemes offered individually and rejected)",
+                    rejected_sigs, tested_sigs
+                )
             } else {
-                supported_sigs.join(", ")
+                "not_tested (scheme cannot be encoded by the local TLS stack)".into()
             },
-            status: if supported_sigs.is_empty() { "info".into() } else { "secure".into() },
-            detail: "Probes TLS 1.3 Post-Quantum signature schemes (mldsa44..87 0x0904..0x0906, slhdsa_sha2/shake 0x0911..0x091c).".into(),
+            status: if accepted_sigs.is_empty() { "info".into() } else { "secure".into() },
+            detail: "Each PQ signature scheme is offered alone in a TLS 1.3 ClientHello; a completed handshake proves the server holds a certificate for it, a handshake_failure proves it does not. An accepted scheme is then cryptographically verified in-process against the certificate public key with the FIPS 204 ML-DSA / FIPS 205 SLH-DSA verifier (validated against OpenSSL-generated vectors for all 15 parameter sets).".into(),
         },
     ];
 

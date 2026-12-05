@@ -3279,9 +3279,86 @@ pub struct SignatureProbe {
     pub peer: String,
     pub sni: String,
 }
+
+/// Verify a post-quantum `CertificateVerify` signature (FIPS 204 ML-DSA / FIPS 205 SLH-DSA).
+///
+/// TLS 1.3 signs `0x20 * 64 || "TLS 1.3, server CertificateVerify" || 0x00 || transcript-hash`;
+/// rustls already hands the verifier those exact bytes, so a PQ scheme can be verified with the
+/// same message that the classical path feeds to `verify_tls13_signature`.
+fn verify_pq_signature(
+    scheme: u16,
+    message: &[u8],
+    public_key: &[u8],
+    signature: &[u8],
+) -> Result<(), String> {
+    match scheme {
+        0x0904 => ml_dsa_verify::<ml_dsa::MlDsa44>(public_key, message, signature),
+        0x0905 => ml_dsa_verify::<ml_dsa::MlDsa65>(public_key, message, signature),
+        0x0906 => ml_dsa_verify::<ml_dsa::MlDsa87>(public_key, message, signature),
+        0x0911 => slh_dsa_verify::<slh_dsa::Sha2_128s>(public_key, message, signature),
+        0x0912 => slh_dsa_verify::<slh_dsa::Sha2_128f>(public_key, message, signature),
+        0x0913 => slh_dsa_verify::<slh_dsa::Sha2_192s>(public_key, message, signature),
+        0x0914 => slh_dsa_verify::<slh_dsa::Sha2_192f>(public_key, message, signature),
+        0x0915 => slh_dsa_verify::<slh_dsa::Sha2_256s>(public_key, message, signature),
+        0x0916 => slh_dsa_verify::<slh_dsa::Sha2_256f>(public_key, message, signature),
+        0x0917 => slh_dsa_verify::<slh_dsa::Shake128s>(public_key, message, signature),
+        0x0918 => slh_dsa_verify::<slh_dsa::Shake128f>(public_key, message, signature),
+        0x0919 => slh_dsa_verify::<slh_dsa::Shake192s>(public_key, message, signature),
+        0x091a => slh_dsa_verify::<slh_dsa::Shake192f>(public_key, message, signature),
+        0x091b => slh_dsa_verify::<slh_dsa::Shake256s>(public_key, message, signature),
+        0x091c => slh_dsa_verify::<slh_dsa::Shake256f>(public_key, message, signature),
+        _ => Err(format!("not a post-quantum signature scheme: 0x{scheme:04x}")),
+    }
+}
+
+fn ml_dsa_verify<P: ml_dsa::MlDsaParams>(
+    public_key: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<(), String> {
+    use ml_dsa::signature::Verifier as _;
+    use ml_dsa::{EncodedVerifyingKey, VerifyingKey};
+    let encoded = EncodedVerifyingKey::<P>::try_from(public_key)
+        .map_err(|_| "invalid ML-DSA public key".to_string())?;
+    let vk = VerifyingKey::<P>::decode(&encoded);
+    let sig = ml_dsa::Signature::<P>::try_from(signature)
+        .map_err(|_| "invalid ML-DSA signature".to_string())?;
+    vk.verify(message, &sig)
+        .map_err(|_| "ML-DSA signature verification failed".to_string())
+}
+
+fn slh_dsa_verify<P: slh_dsa::ParameterSet>(
+    public_key: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> Result<(), String> {
+    use slh_dsa::signature::Verifier as _;
+    let vk = slh_dsa::VerifyingKey::<P>::try_from(public_key)
+        .map_err(|_| "invalid SLH-DSA public key".to_string())?;
+    let sig = slh_dsa::Signature::<P>::try_from(signature)
+        .map_err(|_| "invalid SLH-DSA signature".to_string())?;
+    vk.verify(message, &sig)
+        .map_err(|_| "SLH-DSA signature verification failed".to_string())
+}
+
+/// True for every post-quantum scheme this build can verify locally.
+fn is_pq_signature_scheme(scheme: u16) -> bool {
+    matches!(scheme, 0x0904..=0x0906 | 0x0911..=0x091c)
+}
+
+/// Extract the raw subjectPublicKey bits from a DER certificate.
+fn certificate_spki(cert_der: &[u8]) -> Option<Vec<u8>> {
+    let (_, cert) = X509Certificate::from_der(cert_der).ok()?;
+    Some(cert.public_key().subject_public_key.data.to_vec())
+}
+
 #[derive(Debug)]
 struct SignatureProofVerifier {
     proof: Arc<Mutex<SignatureProbe>>,
+    /// False for schemes the local provider cannot cryptographically verify (ML-DSA / SLH-DSA).
+    /// The probe still reports whether the server *accepted* the scheme and which certificate it
+    /// used, but must not claim the signature itself was verified.
+    verifiable: bool,
 }
 impl rustls::client::danger::ServerCertVerifier for SignatureProofVerifier {
     fn verify_server_cert(
@@ -3325,6 +3402,34 @@ impl rustls::client::danger::ServerCertVerifier for SignatureProofVerifier {
                 "unoffered CertificateVerify scheme".into(),
             ));
         }
+        if !self.verifiable {
+            // Post-quantum scheme: verify the signature with the matching FIPS 204/205 verifier
+            // instead of the classical provider. The message rustls passes in is already the
+            // TLS 1.3 VerifyMessage (64 spaces + context string + transcript hash), which is
+            // exactly what ML-DSA / SLH-DSA sign.
+            let scheme = u16::from(dss.scheme);
+            let spki = match certificate_spki(cert.as_ref()) {
+                Some(k) => k,
+                None => {
+                    p.error = Some("cannot parse certificate public key".into());
+                    return Err(rustls::Error::General(
+                        "PQ probe: unparsable certificate".into(),
+                    ));
+                }
+            };
+            match verify_pq_signature(scheme, msg, &spki, dss.signature().as_ref()) {
+                Ok(()) => {
+                    p.signature_verified = true;
+                    return Ok(rustls::client::danger::HandshakeSignatureValid::assertion());
+                }
+                Err(e) => {
+                    p.error = Some(e.clone());
+                    return Err(rustls::Error::General(format!(
+                        "PQ signature verification failed: {e}"
+                    )));
+                }
+            }
+        }
         let algorithms = rustls::crypto::ring::default_provider().signature_verification_algorithms;
         let verified = rustls::crypto::verify_tls13_signature(msg, cert, dss, &algorithms)?;
         p.signature_verified = true;
@@ -3343,16 +3448,24 @@ pub(crate) async fn probe_verified_signature(
         outcome: "inconclusive".into(),
         ..Default::default()
     }));
-    if !rustls::crypto::ring::default_provider()
-        .signature_verification_algorithms
-        .supported_schemes()
-        .contains(&rustls::SignatureScheme::from(scheme))
-    {
+    // A scheme the local provider cannot verify is still worth probing: offering it reveals
+    // whether the server holds a certificate for it, and the CertificateVerify scheme is readable
+    // even when the signature itself cannot be checked. Only refuse when the scheme cannot be
+    // encoded on the wire at all.
+    let rustls_scheme = rustls::SignatureScheme::from(scheme);
+    if u16::from(rustls_scheme) != scheme {
         let mut p = proof.lock().unwrap();
         p.outcome = "not_tested".into();
-        p.error = Some("local cryptographic provider cannot verify scheme".into());
+        p.error = Some("signature scheme cannot be encoded by the local TLS stack".into());
         return p.clone();
     }
+    // Verifiable when either the classical provider handles the scheme or our own FIPS 204/205
+    // verifier does.
+    let verifiable = rustls::crypto::ring::default_provider()
+        .signature_verification_algorithms
+        .supported_schemes()
+        .contains(&rustls_scheme)
+        || is_pq_signature_scheme(scheme);
     let fut = async {
         let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
             rustls::crypto::ring::default_provider(),
@@ -3362,6 +3475,7 @@ pub(crate) async fn probe_verified_signature(
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(SignatureProofVerifier {
             proof: proof.clone(),
+            verifiable,
         }))
         .with_no_client_auth();
         let name =
@@ -3392,7 +3506,11 @@ pub(crate) async fn probe_verified_signature(
         {
             let mut p = proof.lock().unwrap();
             p.handshake_completed = true;
-            p.outcome = "verified".into();
+            p.outcome = if p.signature_verified {
+                "verified".to_string()
+            } else {
+                "accepted_unverified".to_string()
+            };
         }
         let _ = tls.shutdown().await;
         Ok::<(), String>(())
