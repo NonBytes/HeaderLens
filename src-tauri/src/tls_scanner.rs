@@ -3023,6 +3023,50 @@ fn seal_tls12_record(
     Some(record)
 }
 
+/// What the server did after the encrypted renegotiation ClientHello.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum RenegoReply {
+    Handshake,
+    Alert,
+    Closed,
+    Timeout,
+    Other(u8),
+}
+
+/// Map the server's reply to a verdict. Kept separate from the wire code so every branch is
+/// covered by unit tests without needing a server that actually renegotiates.
+fn classify_renegotiation_reply(reply: RenegoReply) -> ClientRenegoProbe {
+    match reply {
+        RenegoReply::Handshake => ClientRenegoProbe::new(
+            Some(true),
+            "vulnerable",
+            "VULNERABLE - the server started a new handshake mid-session (client-initiated renegotiation accepted)",
+            vec!["encrypted control record accepted; server replied with a handshake record".into()],
+        ),
+        RenegoReply::Alert => ClientRenegoProbe::new(
+            Some(false),
+            "not_vulnerable",
+            "Not vulnerable - the server refused the renegotiation with an alert",
+            vec!["encrypted control record accepted; alert returned for the renegotiation request".into()],
+        ),
+        RenegoReply::Closed => ClientRenegoProbe::new(
+            Some(false),
+            "not_vulnerable",
+            "Not vulnerable - the server closed the connection instead of renegotiating",
+            vec!["encrypted control record accepted; connection closed on the renegotiation request".into()],
+        ),
+        RenegoReply::Timeout => ClientRenegoProbe::new(
+            Some(false),
+            "not_vulnerable",
+            "Not vulnerable - the server ignored the client-initiated renegotiation request",
+            vec!["encrypted control record accepted; no reply to the renegotiation request".into()],
+        ),
+        RenegoReply::Other(other) => ClientRenegoProbe::inconclusive(format!(
+            "Inconclusive - unexpected record type {other} after the renegotiation request"
+        )),
+    }
+}
+
 /// Read one TLS record header + body, returning (content_type, body).
 async fn read_tls_record<S: tokio::io::AsyncRead + Unpin>(
     io: &mut S,
@@ -3066,7 +3110,11 @@ async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientReneg
         let tls = connector
             .connect(server_name, transport)
             .await
-            .map_err(|e| format!("TLS 1.2 handshake failed: {e}"))?;
+            .map_err(|e| {
+                format!(
+                    "TLS 1.2 handshake failed ({e}) - the target may only offer suites rustls does not implement (DHE, RC4, CBC)"
+                )
+            })?;
 
         let suite = tls
             .get_ref()
@@ -3128,35 +3176,14 @@ async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientReneg
         io.write_all(&reneg).await.map_err(|e| e.to_string())?;
         io.flush().await.map_err(|e| e.to_string())?;
 
-        Ok(match timeout(Duration::from_secs(5), read_tls_record(&mut io)).await {
-            Err(_) => ClientRenegoProbe::new(
-                Some(false),
-                "not_vulnerable",
-                "Not vulnerable - the server ignored the client-initiated renegotiation request",
-                vec!["encrypted control record accepted; no reply to the renegotiation request".into()],
-            ),
-            Ok(Err(_)) => ClientRenegoProbe::new(
-                Some(false),
-                "not_vulnerable",
-                "Not vulnerable - the server closed the connection instead of renegotiating",
-                vec!["encrypted control record accepted; connection closed on the renegotiation request".into()],
-            ),
-            Ok(Ok((0x16, _))) => ClientRenegoProbe::new(
-                Some(true),
-                "vulnerable",
-                "VULNERABLE - the server started a new handshake mid-session (client-initiated renegotiation accepted)",
-                vec!["encrypted control record accepted; server replied with a handshake record".into()],
-            ),
-            Ok(Ok((0x15, _))) => ClientRenegoProbe::new(
-                Some(false),
-                "not_vulnerable",
-                "Not vulnerable - the server refused the renegotiation with an alert",
-                vec!["encrypted control record accepted; alert returned for the renegotiation request".into()],
-            ),
-            Ok(Ok((other, _))) => ClientRenegoProbe::inconclusive(format!(
-                "Inconclusive - unexpected record type {other} after the renegotiation request"
-            )),
-        })
+        let reply = match timeout(Duration::from_secs(5), read_tls_record(&mut io)).await {
+            Err(_) => RenegoReply::Timeout,
+            Ok(Err(_)) => RenegoReply::Closed,
+            Ok(Ok((0x16, _))) => RenegoReply::Handshake,
+            Ok(Ok((0x15, _))) => RenegoReply::Alert,
+            Ok(Ok((other, _))) => RenegoReply::Other(other),
+        };
+        Ok::<ClientRenegoProbe, String>(classify_renegotiation_reply(reply))
     };
 
     match timeout(Duration::from_secs(20), fut).await {

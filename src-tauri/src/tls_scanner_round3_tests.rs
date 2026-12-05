@@ -1433,3 +1433,24 @@ fn tls12_key_block_matches_independent_reference() {
     assert_eq!(key, from_hex("26cc6f57f68872b5288e7414470cea26"));
     assert_eq!(iv, from_hex("f30f1999"));
 }
+
+/// Every branch of the renegotiation verdict, including the vulnerable path that no public
+/// server can exercise any more (all badssl.com hosts refuse client-initiated renegotiation).
+#[test]
+fn client_renegotiation_reply_classification() {
+    let vulnerable = classify_renegotiation_reply(RenegoReply::Handshake);
+    assert_eq!(vulnerable.outcome, "vulnerable");
+    assert_eq!(vulnerable.vulnerable, Some(true));
+    assert!(vulnerable.detail.contains("VULNERABLE"));
+
+    for reply in [RenegoReply::Alert, RenegoReply::Closed, RenegoReply::Timeout] {
+        let probe = classify_renegotiation_reply(reply);
+        assert_eq!(probe.outcome, "not_vulnerable", "{reply:?}");
+        assert_eq!(probe.vulnerable, Some(false), "{reply:?}");
+        assert!(probe.evidence.iter().any(|e| e.contains("control record accepted")));
+    }
+
+    let unexpected = classify_renegotiation_reply(RenegoReply::Other(0x17));
+    assert_eq!(unexpected.outcome, "inconclusive");
+    assert_eq!(unexpected.vulnerable, None);
+}
