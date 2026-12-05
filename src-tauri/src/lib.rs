@@ -85,7 +85,10 @@ fn get_history() -> Vec<HistoryEntry> {
 #[tauri::command]
 fn save_to_history(url: String, result: HistoryResult) -> Result<(), String> {
     let entry = HistoryEntry {
-        id: format!("{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()),
+        id: format!(
+            "{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ),
         url,
         timestamp: chrono::Utc::now().to_rfc3339(),
         result,

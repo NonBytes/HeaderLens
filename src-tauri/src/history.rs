@@ -8,7 +8,7 @@ use std::path::PathBuf;
 #[serde(untagged)]
 pub enum HistoryResult {
     Http(ScanResult),
-    Tls(TlsScanResult),
+    Tls(Box<TlsScanResult>),
     Testssl(crate::testssl_import::ImportedTestssl),
 }
 
@@ -51,7 +51,11 @@ fn data_dir() -> Option<PathBuf> {
         std::env::var("XDG_DATA_HOME")
             .ok()
             .map(PathBuf::from)
-            .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".local/share")))
+            .or_else(|| {
+                std::env::var("HOME")
+                    .ok()
+                    .map(|h| PathBuf::from(h).join(".local/share"))
+            })
     }
 }
 

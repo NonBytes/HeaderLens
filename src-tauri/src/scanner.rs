@@ -66,31 +66,81 @@ pub struct ScanResult {
 }
 
 const SECURITY_HEADERS: &[(&str, &str)] = &[
-    ("strict-transport-security", "HSTS enforces secure (HTTP over SSL/TLS) connections to the server."),
-    ("content-security-policy", "CSP prevents cross-site scripting (XSS), clickjacking and other code injection attacks."),
-    ("x-frame-options", "Protects against clickjacking attacks. (Obsolete if CSP frame-ancestors is used)"),
-    ("x-content-type-options", "Prevents MIME-sniffing. Should be set to 'nosniff'."),
-    ("referrer-policy", "Controls how much referrer information should be included with requests."),
-    ("permissions-policy", "Allows site to control which features and APIs can be used in the browser."),
-    ("cache-control", "Specifies caching policies. Should prevent sensitive data from being cached."),
-    ("cross-origin-opener-policy", "Controls which documents can share a window with the document."),
-    ("cross-origin-embedder-policy", "Prevents a document from loading cross-origin resources without explicit permission."),
-    ("cross-origin-resource-policy", "Controls which origins are allowed to fetch the resource."),
-    ("x-xss-protection", "Legacy header to enable XSS filtering in browsers. (Mostly obsolete)"),
+    (
+        "strict-transport-security",
+        "HSTS enforces secure (HTTP over SSL/TLS) connections to the server.",
+    ),
+    (
+        "content-security-policy",
+        "CSP prevents cross-site scripting (XSS), clickjacking and other code injection attacks.",
+    ),
+    (
+        "x-frame-options",
+        "Protects against clickjacking attacks. (Obsolete if CSP frame-ancestors is used)",
+    ),
+    (
+        "x-content-type-options",
+        "Prevents MIME-sniffing. Should be set to 'nosniff'.",
+    ),
+    (
+        "referrer-policy",
+        "Controls how much referrer information should be included with requests.",
+    ),
+    (
+        "permissions-policy",
+        "Allows site to control which features and APIs can be used in the browser.",
+    ),
+    (
+        "cache-control",
+        "Specifies caching policies. Should prevent sensitive data from being cached.",
+    ),
+    (
+        "cross-origin-opener-policy",
+        "Controls which documents can share a window with the document.",
+    ),
+    (
+        "cross-origin-embedder-policy",
+        "Prevents a document from loading cross-origin resources without explicit permission.",
+    ),
+    (
+        "cross-origin-resource-policy",
+        "Controls which origins are allowed to fetch the resource.",
+    ),
+    (
+        "x-xss-protection",
+        "Legacy header to enable XSS filtering in browsers. (Mostly obsolete)",
+    ),
 ];
 
 const INFO_HEADERS: &[(&str, &str)] = &[
     ("server", "Reveals the server software and version."),
-    ("x-powered-by", "Reveals the application framework (e.g., PHP, Express)."),
+    (
+        "x-powered-by",
+        "Reveals the application framework (e.g., PHP, Express).",
+    ),
     ("x-aspnet-version", "Reveals ASP.NET version."),
-    ("x-generator", "Reveals the CMS or static site generator used."),
-    ("x-runtime", "Reveals execution time, often found in Ruby on Rails."),
+    (
+        "x-generator",
+        "Reveals the CMS or static site generator used.",
+    ),
+    (
+        "x-runtime",
+        "Reveals execution time, often found in Ruby on Rails.",
+    ),
     ("via", "Reveals proxy server details."),
-    ("x-cache", "Reveals caching technology (e.g., Varnish, Squid)."),
-    ("cf-ray", "Cloudflare trace ID (reveals usage of Cloudflare)."),
-    ("server-timing", "Reveals backend processing times and server metrics."),
+    (
+        "x-cache",
+        "Reveals caching technology (e.g., Varnish, Squid).",
+    ),
+    (
+        "cf-ray",
+        "Cloudflare trace ID (reveals usage of Cloudflare).",
+    ),
+    (
+        "server-timing",
+        "Reveals backend processing times and server metrics.",
+    ),
 ];
-
 
 /// IPv4-first DNS resolver for the HTTP scanner.
 ///
@@ -115,7 +165,8 @@ impl reqwest::dns::Resolve for Ipv4FirstResolver {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!("no address for {host}"),
-                )) as Box<dyn std::error::Error + Send + Sync>);
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>);
             }
             Ok(Box::new(ordered.into_iter()) as reqwest::dns::Addrs)
         })
@@ -124,7 +175,8 @@ impl reqwest::dns::Resolve for Ipv4FirstResolver {
 
 /// Stable IPv4-first reordering, kept separate so it can be unit tested without DNS.
 fn ipv4_first(addrs: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
-    let mut ordered: Vec<std::net::SocketAddr> = addrs.iter().copied().filter(|a| a.is_ipv4()).collect();
+    let mut ordered: Vec<std::net::SocketAddr> =
+        addrs.iter().copied().filter(|a| a.is_ipv4()).collect();
     ordered.extend(addrs.iter().copied().filter(|a| a.is_ipv6()));
     ordered
 }
@@ -152,9 +204,15 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
     };
 
     let alt_discovery_url = if initial_url.starts_with("https://") {
-        Some((initial_url.replace("https://", "http://"), "Plain HTTP Upgrade"))
+        Some((
+            initial_url.replace("https://", "http://"),
+            "Plain HTTP Upgrade",
+        ))
     } else if initial_url.starts_with("http://") {
-        Some((initial_url.replace("http://", "https://"), "HTTPS Availability"))
+        Some((
+            initial_url.replace("http://", "https://"),
+            "HTTPS Availability",
+        ))
     } else {
         None
     };
@@ -167,7 +225,10 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
     let redirect_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let mut client_builder = ipv4_first_builder()
         .timeout(Duration::from_secs(10))
-        .redirect(build_redirect_policy(opts.follow_redirects, std::sync::Arc::clone(&redirect_log)));
+        .redirect(build_redirect_policy(
+            opts.follow_redirects,
+            std::sync::Arc::clone(&redirect_log),
+        ));
     if is_loopback {
         client_builder = client_builder.no_proxy();
     }
@@ -202,13 +263,21 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
                 }
                 let mut insecure_builder = ipv4_first_builder()
                     .timeout(Duration::from_secs(10))
-                    .redirect(build_redirect_policy(opts.follow_redirects, std::sync::Arc::clone(&redirect_log)));
+                    .redirect(build_redirect_policy(
+                        opts.follow_redirects,
+                        std::sync::Arc::clone(&redirect_log),
+                    ));
                 if is_loopback {
                     insecure_builder = insecure_builder.no_proxy();
                 }
-                let insecure_client = match insecure_builder.danger_accept_invalid_certs(true).build() {
+                let insecure_client = match insecure_builder
+                    .danger_accept_invalid_certs(true)
+                    .build()
+                {
                     Ok(c) => c,
-                    Err(e2) => return error_result(&opts.url, format!("Failed to build client: {}", e2)),
+                    Err(e2) => {
+                        return error_result(&opts.url, format!("Failed to build client: {}", e2))
+                    }
                 };
                 let mut insecure_req = insecure_client.get(&initial_url);
                 for header in &opts.custom_headers {
@@ -240,11 +309,17 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
             redirect_chain.push(format!("{} {}", status_code, final_url));
         }
     } else if status.is_redirection() {
-        let location = headers.get("location").and_then(|v| v.to_str().ok()).unwrap_or("");
+        let location = headers
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
         if location.is_empty() {
             redirect_chain.push(format!("{} {} (not followed)", status_code, final_url));
         } else {
-            redirect_chain.push(format!("{} {} -> {} (not followed)", status_code, final_url, location));
+            redirect_chain.push(format!(
+                "{} {} -> {} (not followed)",
+                status_code, final_url, location
+            ));
         }
     }
 
@@ -263,33 +338,76 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
                         if resp.status().is_redirection() {
                             if let Some(loc) = resp.headers().get("location") {
                                 if loc.to_str().unwrap_or("").starts_with("https://") {
-                                    alt_discovery_status = Some((label.into(), "SUCCESSFUL (Redirected to HTTPS)".into(), "secure".into()));
+                                    alt_discovery_status = Some((
+                                        label.into(),
+                                        "SUCCESSFUL (Redirected to HTTPS)".into(),
+                                        "secure".into(),
+                                    ));
                                 } else {
-                                    alt_discovery_status = Some((label.into(), "INSECURE (Redirects but not to HTTPS)".into(), "warning".into()));
+                                    alt_discovery_status = Some((
+                                        label.into(),
+                                        "INSECURE (Redirects but not to HTTPS)".into(),
+                                        "warning".into(),
+                                    ));
                                 }
                             } else {
-                                alt_discovery_status = Some((label.into(), "INSECURE (Redirects but missing location header)".into(), "warning".into()));
+                                alt_discovery_status = Some((
+                                    label.into(),
+                                    "INSECURE (Redirects but missing location header)".into(),
+                                    "warning".into(),
+                                ));
                             }
                         } else if resp.status().is_success() {
-                            alt_discovery_status = Some((label.into(), "INSECURE (HTTP accessible, does not redirect)".into(), "insecure".into()));
+                            alt_discovery_status = Some((
+                                label.into(),
+                                "INSECURE (HTTP accessible, does not redirect)".into(),
+                                "insecure".into(),
+                            ));
                         } else {
-                            alt_discovery_status = Some((label.into(), format!("UNKNOWN (HTTP status {})", resp.status().as_u16()), "info".into()));
+                            alt_discovery_status = Some((
+                                label.into(),
+                                format!("UNKNOWN (HTTP status {})", resp.status().as_u16()),
+                                "info".into(),
+                            ));
                         }
                     } else if resp.status().is_success() || resp.status().is_redirection() {
-                        alt_discovery_status = Some((label.into(), "AVAILABLE (Connection Successful)".into(), "secure".into()));
+                        alt_discovery_status = Some((
+                            label.into(),
+                            "AVAILABLE (Connection Successful)".into(),
+                            "secure".into(),
+                        ));
                     } else {
-                        alt_discovery_status = Some((label.into(), format!("UNKNOWN (HTTPS status {})", resp.status().as_u16()), "info".into()));
+                        alt_discovery_status = Some((
+                            label.into(),
+                            format!("UNKNOWN (HTTPS status {})", resp.status().as_u16()),
+                            "info".into(),
+                        ));
                     }
                 }
                 Err(e) => {
                     if label == "Plain HTTP Upgrade" {
-                        alt_discovery_status = Some((label.into(), "SECURE (HTTP Connection Refused/Closed)".into(), "secure".into()));
+                        alt_discovery_status = Some((
+                            label.into(),
+                            "SECURE (HTTP Connection Refused/Closed)".into(),
+                            "secure".into(),
+                        ));
                     } else {
                         let err_msg = e.to_string().to_lowercase();
-                        if err_msg.contains("certificate") || err_msg.contains("ssl") || err_msg.contains("tls") {
-                            alt_discovery_status = Some((label.into(), "NOT SECURE (Invalid Certificate)".into(), "insecure".into()));
+                        if err_msg.contains("certificate")
+                            || err_msg.contains("ssl")
+                            || err_msg.contains("tls")
+                        {
+                            alt_discovery_status = Some((
+                                label.into(),
+                                "NOT SECURE (Invalid Certificate)".into(),
+                                "insecure".into(),
+                            ));
                         } else {
-                            alt_discovery_status = Some((label.into(), "UNAVAILABLE (Connection Refused/Closed)".into(), "info".into()));
+                            alt_discovery_status = Some((
+                                label.into(),
+                                "UNAVAILABLE (Connection Refused/Closed)".into(),
+                                "info".into(),
+                            ));
                         }
                     }
                 }
@@ -302,29 +420,59 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
 
     if final_is_https {
         if let Some(ref err) = cert_error {
-            transport_security.push(TransportInfo { label: "Connection Status".into(), value: "NOT SECURE (Invalid Certificate)".into(), status: "insecure".into() });
-            transport_security.push(TransportInfo { label: "Certificate Error".into(), value: err.clone(), status: "insecure".into() });
+            transport_security.push(TransportInfo {
+                label: "Connection Status".into(),
+                value: "NOT SECURE (Invalid Certificate)".into(),
+                status: "insecure".into(),
+            });
+            transport_security.push(TransportInfo {
+                label: "Certificate Error".into(),
+                value: err.clone(),
+                status: "insecure".into(),
+            });
         } else {
-            transport_security.push(TransportInfo { label: "Connection Status".into(), value: "SECURE (HTTPS)".into(), status: "secure".into() });
+            transport_security.push(TransportInfo {
+                label: "Connection Status".into(),
+                value: "SECURE (HTTPS)".into(),
+                status: "secure".into(),
+            });
             if !initial_is_https {
-                transport_security.push(TransportInfo { label: "Redirection".into(), value: "SUCCESSFUL (HTTP -> HTTPS)".into(), status: "secure".into() });
+                transport_security.push(TransportInfo {
+                    label: "Redirection".into(),
+                    value: "SUCCESSFUL (HTTP -> HTTPS)".into(),
+                    status: "secure".into(),
+                });
             }
         }
     } else {
-        transport_security.push(TransportInfo { label: "Connection Status".into(), value: "INSECURE (HTTP)".into(), status: "insecure".into() });
+        transport_security.push(TransportInfo {
+            label: "Connection Status".into(),
+            value: "INSECURE (HTTP)".into(),
+            status: "insecure".into(),
+        });
     }
 
     if let Some((label, value, status)) = alt_discovery_status {
-        transport_security.push(TransportInfo { label: label.to_string(), value: value.to_string(), status: status.to_string() });
+        transport_security.push(TransportInfo {
+            label: label.to_string(),
+            value: value.to_string(),
+            status: status.to_string(),
+        });
     }
 
     let (present_headers, missing_headers, mut warnings) = analyze_security_headers(&headers);
 
     if !opts.follow_redirects && status.is_redirection() {
-        let location = headers.get("location").and_then(|v| v.to_str().ok()).unwrap_or("(none)");
+        let location = headers
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("(none)");
         transport_security.push(TransportInfo {
             label: "Redirect Scope".into(),
-            value: format!("HTTP {} not followed (target: {}); headers reflect redirect response only", status_code, location),
+            value: format!(
+                "HTTP {} not followed (target: {}); headers reflect redirect response only",
+                status_code, location
+            ),
             status: "info".into(),
         });
         warnings.push(Warning {
@@ -338,16 +486,27 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
     } else if opts.follow_redirects && !redirect_chain.is_empty() {
         transport_security.push(TransportInfo {
             label: "Redirect Scope".into(),
-            value: format!("Followed {} -> {} ({})", initial_url, final_url, status_code),
+            value: format!(
+                "Followed {} -> {} ({})",
+                initial_url, final_url, status_code
+            ),
             status: "info".into(),
         });
     }
 
     if !final_is_https && cert_error.is_none() {
-        warnings.push(Warning { header: "transport-security".into(), message: "CRITICAL: Connection is not encrypted.".into(), severity: "critical".into() });
+        warnings.push(Warning {
+            header: "transport-security".into(),
+            message: "CRITICAL: Connection is not encrypted.".into(),
+            severity: "critical".into(),
+        });
     }
     if cert_error.is_some() {
-        warnings.push(Warning { header: "transport-security".into(), message: "CRITICAL: SSL/TLS certificate validation failed.".into(), severity: "critical".into() });
+        warnings.push(Warning {
+            header: "transport-security".into(),
+            message: "CRITICAL: SSL/TLS certificate validation failed.".into(),
+            severity: "critical".into(),
+        });
     }
 
     let cors = analyze_cors(&headers, &mut warnings);
@@ -357,7 +516,13 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
     let mut all_headers: HashMap<String, String> = HashMap::new();
     for (key, value) in headers.iter() {
         let v = value.to_str().unwrap_or("Non-ASCII").to_string();
-        all_headers.entry(key.to_string()).and_modify(|e| { e.push_str(", "); e.push_str(&v); }).or_insert(v);
+        all_headers
+            .entry(key.to_string())
+            .and_modify(|e| {
+                e.push_str(", ");
+                e.push_str(&v);
+            })
+            .or_insert(v);
     }
 
     ScanResult {
@@ -407,7 +572,9 @@ pub fn scan_file(content: &str) -> ScanResult {
 
     for line in lines {
         let trimmed = line.trim();
-        if trimmed.is_empty() { break; }
+        if trimmed.is_empty() {
+            break;
+        }
         if let Some((k, v)) = trimmed.split_once(':') {
             if let (Ok(name), Ok(val)) = (
                 reqwest::header::HeaderName::from_bytes(k.trim().to_lowercase().as_bytes()),
@@ -426,7 +593,13 @@ pub fn scan_file(content: &str) -> ScanResult {
     let mut all_headers: HashMap<String, String> = HashMap::new();
     for (key, value) in headers.iter() {
         let v = value.to_str().unwrap_or("Non-ASCII").to_string();
-        all_headers.entry(key.to_string()).and_modify(|e| { e.push_str(", "); e.push_str(&v); }).or_insert(v);
+        all_headers
+            .entry(key.to_string())
+            .and_modify(|e| {
+                e.push_str(", ");
+                e.push_str(&v);
+            })
+            .or_insert(v);
     }
 
     ScanResult {
@@ -436,7 +609,11 @@ pub fn scan_file(content: &str) -> ScanResult {
         http_version,
         followed_redirects: false,
         redirect_chain: Vec::new(),
-        transport_security: vec![TransportInfo { label: "Source".into(), value: "Local File".into(), status: "info".into() }],
+        transport_security: vec![TransportInfo {
+            label: "Source".into(),
+            value: "Local File".into(),
+            status: "info".into(),
+        }],
         cors,
         cookie_warnings,
         present_headers,
@@ -448,50 +625,81 @@ pub fn scan_file(content: &str) -> ScanResult {
     }
 }
 
-fn analyze_security_headers(headers: &reqwest::header::HeaderMap) -> (Vec<HeaderEntry>, Vec<HeaderEntry>, Vec<Warning>) {
+fn analyze_security_headers(
+    headers: &reqwest::header::HeaderMap,
+) -> (Vec<HeaderEntry>, Vec<HeaderEntry>, Vec<Warning>) {
     let mut present = Vec::new();
     let mut missing = Vec::new();
     let mut warnings = Vec::new();
 
     for &(header, desc) in SECURITY_HEADERS {
-        let all_values: Vec<&str> = headers.get_all(header)
+        let all_values: Vec<&str> = headers
+            .get_all(header)
             .iter()
             .filter_map(|v| v.to_str().ok())
             .collect();
 
         if all_values.is_empty() {
-            missing.push(HeaderEntry { name: header.into(), value: String::new(), description: desc.into() });
+            missing.push(HeaderEntry {
+                name: header.into(),
+                value: String::new(),
+                description: desc.into(),
+            });
         } else {
             let combined = all_values.join(", ");
             let val_str = combined.to_lowercase();
-            present.push(HeaderEntry { name: header.into(), value: combined.clone(), description: desc.into() });
+            present.push(HeaderEntry {
+                name: header.into(),
+                value: combined.clone(),
+                description: desc.into(),
+            });
 
             if header == "x-content-type-options" && val_str != "nosniff" {
-                warnings.push(Warning { header: header.into(), message: format!("Value is not 'nosniff': {}", val_str), severity: "warning".into() });
+                warnings.push(Warning {
+                    header: header.into(),
+                    message: format!("Value is not 'nosniff': {}", val_str),
+                    severity: "warning".into(),
+                });
             }
             if header == "content-security-policy" && !val_str.contains("frame-ancestors") {
                 warnings.push(Warning { header: header.into(), message: "Missing 'frame-ancestors' directive. Set frame-ancestors 'none' or 'self' to prevent Clickjacking.".into(), severity: "warning".into() });
             }
             if header == "cache-control" {
                 if !val_str.contains("no-store") && !val_str.contains("no-cache") {
-                    warnings.push(Warning { header: header.into(), message: "Doesn't contain 'no-store' or 'no-cache'.".into(), severity: "warning".into() });
+                    warnings.push(Warning {
+                        header: header.into(),
+                        message: "Doesn't contain 'no-store' or 'no-cache'.".into(),
+                        severity: "warning".into(),
+                    });
                 } else if !val_str.contains("no-store") {
                     warnings.push(Warning { header: header.into(), message: "Missing 'no-store'. Use no-store to prevent sensitive data from being written to cache.".into(), severity: "warning".into() });
                 }
             }
             if header == "strict-transport-security" {
                 if !val_str.contains("includesubdomains") {
-                    warnings.push(Warning { header: header.into(), message: "Missing 'includeSubDomains'.".into(), severity: "warning".into() });
+                    warnings.push(Warning {
+                        header: header.into(),
+                        message: "Missing 'includeSubDomains'.".into(),
+                        severity: "warning".into(),
+                    });
                 }
                 if !val_str.contains("max-age") {
-                    warnings.push(Warning { header: header.into(), message: "Missing 'max-age'.".into(), severity: "warning".into() });
+                    warnings.push(Warning {
+                        header: header.into(),
+                        message: "Missing 'max-age'.".into(),
+                        severity: "warning".into(),
+                    });
                 }
             }
             if header == "x-frame-options" && val_str != "deny" && val_str != "sameorigin" {
                 warnings.push(Warning { header: header.into(), message: format!("Value should be 'DENY' or 'SAMEORIGIN' to prevent Clickjacking, got: '{}'.", combined), severity: "warning".into() });
             }
             if header == "x-xss-protection" && val_str == "0" {
-                warnings.push(Warning { header: header.into(), message: "XSS protection explicitly disabled.".into(), severity: "warning".into() });
+                warnings.push(Warning {
+                    header: header.into(),
+                    message: "XSS protection explicitly disabled.".into(),
+                    severity: "warning".into(),
+                });
             }
         }
     }
@@ -499,7 +707,10 @@ fn analyze_security_headers(headers: &reqwest::header::HeaderMap) -> (Vec<Header
     (present, missing, warnings)
 }
 
-fn analyze_cors(headers: &reqwest::header::HeaderMap, warnings: &mut Vec<Warning>) -> Vec<CorsInfo> {
+fn analyze_cors(
+    headers: &reqwest::header::HeaderMap,
+    warnings: &mut Vec<Warning>,
+) -> Vec<CorsInfo> {
     let mut cors = Vec::new();
     let acao = headers.get("access-control-allow-origin");
     let acac = headers.get("access-control-allow-credentials");
@@ -507,28 +718,56 @@ fn analyze_cors(headers: &reqwest::header::HeaderMap, warnings: &mut Vec<Warning
 
     if let Some(origin) = acao {
         let origin_str = origin.to_str().unwrap_or("");
-        cors.push(CorsInfo { header: "access-control-allow-origin".into(), value: origin_str.into() });
+        cors.push(CorsInfo {
+            header: "access-control-allow-origin".into(),
+            value: origin_str.into(),
+        });
 
         if origin_str == "*" {
-            warnings.push(Warning { header: "access-control-allow-origin".into(), message: "Wildcard '*' origin is highly permissive.".into(), severity: "warning".into() });
+            warnings.push(Warning {
+                header: "access-control-allow-origin".into(),
+                message: "Wildcard '*' origin is highly permissive.".into(),
+                severity: "warning".into(),
+            });
         } else if origin_str == "null" {
-            warnings.push(Warning { header: "access-control-allow-origin".into(), message: "'null' origin is exploitable via sandboxed iframes.".into(), severity: "warning".into() });
+            warnings.push(Warning {
+                header: "access-control-allow-origin".into(),
+                message: "'null' origin is exploitable via sandboxed iframes.".into(),
+                severity: "warning".into(),
+            });
         } else {
-            let vary_str = vary.and_then(|v| v.to_str().ok()).unwrap_or("").to_lowercase();
+            let vary_str = vary
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_lowercase();
             let has_vary_origin = vary_str.split(',').any(|v| v.trim() == "origin");
             if let Some(v) = vary {
-                cors.push(CorsInfo { header: "vary".into(), value: v.to_str().unwrap_or("").into() });
+                cors.push(CorsInfo {
+                    header: "vary".into(),
+                    value: v.to_str().unwrap_or("").into(),
+                });
             }
             if !has_vary_origin {
-                warnings.push(Warning { header: "vary".into(), message: "ACAO is specific origin but Vary doesn't include 'Origin'.".into(), severity: "warning".into() });
+                warnings.push(Warning {
+                    header: "vary".into(),
+                    message: "ACAO is specific origin but Vary doesn't include 'Origin'.".into(),
+                    severity: "warning".into(),
+                });
             }
         }
 
         if let Some(creds) = acac {
             let creds_str = creds.to_str().unwrap_or("");
-            cors.push(CorsInfo { header: "access-control-allow-credentials".into(), value: creds_str.into() });
+            cors.push(CorsInfo {
+                header: "access-control-allow-credentials".into(),
+                value: creds_str.into(),
+            });
             if origin_str == "*" && creds_str == "true" {
-                warnings.push(Warning { header: "cors-misconfiguration".into(), message: "CRITICAL: ACAO '*' with ACAC 'true'.".into(), severity: "critical".into() });
+                warnings.push(Warning {
+                    header: "cors-misconfiguration".into(),
+                    message: "CRITICAL: ACAO '*' with ACAC 'true'.".into(),
+                    severity: "critical".into(),
+                });
             }
         }
     }
@@ -584,7 +823,10 @@ fn analyze_cookies(headers: &reqwest::header::HeaderMap) -> Vec<CookieWarning> {
                 continue;
             }
             let (key, val) = match trimmed.split_once('=') {
-                Some((k, v)) => (k.trim().to_ascii_lowercase(), Some(v.trim().to_ascii_lowercase())),
+                Some((k, v)) => (
+                    k.trim().to_ascii_lowercase(),
+                    Some(v.trim().to_ascii_lowercase()),
+                ),
                 None => (trimmed.to_ascii_lowercase(), None),
             };
             match key.as_str() {
@@ -636,7 +878,12 @@ fn analyze_info_leaks(headers: &reqwest::header::HeaderMap, warnings: &mut Vec<W
         if let Some(value) = headers.get(header) {
             warnings.push(Warning {
                 header: header.into(),
-                message: format!("Information leak ({} = {}): {}", header, value.to_str().unwrap_or(""), desc),
+                message: format!(
+                    "Information leak ({} = {}): {}",
+                    header,
+                    value.to_str().unwrap_or(""),
+                    desc
+                ),
                 severity: "info".into(),
             });
         }
@@ -675,7 +922,9 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.append(
             SET_COOKIE,
-            HeaderValue::from_static("chips_id=abc; Path=/; Secure; HttpOnly; SameSite=None; Partitioned"),
+            HeaderValue::from_static(
+                "chips_id=abc; Path=/; Secure; HttpOnly; SameSite=None; Partitioned",
+            ),
         );
         headers.append(
             SET_COOKIE,
@@ -695,10 +944,18 @@ mod tests {
         );
 
         let warnings = analyze_cookies(&headers);
-        assert_eq!(warnings.len(), 3, "expected 3 cookie warnings, got: {:?}", warnings);
+        assert_eq!(
+            warnings.len(),
+            3,
+            "expected 3 cookie warnings, got: {:?}",
+            warnings
+        );
 
         assert_eq!(warnings[0].name, "cross_unpart");
-        assert_eq!(warnings[0].missing_flags, "SameSite=Lax/Strict (got 'none')");
+        assert_eq!(
+            warnings[0].missing_flags,
+            "SameSite=Lax/Strict (got 'none')"
+        );
 
         assert_eq!(warnings[1].name, "secure_token");
         assert_eq!(warnings[1].missing_flags, "HttpOnly, Secure, SameSite");
@@ -718,7 +975,10 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
         let res = scan_file(raw);
         assert_eq!(res.cookie_warnings.len(), 1);
         assert_eq!(res.cookie_warnings[0].name, "b");
-        assert_eq!(res.cookie_warnings[0].missing_flags, "HttpOnly, Secure, SameSite");
+        assert_eq!(
+            res.cookie_warnings[0].missing_flags,
+            "HttpOnly, Secure, SameSite"
+        );
         assert!(!res.followed_redirects);
         assert!(res.redirect_chain.is_empty());
     }
@@ -739,7 +999,8 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
             "all_headers": {},
             "error": null
         }"#;
-        let parsed: ScanResult = serde_json::from_str(legacy_json).expect("legacy json should deserialize");
+        let parsed: ScanResult =
+            serde_json::from_str(legacy_json).expect("legacy json should deserialize");
         assert!(!parsed.followed_redirects);
         assert!(parsed.redirect_chain.is_empty());
 
@@ -764,17 +1025,21 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
             "all_headers": {},
             "error": null
         }"#;
-        let mut parsed: ScanResult = serde_json::from_str(legacy_json).expect("legacy json without peer_ip should deserialize");
+        let mut parsed: ScanResult = serde_json::from_str(legacy_json)
+            .expect("legacy json without peer_ip should deserialize");
         assert_eq!(parsed.peer_ip, None);
 
-        let serialized_none = serde_json::to_string(&parsed).expect("should serialize without peer_ip");
+        let serialized_none =
+            serde_json::to_string(&parsed).expect("should serialize without peer_ip");
         assert!(!serialized_none.contains("peer_ip"));
 
         parsed.peer_ip = Some("203.0.113.10".to_string());
-        let serialized_some = serde_json::to_string(&parsed).expect("should serialize with peer_ip");
+        let serialized_some =
+            serde_json::to_string(&parsed).expect("should serialize with peer_ip");
         assert!(serialized_some.contains("\"peer_ip\":\"203.0.113.10\""));
 
-        let reparsed: ScanResult = serde_json::from_str(&serialized_some).expect("json with peer_ip should deserialize");
+        let reparsed: ScanResult =
+            serde_json::from_str(&serialized_some).expect("json with peer_ip should deserialize");
         assert_eq!(reparsed.peer_ip.as_deref(), Some("203.0.113.10"));
     }
 
@@ -790,11 +1055,24 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
             custom_headers: Vec::new(),
         })
         .await;
-        let cookie = res.all_headers.get("set-cookie").cloned().unwrap_or_default();
-        assert!(cookie.contains("__cf_bm"), "expected the Cloudflare bot cookie, got: {cookie}");
+        let cookie = res
+            .all_headers
+            .get("set-cookie")
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            cookie.contains("__cf_bm"),
+            "expected the Cloudflare bot cookie, got: {cookie}"
+        );
         let lower = cookie.to_ascii_lowercase();
-        assert!(lower.contains("samesite=none"), "cookie lost SameSite=None: {cookie}");
-        assert!(lower.contains("partitioned"), "cookie lost Partitioned: {cookie}");
+        assert!(
+            lower.contains("samesite=none"),
+            "cookie lost SameSite=None: {cookie}"
+        );
+        assert!(
+            lower.contains("partitioned"),
+            "cookie lost Partitioned: {cookie}"
+        );
         assert!(
             res.cookie_warnings.iter().all(|w| w.name != "__cf_bm"),
             "no SameSite warning expected for __cf_bm, got {:?}",
@@ -813,15 +1091,22 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
         let seen_srv = seen.clone();
         let server = tokio::spawn(async move {
             loop {
-                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
                 let seen = seen_srv.clone();
                 tokio::spawn(async move {
                     let mut buf = [0u8; 2048];
-                    let Ok(n) = sock.read(&mut buf).await else { return };
-                    if n == 0 { return; }
+                    let Ok(n) = sock.read(&mut buf).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
                     let req = String::from_utf8_lossy(&buf[..n]).to_string();
                     seen.lock().await.push(req);
-                    let resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                    let resp =
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
                     let _ = sock.write_all(resp.as_bytes()).await;
                     let _ = sock.shutdown().await;
                 });
@@ -843,7 +1128,10 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
             .into_iter()
             .filter(|r| r.to_ascii_lowercase().starts_with("get "))
             .collect();
-        assert!(!http_requests.is_empty(), "the mock server must have received an HTTP request");
+        assert!(
+            !http_requests.is_empty(),
+            "the mock server must have received an HTTP request"
+        );
         for req in &http_requests {
             let lower = req.to_ascii_lowercase();
             let ua_line = lower
@@ -854,7 +1142,10 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
                 ua_line.contains("headerlens/"),
                 "User-Agent must identify HeaderLens, got {ua_line:?}"
             );
-            assert!(!ua_line.trim_end().ends_with('/'), "User-Agent must carry a version");
+            assert!(
+                !ua_line.trim_end().ends_with('/'),
+                "User-Agent must carry a version"
+            );
         }
     }
 
@@ -909,7 +1200,10 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
         assert!(no_follow.redirect_chain[0].contains("301"));
         assert!(no_follow.redirect_chain[0].contains("(not followed)"));
         assert!(no_follow.redirect_chain[0].contains("/dest"));
-        assert!(no_follow.warnings.iter().any(|w| w.header == "redirect-scope"));
+        assert!(no_follow
+            .warnings
+            .iter()
+            .any(|w| w.header == "redirect-scope"));
 
         // 2. Followed: should follow 301 -> 200 and inspect destination headers.
         let followed = scan_url(ScanOptions {
@@ -925,9 +1219,18 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
         assert_eq!(followed.redirect_chain.len(), 2);
         assert!(followed.redirect_chain[0].starts_with("301 "));
         assert!(followed.redirect_chain[1].starts_with("200 "));
-        assert!(followed.present_headers.iter().any(|h| h.name == "strict-transport-security"));
-        assert!(followed.present_headers.iter().any(|h| h.name == "x-content-type-options"));
-        assert!(!followed.warnings.iter().any(|w| w.header == "redirect-scope"));
+        assert!(followed
+            .present_headers
+            .iter()
+            .any(|h| h.name == "strict-transport-security"));
+        assert!(followed
+            .present_headers
+            .iter()
+            .any(|h| h.name == "x-content-type-options"));
+        assert!(!followed
+            .warnings
+            .iter()
+            .any(|w| w.header == "redirect-scope"));
 
         server.abort();
     }

@@ -131,15 +131,51 @@ impl<'de> Deserialize<'de> for TlsVulnItem {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let mut w = TlsVulnWire::deserialize(d)?;
         // Migrate old reports that combined potential/unknown status with false.
-        if !matches!(w.status.as_str(), "vulnerable" | "not_vulnerable" | "potentially_vulnerable" | "inconclusive" | "not_tested") {
+        if !matches!(
+            w.status.as_str(),
+            "vulnerable"
+                | "not_vulnerable"
+                | "potentially_vulnerable"
+                | "inconclusive"
+                | "not_tested"
+        ) {
             let summary = w.summary.to_ascii_lowercase();
-            w.status = if summary.contains("potential") { "potentially_vulnerable" }
-                else if summary.contains("not tested") { "not_tested" }
-                else if summary.contains("inconclusive") { "inconclusive" }
-                else { match w.vulnerable { Some(true) => "vulnerable", Some(false) => "not_vulnerable", None => "inconclusive" } }.into();
+            w.status = if summary.contains("potential") {
+                "potentially_vulnerable"
+            } else if summary.contains("not tested") {
+                "not_tested"
+            } else if summary.contains("inconclusive") {
+                "inconclusive"
+            } else {
+                match w.vulnerable {
+                    Some(true) => "vulnerable",
+                    Some(false) => "not_vulnerable",
+                    None => "inconclusive",
+                }
+            }
+            .into();
         }
-        w.vulnerable = match w.status.as_str() { "vulnerable" => Some(true), "not_vulnerable" => Some(false), _ => None };
-        Ok(Self { id: w.id, name: w.name, vulnerable: w.vulnerable, status: w.status, severity: w.severity, summary: w.summary, description: w.description, cve: w.cve, cwe: w.cwe, evidence: w.evidence, method: w.method, scope: w.scope, probe_outcome: w.probe_outcome, probe_error: w.probe_error })
+        w.vulnerable = match w.status.as_str() {
+            "vulnerable" => Some(true),
+            "not_vulnerable" => Some(false),
+            _ => None,
+        };
+        Ok(Self {
+            id: w.id,
+            name: w.name,
+            vulnerable: w.vulnerable,
+            status: w.status,
+            severity: w.severity,
+            summary: w.summary,
+            description: w.description,
+            cve: w.cve,
+            cwe: w.cwe,
+            evidence: w.evidence,
+            method: w.method,
+            scope: w.scope,
+            probe_outcome: w.probe_outcome,
+            probe_error: w.probe_error,
+        })
     }
 }
 
@@ -222,10 +258,26 @@ impl<'de> Deserialize<'de> for TlsClientSimItem {
         // `openssl_cipher` and used `connected=true` to mean "modeled match found", which is
         // what `model_matched` now carries explicitly.
         let model_matched = w.model_matched.unwrap_or(w.connected);
-        let predicted_protocol = if w.predicted_protocol.is_empty() { w.protocol.clone() } else { w.predicted_protocol };
-        let predicted_cipher = if w.predicted_cipher.is_empty() { w.cipher.clone() } else { w.predicted_cipher };
-        let predicted_openssl_cipher = if w.predicted_openssl_cipher.is_empty() { w.openssl_cipher.clone() } else { w.predicted_openssl_cipher };
-        let result_type = if w.result_type.is_empty() { "model_prediction".to_string() } else { w.result_type };
+        let predicted_protocol = if w.predicted_protocol.is_empty() {
+            w.protocol.clone()
+        } else {
+            w.predicted_protocol
+        };
+        let predicted_cipher = if w.predicted_cipher.is_empty() {
+            w.cipher.clone()
+        } else {
+            w.predicted_cipher
+        };
+        let predicted_openssl_cipher = if w.predicted_openssl_cipher.is_empty() {
+            w.openssl_cipher.clone()
+        } else {
+            w.predicted_openssl_cipher
+        };
+        let result_type = if w.result_type.is_empty() {
+            "model_prediction".to_string()
+        } else {
+            w.result_type
+        };
         Ok(Self {
             result_type,
             comparison_status: w.comparison_status,
@@ -487,7 +539,7 @@ fn sha1_colon_hex(data: &[u8]) -> String {
 
 fn der_to_pem(der: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut b64 = String::with_capacity((der.len() + 2) / 3 * 4);
+    let mut b64 = String::with_capacity(der.len().div_ceil(3) * 4);
     for chunk in der.chunks(3) {
         let b0 = chunk[0] as u32;
         let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
@@ -495,8 +547,16 @@ fn der_to_pem(der: &[u8]) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         b64.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
         b64.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
-        b64.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3f) as usize] as char } else { '=' });
-        b64.push(if chunk.len() > 2 { TABLE[(n & 0x3f) as usize] as char } else { '=' });
+        b64.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        b64.push(if chunk.len() > 2 {
+            TABLE[(n & 0x3f) as usize] as char
+        } else {
+            '='
+        });
     }
     let mut pem = String::from("-----BEGIN CERTIFICATE-----\n");
     for line in b64.as_bytes().chunks(64) {
@@ -659,11 +719,18 @@ impl TicketRecordingStore {
 }
 
 impl rustls::client::ClientSessionStore for TicketRecordingStore {
-    fn set_kx_hint(&self, server_name: rustls::pki_types::ServerName<'static>, group: rustls::NamedGroup) {
+    fn set_kx_hint(
+        &self,
+        server_name: rustls::pki_types::ServerName<'static>,
+        group: rustls::NamedGroup,
+    ) {
         self.inner.set_kx_hint(server_name, group);
     }
 
-    fn kx_hint(&self, server_name: &rustls::pki_types::ServerName<'_>) -> Option<rustls::NamedGroup> {
+    fn kx_hint(
+        &self,
+        server_name: &rustls::pki_types::ServerName<'_>,
+    ) -> Option<rustls::NamedGroup> {
         self.inner.kx_hint(server_name)
     }
 
@@ -756,7 +823,11 @@ struct RecordingStream<S> {
 
 impl<S> RecordingStream<S> {
     fn new(inner: S, received: Arc<Mutex<Vec<u8>>>) -> Self {
-        Self { inner, received, sent: None }
+        Self {
+            inner,
+            received,
+            sent: None,
+        }
     }
 }
 
@@ -788,7 +859,9 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for RecordingStream<S> {
     ) -> Poll<std::io::Result<usize>> {
         let result = Pin::new(&mut self.inner).poll_write(cx, buf);
         if let Poll::Ready(Ok(n)) = &result {
-            if let Some(sent) = &self.sent { sent.lock().unwrap().extend_from_slice(&buf[..*n]); }
+            if let Some(sent) = &self.sent {
+                sent.lock().unwrap().extend_from_slice(&buf[..*n]);
+            }
         }
         result
     }
@@ -834,11 +907,7 @@ fn tls13_hkdf_expand_label_with_context(
     Some(out)
 }
 
-fn tls13_hkdf_expand_label(
-    prk: &ring::hkdf::Prk,
-    label: &[u8],
-    out_len: usize,
-) -> Option<Vec<u8>> {
+fn tls13_hkdf_expand_label(prk: &ring::hkdf::Prk, label: &[u8], out_len: usize) -> Option<Vec<u8>> {
     tls13_hkdf_expand_label_with_context(prk, label, &[], out_len)
 }
 
@@ -858,9 +927,8 @@ fn parse_tls13_handshake_stream(buf: &[u8]) -> (Option<String>, Option<u16>, boo
     let mut i = 0usize;
     while i + 4 <= buf.len() {
         let msg_type = buf[i];
-        let msg_len = ((buf[i + 1] as usize) << 16)
-            | ((buf[i + 2] as usize) << 8)
-            | (buf[i + 3] as usize);
+        let msg_len =
+            ((buf[i + 1] as usize) << 16) | ((buf[i + 2] as usize) << 8) | (buf[i + 3] as usize);
         let body_start = i + 4;
         let body_end = body_start.saturating_add(msg_len);
         if body_end > buf.len() {
@@ -882,6 +950,7 @@ fn parse_tls13_handshake_stream(buf: &[u8]) -> (Option<String>, Option<u16>, boo
     (cert_compression, cert_verify_scheme, saw_finished)
 }
 
+#[cfg(test)]
 fn parse_compressed_cert_from_handshake_stream(buf: &[u8]) -> Option<String> {
     parse_tls13_handshake_stream(buf).0
 }
@@ -958,13 +1027,15 @@ fn parse_early_data_from_tls13_ticket(body: &[u8]) -> Option<u32> {
     None
 }
 
-fn parse_ticket_info_from_handshake_stream(buf: &[u8], is_tls13: bool) -> Option<(u32, Option<u32>)> {
+fn parse_ticket_info_from_handshake_stream(
+    buf: &[u8],
+    is_tls13: bool,
+) -> Option<(u32, Option<u32>)> {
     let mut i = 0usize;
     while i + 4 <= buf.len() {
         let msg_type = buf[i];
-        let msg_len = ((buf[i + 1] as usize) << 16)
-            | ((buf[i + 2] as usize) << 8)
-            | (buf[i + 3] as usize);
+        let msg_len =
+            ((buf[i + 1] as usize) << 16) | ((buf[i + 2] as usize) << 8) | (buf[i + 3] as usize);
         let body_start = i + 4;
         let body_end = body_start.saturating_add(msg_len);
         if body_end > buf.len() {
@@ -1029,7 +1100,11 @@ fn extract_new_session_ticket_info(
         } else if cipher.contains("AES_256_GCM") {
             (ring::hkdf::HKDF_SHA384, &ring::aead::AES_256_GCM, 32usize)
         } else if cipher.contains("CHACHA20_POLY1305") {
-            (ring::hkdf::HKDF_SHA256, &ring::aead::CHACHA20_POLY1305, 32usize)
+            (
+                ring::hkdf::HKDF_SHA256,
+                &ring::aead::CHACHA20_POLY1305,
+                32usize,
+            )
         } else {
             return None;
         };
@@ -1067,7 +1142,9 @@ fn extract_new_session_ticket_info(
                         let inner_ct = plaintext[pos];
                         if inner_ct == 0x16 {
                             hs_buf.extend_from_slice(&plaintext[..pos]);
-                            if let Some(info) = parse_ticket_info_from_handshake_stream(&hs_buf, true) {
+                            if let Some(info) =
+                                parse_ticket_info_from_handshake_stream(&hs_buf, true)
+                            {
                                 return Some(info);
                             }
                         }
@@ -1124,95 +1201,693 @@ struct CipherMeta {
 }
 
 const HELLO_RETRY_RANDOM: [u8; 32] = [
-    0xCF, 0x21, 0xAD, 0x74, 0xE5, 0x9A, 0x61, 0x11,
-    0xBE, 0x1D, 0x8C, 0x02, 0x1E, 0x65, 0xB8, 0x91,
-    0xC2, 0xA2, 0x11, 0x16, 0x7A, 0xBB, 0x8C, 0x5E,
-    0x07, 0x9E, 0x09, 0xE2, 0xC8, 0xA8, 0x33, 0x9C,
+    0xCF, 0x21, 0xAD, 0x74, 0xE5, 0x9A, 0x61, 0x11, 0xBE, 0x1D, 0x8C, 0x02, 0x1E, 0x65, 0xB8, 0x91,
+    0xC2, 0xA2, 0x11, 0x16, 0x7A, 0xBB, 0x8C, 0x5E, 0x07, 0x9E, 0x09, 0xE2, 0xC8, 0xA8, 0x33, 0x9C,
 ];
 
 fn lookup_cipher_meta(id: u16) -> Option<CipherMeta> {
     let m = match id {
         // TLS 1.3 (RFC 8446)
-        0x1301 => CipherMeta { name: "TLS_AES_128_GCM_SHA256", openssl_name: "TLS_AES_128_GCM_SHA256", kx: "TLS 1.3 (Ephemeral)", enc: "AES-128-GCM", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0x1302 => CipherMeta { name: "TLS_AES_256_GCM_SHA384", openssl_name: "TLS_AES_256_GCM_SHA384", kx: "TLS 1.3 (Ephemeral)", enc: "AES-256-GCM", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0x1303 => CipherMeta { name: "TLS_CHACHA20_POLY1305_SHA256", openssl_name: "TLS_CHACHA20_POLY1305_SHA256", kx: "TLS 1.3 (Ephemeral)", enc: "CHACHA20-POLY1305", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0x1304 => CipherMeta { name: "TLS_AES_128_CCM_SHA256", openssl_name: "TLS_AES_128_CCM_SHA256", kx: "TLS 1.3 (Ephemeral)", enc: "AES-128-CCM", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0x1305 => CipherMeta { name: "TLS_AES_128_CCM_8_SHA256", openssl_name: "TLS_AES_128_CCM_8_SHA256", kx: "TLS 1.3 (Ephemeral)", enc: "AES-128-CCM-8", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: true },
+        0x1301 => CipherMeta {
+            name: "TLS_AES_128_GCM_SHA256",
+            openssl_name: "TLS_AES_128_GCM_SHA256",
+            kx: "TLS 1.3 (Ephemeral)",
+            enc: "AES-128-GCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0x1302 => CipherMeta {
+            name: "TLS_AES_256_GCM_SHA384",
+            openssl_name: "TLS_AES_256_GCM_SHA384",
+            kx: "TLS 1.3 (Ephemeral)",
+            enc: "AES-256-GCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0x1303 => CipherMeta {
+            name: "TLS_CHACHA20_POLY1305_SHA256",
+            openssl_name: "TLS_CHACHA20_POLY1305_SHA256",
+            kx: "TLS 1.3 (Ephemeral)",
+            enc: "CHACHA20-POLY1305",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0x1304 => CipherMeta {
+            name: "TLS_AES_128_CCM_SHA256",
+            openssl_name: "TLS_AES_128_CCM_SHA256",
+            kx: "TLS 1.3 (Ephemeral)",
+            enc: "AES-128-CCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0x1305 => CipherMeta {
+            name: "TLS_AES_128_CCM_8_SHA256",
+            openssl_name: "TLS_AES_128_CCM_8_SHA256",
+            kx: "TLS 1.3 (Ephemeral)",
+            enc: "AES-128-CCM-8",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
 
         // ECDHE + AEAD
-        0xc02b => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256", openssl_name: "ECDHE-ECDSA-AES128-GCM-SHA256", kx: "ECDHE", enc: "AES-128-GCM", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xc02c => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", openssl_name: "ECDHE-ECDSA-AES256-GCM-SHA384", kx: "ECDHE", enc: "AES-256-GCM", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xc02f => CipherMeta { name: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", openssl_name: "ECDHE-RSA-AES128-GCM-SHA256", kx: "ECDHE", enc: "AES-128-GCM", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xc030 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384", openssl_name: "ECDHE-RSA-AES256-GCM-SHA384", kx: "ECDHE", enc: "AES-256-GCM", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xcca8 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256", openssl_name: "ECDHE-RSA-CHACHA20-POLY1305", kx: "ECDHE", enc: "CHACHA20-POLY1305", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xcca9 => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256", openssl_name: "ECDHE-ECDSA-CHACHA20-POLY1305", kx: "ECDHE", enc: "CHACHA20-POLY1305", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xc0ac => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM", openssl_name: "ECDHE-ECDSA-AES128-CCM", kx: "ECDHE", enc: "AES-128-CCM", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xc0ad => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_256_CCM", openssl_name: "ECDHE-ECDSA-AES256-CCM", kx: "ECDHE", enc: "AES-256-CCM", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
+        0xc02b => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+            openssl_name: "ECDHE-ECDSA-AES128-GCM-SHA256",
+            kx: "ECDHE",
+            enc: "AES-128-GCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc02c => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+            openssl_name: "ECDHE-ECDSA-AES256-GCM-SHA384",
+            kx: "ECDHE",
+            enc: "AES-256-GCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc02f => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+            openssl_name: "ECDHE-RSA-AES128-GCM-SHA256",
+            kx: "ECDHE",
+            enc: "AES-128-GCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc030 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+            openssl_name: "ECDHE-RSA-AES256-GCM-SHA384",
+            kx: "ECDHE",
+            enc: "AES-256-GCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xcca8 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+            openssl_name: "ECDHE-RSA-CHACHA20-POLY1305",
+            kx: "ECDHE",
+            enc: "CHACHA20-POLY1305",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xcca9 => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+            openssl_name: "ECDHE-ECDSA-CHACHA20-POLY1305",
+            kx: "ECDHE",
+            enc: "CHACHA20-POLY1305",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc0ac => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_128_CCM",
+            openssl_name: "ECDHE-ECDSA-AES128-CCM",
+            kx: "ECDHE",
+            enc: "AES-128-CCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc0ad => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_256_CCM",
+            openssl_name: "ECDHE-ECDSA-AES256-CCM",
+            kx: "ECDHE",
+            enc: "AES-256-CCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
 
         // DHE + AEAD
-        0x009e => CipherMeta { name: "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256", openssl_name: "DHE-RSA-AES128-GCM-SHA256", kx: "DHE", enc: "AES-128-GCM", bits: 128, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0x009f => CipherMeta { name: "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384", openssl_name: "DHE-RSA-AES256-GCM-SHA384", kx: "DHE", enc: "AES-256-GCM", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
-        0xccaa => CipherMeta { name: "TLS_DHE_RSA_WITH_CHACHA20_POLY1305_SHA256", openssl_name: "DHE-RSA-CHACHA20-POLY1305", kx: "DHE", enc: "CHACHA20-POLY1305", bits: 256, mac: "AEAD", is_pfs: true, is_cbc: false, is_weak_enc: false },
+        0x009e => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_AES_128_GCM_SHA256",
+            openssl_name: "DHE-RSA-AES128-GCM-SHA256",
+            kx: "DHE",
+            enc: "AES-128-GCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0x009f => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_AES_256_GCM_SHA384",
+            openssl_name: "DHE-RSA-AES256-GCM-SHA384",
+            kx: "DHE",
+            enc: "AES-256-GCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xccaa => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+            openssl_name: "DHE-RSA-CHACHA20-POLY1305",
+            kx: "DHE",
+            enc: "CHACHA20-POLY1305",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
 
         // ECDHE + CBC (SHA256/SHA384)
-        0xc023 => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256", openssl_name: "ECDHE-ECDSA-AES128-SHA256", kx: "ECDHE", enc: "AES-128-CBC", bits: 128, mac: "SHA256", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0xc024 => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384", openssl_name: "ECDHE-ECDSA-AES256-SHA384", kx: "ECDHE", enc: "AES-256-CBC", bits: 256, mac: "SHA384", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0xc027 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256", openssl_name: "ECDHE-RSA-AES128-SHA256", kx: "ECDHE", enc: "AES-128-CBC", bits: 128, mac: "SHA256", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0xc028 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384", openssl_name: "ECDHE-RSA-AES256-SHA384", kx: "ECDHE", enc: "AES-256-CBC", bits: 256, mac: "SHA384", is_pfs: true, is_cbc: true, is_weak_enc: false },
+        0xc023 => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256",
+            openssl_name: "ECDHE-ECDSA-AES128-SHA256",
+            kx: "ECDHE",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA256",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0xc024 => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384",
+            openssl_name: "ECDHE-ECDSA-AES256-SHA384",
+            kx: "ECDHE",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA384",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0xc027 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256",
+            openssl_name: "ECDHE-RSA-AES128-SHA256",
+            kx: "ECDHE",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA256",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0xc028 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA384",
+            openssl_name: "ECDHE-RSA-AES256-SHA384",
+            kx: "ECDHE",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA384",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
 
         // ECDHE + CBC + SHA1
-        0xc009 => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA", openssl_name: "ECDHE-ECDSA-AES128-SHA", kx: "ECDHE", enc: "AES-128-CBC", bits: 128, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0xc00a => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA", openssl_name: "ECDHE-ECDSA-AES256-SHA", kx: "ECDHE", enc: "AES-256-CBC", bits: 256, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0xc013 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA", openssl_name: "ECDHE-RSA-AES128-SHA", kx: "ECDHE", enc: "AES-128-CBC", bits: 128, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0xc014 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA", openssl_name: "ECDHE-RSA-AES256-SHA", kx: "ECDHE", enc: "AES-256-CBC", bits: 256, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: false },
+        0xc009 => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA",
+            openssl_name: "ECDHE-ECDSA-AES128-SHA",
+            kx: "ECDHE",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0xc00a => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA",
+            openssl_name: "ECDHE-ECDSA-AES256-SHA",
+            kx: "ECDHE",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0xc013 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA",
+            openssl_name: "ECDHE-RSA-AES128-SHA",
+            kx: "ECDHE",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0xc014 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+            openssl_name: "ECDHE-RSA-AES256-SHA",
+            kx: "ECDHE",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
 
         // DHE + CBC
-        0x0067 => CipherMeta { name: "TLS_DHE_RSA_WITH_AES_128_CBC_SHA256", openssl_name: "DHE-RSA-AES128-SHA256", kx: "DHE", enc: "AES-128-CBC", bits: 128, mac: "SHA256", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0x006b => CipherMeta { name: "TLS_DHE_RSA_WITH_AES_256_CBC_SHA256", openssl_name: "DHE-RSA-AES256-SHA256", kx: "DHE", enc: "AES-256-CBC", bits: 256, mac: "SHA256", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0x0033 => CipherMeta { name: "TLS_DHE_RSA_WITH_AES_128_CBC_SHA", openssl_name: "DHE-RSA-AES128-SHA", kx: "DHE", enc: "AES-128-CBC", bits: 128, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: false },
-        0x0039 => CipherMeta { name: "TLS_DHE_RSA_WITH_AES_256_CBC_SHA", openssl_name: "DHE-RSA-AES256-SHA", kx: "DHE", enc: "AES-256-CBC", bits: 256, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: false },
+        0x0067 => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_AES_128_CBC_SHA256",
+            openssl_name: "DHE-RSA-AES128-SHA256",
+            kx: "DHE",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA256",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x006b => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_AES_256_CBC_SHA256",
+            openssl_name: "DHE-RSA-AES256-SHA256",
+            kx: "DHE",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA256",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x0033 => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_AES_128_CBC_SHA",
+            openssl_name: "DHE-RSA-AES128-SHA",
+            kx: "DHE",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x0039 => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_AES_256_CBC_SHA",
+            openssl_name: "DHE-RSA-AES256-SHA",
+            kx: "DHE",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
 
         // Static RSA + AEAD (No PFS)
-        0x009c => CipherMeta { name: "TLS_RSA_WITH_AES_128_GCM_SHA256", openssl_name: "AES128-GCM-SHA256", kx: "RSA", enc: "AES-128-GCM", bits: 128, mac: "AEAD", is_pfs: false, is_cbc: false, is_weak_enc: false },
-        0x009d => CipherMeta { name: "TLS_RSA_WITH_AES_256_GCM_SHA384", openssl_name: "AES256-GCM-SHA384", kx: "RSA", enc: "AES-256-GCM", bits: 256, mac: "AEAD", is_pfs: false, is_cbc: false, is_weak_enc: false },
-        0xc09c => CipherMeta { name: "TLS_RSA_WITH_AES_128_CCM", openssl_name: "AES128-CCM", kx: "RSA", enc: "AES-128-CCM", bits: 128, mac: "AEAD", is_pfs: false, is_cbc: false, is_weak_enc: false },
-        0xc09d => CipherMeta { name: "TLS_RSA_WITH_AES_256_CCM", openssl_name: "AES256-CCM", kx: "RSA", enc: "AES-256-CCM", bits: 256, mac: "AEAD", is_pfs: false, is_cbc: false, is_weak_enc: false },
+        0x009c => CipherMeta {
+            name: "TLS_RSA_WITH_AES_128_GCM_SHA256",
+            openssl_name: "AES128-GCM-SHA256",
+            kx: "RSA",
+            enc: "AES-128-GCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0x009d => CipherMeta {
+            name: "TLS_RSA_WITH_AES_256_GCM_SHA384",
+            openssl_name: "AES256-GCM-SHA384",
+            kx: "RSA",
+            enc: "AES-256-GCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc09c => CipherMeta {
+            name: "TLS_RSA_WITH_AES_128_CCM",
+            openssl_name: "AES128-CCM",
+            kx: "RSA",
+            enc: "AES-128-CCM",
+            bits: 128,
+            mac: "AEAD",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
+        0xc09d => CipherMeta {
+            name: "TLS_RSA_WITH_AES_256_CCM",
+            openssl_name: "AES256-CCM",
+            kx: "RSA",
+            enc: "AES-256-CCM",
+            bits: 256,
+            mac: "AEAD",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: false,
+        },
 
         // Static RSA + CBC (No PFS + CBC)
-        0x003c => CipherMeta { name: "TLS_RSA_WITH_AES_128_CBC_SHA256", openssl_name: "AES128-SHA256", kx: "RSA", enc: "AES-128-CBC", bits: 128, mac: "SHA256", is_pfs: false, is_cbc: true, is_weak_enc: false },
-        0x003d => CipherMeta { name: "TLS_RSA_WITH_AES_256_CBC_SHA256", openssl_name: "AES256-SHA256", kx: "RSA", enc: "AES-256-CBC", bits: 256, mac: "SHA256", is_pfs: false, is_cbc: true, is_weak_enc: false },
-        0x002f => CipherMeta { name: "TLS_RSA_WITH_AES_128_CBC_SHA", openssl_name: "AES128-SHA", kx: "RSA", enc: "AES-128-CBC", bits: 128, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: false },
-        0x0035 => CipherMeta { name: "TLS_RSA_WITH_AES_256_CBC_SHA", openssl_name: "AES256-SHA", kx: "RSA", enc: "AES-256-CBC", bits: 256, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: false },
-        0x0041 => CipherMeta { name: "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA", openssl_name: "CAMELLIA128-SHA", kx: "RSA", enc: "CAMELLIA-128-CBC", bits: 128, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: false },
-        0x0084 => CipherMeta { name: "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA", openssl_name: "CAMELLIA256-SHA", kx: "RSA", enc: "CAMELLIA-256-CBC", bits: 256, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: false },
+        0x003c => CipherMeta {
+            name: "TLS_RSA_WITH_AES_128_CBC_SHA256",
+            openssl_name: "AES128-SHA256",
+            kx: "RSA",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA256",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x003d => CipherMeta {
+            name: "TLS_RSA_WITH_AES_256_CBC_SHA256",
+            openssl_name: "AES256-SHA256",
+            kx: "RSA",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA256",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x002f => CipherMeta {
+            name: "TLS_RSA_WITH_AES_128_CBC_SHA",
+            openssl_name: "AES128-SHA",
+            kx: "RSA",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x0035 => CipherMeta {
+            name: "TLS_RSA_WITH_AES_256_CBC_SHA",
+            openssl_name: "AES256-SHA",
+            kx: "RSA",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x0041 => CipherMeta {
+            name: "TLS_RSA_WITH_CAMELLIA_128_CBC_SHA",
+            openssl_name: "CAMELLIA128-SHA",
+            kx: "RSA",
+            enc: "CAMELLIA-128-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
+        0x0084 => CipherMeta {
+            name: "TLS_RSA_WITH_CAMELLIA_256_CBC_SHA",
+            openssl_name: "CAMELLIA256-SHA",
+            kx: "RSA",
+            enc: "CAMELLIA-256-CBC",
+            bits: 256,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: false,
+        },
 
         // Weak 3DES / IDEA (SWEET32 + CBC + SHA1)
-        0x000a => CipherMeta { name: "TLS_RSA_WITH_3DES_EDE_CBC_SHA", openssl_name: "DES-CBC3-SHA", kx: "RSA", enc: "3DES-EDE-CBC", bits: 112, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: true },
-        0x0016 => CipherMeta { name: "TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA", openssl_name: "DHE-RSA-DES-CBC3-SHA", kx: "DHE", enc: "3DES-EDE-CBC", bits: 112, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: true },
-        0xc012 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA", openssl_name: "ECDHE-RSA-DES-CBC3-SHA", kx: "ECDHE", enc: "3DES-EDE-CBC", bits: 112, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: true },
-        0xc008 => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_3DES_EDE_CBC_SHA", openssl_name: "ECDHE-ECDSA-DES-CBC3-SHA", kx: "ECDHE", enc: "3DES-EDE-CBC", bits: 112, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: true },
-        0x0007 => CipherMeta { name: "TLS_RSA_WITH_IDEA_CBC_SHA", openssl_name: "IDEA-CBC-SHA", kx: "RSA", enc: "IDEA-CBC", bits: 128, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: true },
+        0x000a => CipherMeta {
+            name: "TLS_RSA_WITH_3DES_EDE_CBC_SHA",
+            openssl_name: "DES-CBC3-SHA",
+            kx: "RSA",
+            enc: "3DES-EDE-CBC",
+            bits: 112,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0016 => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA",
+            openssl_name: "DHE-RSA-DES-CBC3-SHA",
+            kx: "DHE",
+            enc: "3DES-EDE-CBC",
+            bits: 112,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0xc012 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA",
+            openssl_name: "ECDHE-RSA-DES-CBC3-SHA",
+            kx: "ECDHE",
+            enc: "3DES-EDE-CBC",
+            bits: 112,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0xc008 => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_3DES_EDE_CBC_SHA",
+            openssl_name: "ECDHE-ECDSA-DES-CBC3-SHA",
+            kx: "ECDHE",
+            enc: "3DES-EDE-CBC",
+            bits: 112,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0007 => CipherMeta {
+            name: "TLS_RSA_WITH_IDEA_CBC_SHA",
+            openssl_name: "IDEA-CBC-SHA",
+            kx: "RSA",
+            enc: "IDEA-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
 
         // Broken RC4
-        0x0004 => CipherMeta { name: "TLS_RSA_WITH_RC4_128_MD5", openssl_name: "RC4-MD5", kx: "RSA", enc: "RC4-128", bits: 128, mac: "MD5", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0x0005 => CipherMeta { name: "TLS_RSA_WITH_RC4_128_SHA", openssl_name: "RC4-SHA", kx: "RSA", enc: "RC4-128", bits: 128, mac: "SHA1", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0xc007 => CipherMeta { name: "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA", openssl_name: "ECDHE-ECDSA-RC4-SHA", kx: "ECDHE", enc: "RC4-128", bits: 128, mac: "SHA1", is_pfs: true, is_cbc: false, is_weak_enc: true },
-        0xc011 => CipherMeta { name: "TLS_ECDHE_RSA_WITH_RC4_128_SHA", openssl_name: "ECDHE-RSA-RC4-SHA", kx: "ECDHE", enc: "RC4-128", bits: 128, mac: "SHA1", is_pfs: true, is_cbc: false, is_weak_enc: true },
+        0x0004 => CipherMeta {
+            name: "TLS_RSA_WITH_RC4_128_MD5",
+            openssl_name: "RC4-MD5",
+            kx: "RSA",
+            enc: "RC4-128",
+            bits: 128,
+            mac: "MD5",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0x0005 => CipherMeta {
+            name: "TLS_RSA_WITH_RC4_128_SHA",
+            openssl_name: "RC4-SHA",
+            kx: "RSA",
+            enc: "RC4-128",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0xc007 => CipherMeta {
+            name: "TLS_ECDHE_ECDSA_WITH_RC4_128_SHA",
+            openssl_name: "ECDHE-ECDSA-RC4-SHA",
+            kx: "ECDHE",
+            enc: "RC4-128",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0xc011 => CipherMeta {
+            name: "TLS_ECDHE_RSA_WITH_RC4_128_SHA",
+            openssl_name: "ECDHE-RSA-RC4-SHA",
+            kx: "ECDHE",
+            enc: "RC4-128",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
 
         // Broken DES / EXPORT / NULL / ANON
-        0x0009 => CipherMeta { name: "TLS_RSA_WITH_DES_CBC_SHA", openssl_name: "DES-CBC-SHA", kx: "RSA", enc: "DES-CBC", bits: 56, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: true },
-        0x0015 => CipherMeta { name: "TLS_DHE_RSA_WITH_DES_CBC_SHA", openssl_name: "DHE-RSA-DES-CBC-SHA", kx: "DHE", enc: "DES-CBC", bits: 56, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: true },
-        0x0003 => CipherMeta { name: "TLS_RSA_EXPORT_WITH_RC4_40_MD5", openssl_name: "EXP-RC4-MD5", kx: "RSA-EXPORT", enc: "RC4-40", bits: 40, mac: "MD5", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0x0008 => CipherMeta { name: "TLS_RSA_EXPORT_WITH_DES40_CBC_SHA", openssl_name: "EXP-DES-CBC-SHA", kx: "RSA-EXPORT", enc: "DES40-CBC", bits: 40, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: true },
-        0x0014 => CipherMeta { name: "TLS_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA", openssl_name: "EXP-EDH-RSA-DES-CBC-SHA", kx: "DHE-EXPORT", enc: "DES40-CBC", bits: 40, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: true },
-        0x0011 => CipherMeta { name: "TLS_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA", openssl_name: "EXP-EDH-DSS-DES-CBC-SHA", kx: "DHE-EXPORT", enc: "DES40-CBC", bits: 40, mac: "SHA1", is_pfs: true, is_cbc: true, is_weak_enc: true },
-        0x0001 => CipherMeta { name: "TLS_RSA_WITH_NULL_MD5", openssl_name: "NULL-MD5", kx: "RSA", enc: "NULL", bits: 0, mac: "MD5", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0x0002 => CipherMeta { name: "TLS_RSA_WITH_NULL_SHA", openssl_name: "NULL-SHA", kx: "RSA", enc: "NULL", bits: 0, mac: "SHA1", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0x003b => CipherMeta { name: "TLS_RSA_WITH_NULL_SHA256", openssl_name: "NULL-SHA256", kx: "RSA", enc: "NULL", bits: 0, mac: "SHA256", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0xc015 => CipherMeta { name: "TLS_ECDH_anon_WITH_NULL_SHA", openssl_name: "AECDH-NULL-SHA", kx: "ANON", enc: "NULL", bits: 0, mac: "SHA1", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0x0018 => CipherMeta { name: "TLS_DH_anon_WITH_RC4_128_MD5", openssl_name: "ADH-RC4-MD5", kx: "ANON", enc: "RC4-128", bits: 128, mac: "MD5", is_pfs: false, is_cbc: false, is_weak_enc: true },
-        0x0034 => CipherMeta { name: "TLS_DH_anon_WITH_AES_128_CBC_SHA", openssl_name: "ADH-AES128-SHA", kx: "ANON", enc: "AES-128-CBC", bits: 128, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: true },
-        0x003a => CipherMeta { name: "TLS_DH_anon_WITH_AES_256_CBC_SHA", openssl_name: "ADH-AES256-SHA", kx: "ANON", enc: "AES-256-CBC", bits: 256, mac: "SHA1", is_pfs: false, is_cbc: true, is_weak_enc: true },
+        0x0009 => CipherMeta {
+            name: "TLS_RSA_WITH_DES_CBC_SHA",
+            openssl_name: "DES-CBC-SHA",
+            kx: "RSA",
+            enc: "DES-CBC",
+            bits: 56,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0015 => CipherMeta {
+            name: "TLS_DHE_RSA_WITH_DES_CBC_SHA",
+            openssl_name: "DHE-RSA-DES-CBC-SHA",
+            kx: "DHE",
+            enc: "DES-CBC",
+            bits: 56,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0003 => CipherMeta {
+            name: "TLS_RSA_EXPORT_WITH_RC4_40_MD5",
+            openssl_name: "EXP-RC4-MD5",
+            kx: "RSA-EXPORT",
+            enc: "RC4-40",
+            bits: 40,
+            mac: "MD5",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0x0008 => CipherMeta {
+            name: "TLS_RSA_EXPORT_WITH_DES40_CBC_SHA",
+            openssl_name: "EXP-DES-CBC-SHA",
+            kx: "RSA-EXPORT",
+            enc: "DES40-CBC",
+            bits: 40,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0014 => CipherMeta {
+            name: "TLS_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA",
+            openssl_name: "EXP-EDH-RSA-DES-CBC-SHA",
+            kx: "DHE-EXPORT",
+            enc: "DES40-CBC",
+            bits: 40,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0011 => CipherMeta {
+            name: "TLS_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA",
+            openssl_name: "EXP-EDH-DSS-DES-CBC-SHA",
+            kx: "DHE-EXPORT",
+            enc: "DES40-CBC",
+            bits: 40,
+            mac: "SHA1",
+            is_pfs: true,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x0001 => CipherMeta {
+            name: "TLS_RSA_WITH_NULL_MD5",
+            openssl_name: "NULL-MD5",
+            kx: "RSA",
+            enc: "NULL",
+            bits: 0,
+            mac: "MD5",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0x0002 => CipherMeta {
+            name: "TLS_RSA_WITH_NULL_SHA",
+            openssl_name: "NULL-SHA",
+            kx: "RSA",
+            enc: "NULL",
+            bits: 0,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0x003b => CipherMeta {
+            name: "TLS_RSA_WITH_NULL_SHA256",
+            openssl_name: "NULL-SHA256",
+            kx: "RSA",
+            enc: "NULL",
+            bits: 0,
+            mac: "SHA256",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0xc015 => CipherMeta {
+            name: "TLS_ECDH_anon_WITH_NULL_SHA",
+            openssl_name: "AECDH-NULL-SHA",
+            kx: "ANON",
+            enc: "NULL",
+            bits: 0,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0x0018 => CipherMeta {
+            name: "TLS_DH_anon_WITH_RC4_128_MD5",
+            openssl_name: "ADH-RC4-MD5",
+            kx: "ANON",
+            enc: "RC4-128",
+            bits: 128,
+            mac: "MD5",
+            is_pfs: false,
+            is_cbc: false,
+            is_weak_enc: true,
+        },
+        0x0034 => CipherMeta {
+            name: "TLS_DH_anon_WITH_AES_128_CBC_SHA",
+            openssl_name: "ADH-AES128-SHA",
+            kx: "ANON",
+            enc: "AES-128-CBC",
+            bits: 128,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
+        0x003a => CipherMeta {
+            name: "TLS_DH_anon_WITH_AES_256_CBC_SHA",
+            openssl_name: "ADH-AES256-SHA",
+            kx: "ANON",
+            enc: "AES-256-CBC",
+            bits: 256,
+            mac: "SHA1",
+            is_pfs: false,
+            is_cbc: true,
+            is_weak_enc: true,
+        },
         _ => return None,
     };
     Some(m)
@@ -1382,9 +2057,14 @@ async fn read_line_crlf(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Result<Str
     loop {
         if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
             let line_bytes: Vec<u8> = buf.drain(..=pos).collect();
-            return Ok(String::from_utf8_lossy(&line_bytes).trim_end_matches(['\r', '\n']).to_string());
+            return Ok(String::from_utf8_lossy(&line_bytes)
+                .trim_end_matches(['\r', '\n'])
+                .to_string());
         }
-        let n = stream.read(&mut tmp).await.map_err(|e| format!("STARTTLS read error: {}", e))?;
+        let n = stream
+            .read(&mut tmp)
+            .await
+            .map_err(|e| format!("STARTTLS read error: {}", e))?;
         if n == 0 {
             return Err("STARTTLS connection closed before expected server response".into());
         }
@@ -1395,7 +2075,11 @@ async fn read_line_crlf(stream: &mut TcpStream, buf: &mut Vec<u8>) -> Result<Str
     }
 }
 
-async fn read_multiline_code(stream: &mut TcpStream, buf: &mut Vec<u8>, expected_prefix: &str) -> Result<String, String> {
+async fn read_multiline_code(
+    stream: &mut TcpStream,
+    buf: &mut Vec<u8>,
+    expected_prefix: &str,
+) -> Result<String, String> {
     let mut last_line = String::new();
     for _ in 0..64 {
         let line = read_line_crlf(stream, buf).await?;
@@ -1412,19 +2096,34 @@ async fn read_multiline_code(stream: &mut TcpStream, buf: &mut Vec<u8>, expected
         if line.starts_with(expected_prefix) && line.len() == expected_prefix.len() {
             return Ok(line);
         }
-        return Err(format!("Expected '{}' response, got: {}", expected_prefix, line));
+        return Err(format!(
+            "Expected '{}' response, got: {}",
+            expected_prefix, line
+        ));
     }
-    Err(format!("Too many multi-line responses from server (last: {})", last_line))
+    Err(format!(
+        "Too many multi-line responses from server (last: {})",
+        last_line
+    ))
 }
 
-async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtocol) -> Result<(), String> {
+async fn perform_starttls_upgrade(
+    stream: &mut TcpStream,
+    proto: StartTlsProtocol,
+) -> Result<(), String> {
     let mut buf = Vec::with_capacity(512);
     match proto {
         StartTlsProtocol::Smtp => {
             read_multiline_code(stream, &mut buf, "220").await?;
-            stream.write_all(b"EHLO headerlens.local\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"EHLO headerlens.local\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             read_multiline_code(stream, &mut buf, "250").await?;
-            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"STARTTLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             read_multiline_code(stream, &mut buf, "220").await?;
             Ok(())
         }
@@ -1433,7 +2132,10 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
             if !greeting.starts_with("* OK") && !greeting.starts_with("* PREAUTH") {
                 return Err(format!("Unexpected IMAP greeting: {}", greeting));
             }
-            stream.write_all(b"a001 STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"a001 STARTTLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             for _ in 0..32 {
                 let line = read_line_crlf(stream, &mut buf).await?;
                 if line.starts_with("a001 OK") {
@@ -1450,7 +2152,10 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
             if !greeting.starts_with("+OK") {
                 return Err(format!("Unexpected POP3 greeting: {}", greeting));
             }
-            stream.write_all(b"STLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"STLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             let resp = read_line_crlf(stream, &mut buf).await?;
             if !resp.starts_with("+OK") {
                 return Err(format!("POP3 STLS rejected: {}", resp));
@@ -1459,25 +2164,34 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
         }
         StartTlsProtocol::Ftp => {
             read_multiline_code(stream, &mut buf, "220").await?;
-            stream.write_all(b"AUTH TLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"AUTH TLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             read_multiline_code(stream, &mut buf, "234").await?;
             Ok(())
         }
         StartTlsProtocol::Ldap => {
             // LDAPv3 ExtendedRequest (messageID=1, requestName="1.3.6.1.4.1.1466.20037")
             const LDAP_STARTTLS_REQ: [u8; 31] = [
-                0x30, 0x1d, 0x02, 0x01, 0x01, 0x77, 0x18, 0x80, 0x16,
-                b'1', b'.', b'3', b'.', b'6', b'.', b'1', b'.', b'4', b'.', b'1', b'.',
-                b'1', b'4', b'6', b'6', b'.', b'2', b'0', b'0', b'3', b'7',
+                0x30, 0x1d, 0x02, 0x01, 0x01, 0x77, 0x18, 0x80, 0x16, b'1', b'.', b'3', b'.', b'6',
+                b'.', b'1', b'.', b'4', b'.', b'1', b'.', b'1', b'4', b'6', b'6', b'.', b'2', b'0',
+                b'0', b'3', b'7',
             ];
-            stream.write_all(&LDAP_STARTTLS_REQ).await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(&LDAP_STARTTLS_REQ)
+                .await
+                .map_err(|e| e.to_string())?;
             let mut resp = [0u8; 256];
             let n = stream.read(&mut resp).await.map_err(|e| e.to_string())?;
             if n < 10 || resp[0] != 0x30 {
                 return Err("Invalid LDAP StartTLS response".into());
             }
             // Look for ExtendedResponse (0x78) followed by ENUMERATED resultCode (0x0a 0x01 <code>)
-            if let Some(ext_pos) = resp[..n].windows(3).position(|w| w[0] == 0x78 && (w[1] & 0x80 == 0 || w[1] >= 0x81)) {
+            if let Some(ext_pos) = resp[..n]
+                .windows(3)
+                .position(|w| w[0] == 0x78 && (w[1] & 0x80 == 0 || w[1] >= 0x81))
+            {
                 let tail = &resp[ext_pos..n];
                 if let Some(enum_pos) = tail.windows(3).position(|w| w[0] == 0x0a && w[1] == 0x01) {
                     let code = tail[enum_pos + 2];
@@ -1491,17 +2205,32 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
         }
         StartTlsProtocol::Mysql => {
             let mut hdr = [0u8; 4];
-            stream.read_exact(&mut hdr).await.map_err(|e| format!("MySQL handshake header read error: {}", e))?;
+            stream
+                .read_exact(&mut hdr)
+                .await
+                .map_err(|e| format!("MySQL handshake header read error: {}", e))?;
             let pkt_len = (hdr[0] as usize) | ((hdr[1] as usize) << 8) | ((hdr[2] as usize) << 16);
             if !(16..=65536).contains(&pkt_len) {
-                return Err(format!("Invalid MySQL handshake packet length: {}", pkt_len));
+                return Err(format!(
+                    "Invalid MySQL handshake packet length: {}",
+                    pkt_len
+                ));
             }
             let mut payload = vec![0u8; pkt_len];
-            stream.read_exact(&mut payload).await.map_err(|e| format!("MySQL handshake body read error: {}", e))?;
+            stream
+                .read_exact(&mut payload)
+                .await
+                .map_err(|e| format!("MySQL handshake body read error: {}", e))?;
             if payload[0] != 0x0a {
-                return Err(format!("Unsupported MySQL protocol version: {}", payload[0]));
+                return Err(format!(
+                    "Unsupported MySQL protocol version: {}",
+                    payload[0]
+                ));
             }
-            let nul_pos = payload[1..].iter().position(|&b| b == 0).ok_or("Malformed MySQL server version")?;
+            let nul_pos = payload[1..]
+                .iter()
+                .position(|&b| b == 0)
+                .ok_or("Malformed MySQL server version")?;
             let cap_offset = 1 + nul_pos + 1 + 4 + 8 + 1;
             if cap_offset + 2 > payload.len() {
                 return Err("Truncated MySQL handshake capability flags".into());
@@ -1517,20 +2246,32 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
             ssl_req[4..8].copy_from_slice(&0x0008_aa85u32.to_le_bytes());
             ssl_req[8..12].copy_from_slice(&0x0100_0000u32.to_le_bytes());
             ssl_req[12] = 0x21; // utf8_general_ci
-            stream.write_all(&ssl_req).await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(&ssl_req)
+                .await
+                .map_err(|e| e.to_string())?;
             stream.flush().await.map_err(|e| e.to_string())?;
             Ok(())
         }
         StartTlsProtocol::Postgres => {
             // PostgreSQL SSLRequest: length=8, code=80877103 (0x04d2162f)
             const PG_SSL_REQ: [u8; 8] = [0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f];
-            stream.write_all(&PG_SSL_REQ).await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(&PG_SSL_REQ)
+                .await
+                .map_err(|e| e.to_string())?;
             let mut resp = [0u8; 1];
-            stream.read_exact(&mut resp).await.map_err(|e| format!("PostgreSQL SSLRequest read error: {}", e))?;
+            stream
+                .read_exact(&mut resp)
+                .await
+                .map_err(|e| format!("PostgreSQL SSLRequest read error: {}", e))?;
             match resp[0] {
                 b'S' => Ok(()),
                 b'N' => Err("PostgreSQL server does not support SSL/TLS ('N')".into()),
-                other => Err(format!("Unexpected PostgreSQL SSLRequest response: 0x{:02x}", other)),
+                other => Err(format!(
+                    "Unexpected PostgreSQL SSLRequest response: 0x{:02x}",
+                    other
+                )),
             }
         }
         StartTlsProtocol::Xmpp => {
@@ -1552,7 +2293,10 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
                 if s.contains("<stream:error") || s.contains("</stream:stream>") {
                     return Err("XMPP server returned stream error before STARTTLS".into());
                 }
-                let n = stream.read(&mut tmp).await.map_err(|e| format!("XMPP read error: {}", e))?;
+                let n = stream
+                    .read(&mut tmp)
+                    .await
+                    .map_err(|e| format!("XMPP read error: {}", e))?;
                 if n == 0 {
                     return Err("XMPP connection closed before stream:features".into());
                 }
@@ -1574,7 +2318,10 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
                 if s.contains("<failure") {
                     return Err("XMPP STARTTLS rejected with <failure/>".into());
                 }
-                let n = stream.read(&mut tmp).await.map_err(|e| format!("XMPP proceed read error: {}", e))?;
+                let n = stream
+                    .read(&mut tmp)
+                    .await
+                    .map_err(|e| format!("XMPP proceed read error: {}", e))?;
                 if n == 0 {
                     return Err("XMPP connection closed before <proceed/>".into());
                 }
@@ -1589,7 +2336,10 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
             if !greeting.starts_with("200") && !greeting.starts_with("201") {
                 return Err(format!("Unexpected NNTP greeting: {}", greeting));
             }
-            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"STARTTLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             let resp = read_line_crlf(stream, &mut buf).await?;
             if !resp.starts_with("382") {
                 return Err(format!("NNTP STARTTLS rejected: {}", resp));
@@ -1598,14 +2348,23 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
         }
         StartTlsProtocol::Lmtp => {
             read_multiline_code(stream, &mut buf, "220").await?;
-            stream.write_all(b"LHLO headerlens.local\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"LHLO headerlens.local\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             read_multiline_code(stream, &mut buf, "250").await?;
-            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"STARTTLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             read_multiline_code(stream, &mut buf, "220").await?;
             Ok(())
         }
         StartTlsProtocol::Irc => {
-            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"STARTTLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             for _ in 0..32 {
                 let line = read_line_crlf(stream, &mut buf).await?;
                 let mut parts = line.split_whitespace();
@@ -1632,18 +2391,29 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
                 if upper == "OK" || upper.starts_with("OK ") {
                     break;
                 }
-                if upper == "NO" || upper.starts_with("NO ") || upper == "BYE" || upper.starts_with("BYE ") {
+                if upper == "NO"
+                    || upper.starts_with("NO ")
+                    || upper == "BYE"
+                    || upper.starts_with("BYE ")
+                {
                     return Err(format!("Unexpected Sieve greeting: {}", line));
                 }
             }
-            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            stream
+                .write_all(b"STARTTLS\r\n")
+                .await
+                .map_err(|e| e.to_string())?;
             for _ in 0..32 {
                 let line = read_line_crlf(stream, &mut buf).await?;
                 let upper = line.trim().to_ascii_uppercase();
                 if upper == "OK" || upper.starts_with("OK ") {
                     return Ok(());
                 }
-                if upper == "NO" || upper.starts_with("NO ") || upper == "BYE" || upper.starts_with("BYE ") {
+                if upper == "NO"
+                    || upper.starts_with("NO ")
+                    || upper == "BYE"
+                    || upper.starts_with("BYE ")
+                {
                     return Err(format!("Sieve STARTTLS rejected: {}", line));
                 }
             }
@@ -1656,13 +2426,17 @@ pub(crate) async fn connect_tls_transport(addr: SocketAddr) -> Result<TcpStream,
     let starttls = CURRENT_STARTTLS.try_with(|s| *s).unwrap_or(None);
     let mut stream = TcpStream::connect(addr).await.map_err(|e| e.to_string())?;
     if let Some(proto) = starttls {
-        timeout(Duration::from_secs(5), perform_starttls_upgrade(&mut stream, proto))
-            .await
-            .map_err(|_| format!("STARTTLS ({}) upgrade timed out", proto.as_str()))??;
+        timeout(
+            Duration::from_secs(5),
+            perform_starttls_upgrade(&mut stream, proto),
+        )
+        .await
+        .map_err(|_| format!("STARTTLS ({}) upgrade timed out", proto.as_str()))??;
     }
     Ok(stream)
 }
 
+#[cfg(test)]
 fn parse_target_host_port(raw: &str) -> Result<(String, u16), String> {
     let (host, port, _) = parse_target_host_port_with_starttls(raw, None)?;
     Ok((host, port))
@@ -1678,45 +2452,50 @@ fn parse_target_host_port_with_starttls(
     }
 
     let lower = trimmed.to_ascii_lowercase();
-    let (scheme_starttls, without_scheme) = if let Some(rest) = lower.strip_prefix("smtp://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Smtp), rest)
-    } else if let Some(rest) = lower.strip_prefix("imap://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Imap), rest)
-    } else if let Some(rest) = lower.strip_prefix("pop3://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Pop3), rest)
-    } else if let Some(rest) = lower.strip_prefix("ftp://").map(|_| &trimmed[6..]) {
-        (Some(StartTlsProtocol::Ftp), rest)
-    } else if let Some(rest) = lower.strip_prefix("ldap://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Ldap), rest)
-    } else if let Some(rest) = lower.strip_prefix("mysql://").map(|_| &trimmed[8..]) {
-        (Some(StartTlsProtocol::Mysql), rest)
-    } else if let Some(rest) = lower.strip_prefix("postgresql://").map(|_| &trimmed[13..]) {
-        (Some(StartTlsProtocol::Postgres), rest)
-    } else if let Some(rest) = lower.strip_prefix("postgres://").map(|_| &trimmed[11..]) {
-        (Some(StartTlsProtocol::Postgres), rest)
-    } else if let Some(rest) = lower.strip_prefix("xmpp://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Xmpp), rest)
-    } else if let Some(rest) = lower.strip_prefix("nntp://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Nntp), rest)
-    } else if let Some(rest) = lower.strip_prefix("lmtp://").map(|_| &trimmed[7..]) {
-        (Some(StartTlsProtocol::Lmtp), rest)
-    } else if let Some(rest) = lower.strip_prefix("irc://").map(|_| &trimmed[6..]) {
-        (Some(StartTlsProtocol::Irc), rest)
-    } else if let Some(rest) = lower.strip_prefix("sieve://").map(|_| &trimmed[8..]) {
-        (Some(StartTlsProtocol::Sieve), rest)
-    } else if let Some(rest) = lower.strip_prefix("https://").map(|_| &trimmed[8..]) {
-        (None, rest)
-    } else if let Some(rest) = lower.strip_prefix("http://").map(|_| &trimmed[7..]) {
-        (None, rest)
-    } else {
-        (None, trimmed)
-    };
+    let (scheme_starttls, without_scheme) =
+        if let Some(rest) = lower.strip_prefix("smtp://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Smtp), rest)
+        } else if let Some(rest) = lower.strip_prefix("imap://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Imap), rest)
+        } else if let Some(rest) = lower.strip_prefix("pop3://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Pop3), rest)
+        } else if let Some(rest) = lower.strip_prefix("ftp://").map(|_| &trimmed[6..]) {
+            (Some(StartTlsProtocol::Ftp), rest)
+        } else if let Some(rest) = lower.strip_prefix("ldap://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Ldap), rest)
+        } else if let Some(rest) = lower.strip_prefix("mysql://").map(|_| &trimmed[8..]) {
+            (Some(StartTlsProtocol::Mysql), rest)
+        } else if let Some(rest) = lower.strip_prefix("postgresql://").map(|_| &trimmed[13..]) {
+            (Some(StartTlsProtocol::Postgres), rest)
+        } else if let Some(rest) = lower.strip_prefix("postgres://").map(|_| &trimmed[11..]) {
+            (Some(StartTlsProtocol::Postgres), rest)
+        } else if let Some(rest) = lower.strip_prefix("xmpp://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Xmpp), rest)
+        } else if let Some(rest) = lower.strip_prefix("nntp://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Nntp), rest)
+        } else if let Some(rest) = lower.strip_prefix("lmtp://").map(|_| &trimmed[7..]) {
+            (Some(StartTlsProtocol::Lmtp), rest)
+        } else if let Some(rest) = lower.strip_prefix("irc://").map(|_| &trimmed[6..]) {
+            (Some(StartTlsProtocol::Irc), rest)
+        } else if let Some(rest) = lower.strip_prefix("sieve://").map(|_| &trimmed[8..]) {
+            (Some(StartTlsProtocol::Sieve), rest)
+        } else if let Some(rest) = lower.strip_prefix("https://").map(|_| &trimmed[8..]) {
+            (None, rest)
+        } else if let Some(rest) = lower.strip_prefix("http://").map(|_| &trimmed[7..]) {
+            (None, rest)
+        } else {
+            (None, trimmed)
+        };
 
     let explicit = StartTlsProtocol::from_str_opt(explicit_starttls)?;
     let starttls = explicit.or(scheme_starttls);
     let default_port = starttls.map(StartTlsProtocol::default_port).unwrap_or(443);
 
-    let authority = without_scheme.split('/').next().unwrap_or(without_scheme).trim();
+    let authority = without_scheme
+        .split('/')
+        .next()
+        .unwrap_or(without_scheme)
+        .trim();
     if authority.is_empty() {
         return Err("Invalid hostname".into());
     }
@@ -1724,7 +2503,9 @@ fn parse_target_host_port_with_starttls(
     if let Some(rest) = authority.strip_prefix('[') {
         if let Some((ipv6, after)) = rest.split_once(']') {
             let port = if let Some(p_str) = after.strip_prefix(':') {
-                p_str.parse::<u16>().map_err(|_| format!("Invalid port: {}", p_str))?
+                p_str
+                    .parse::<u16>()
+                    .map_err(|_| format!("Invalid port: {}", p_str))?
             } else {
                 default_port
             };
@@ -1734,7 +2515,9 @@ fn parse_target_host_port_with_starttls(
 
     if let Some((h, p_str)) = authority.rsplit_once(':') {
         if !h.contains(':') {
-            let port = p_str.parse::<u16>().map_err(|_| format!("Invalid port: {}", p_str))?;
+            let port = p_str
+                .parse::<u16>()
+                .map_err(|_| format!("Invalid port: {}", p_str))?;
             return Ok((h.to_string(), port, starttls));
         }
     }
@@ -1784,7 +2567,9 @@ fn build_custom_client_hello(
         extensions.extend_from_slice(&[0x00, 0x12, 0x00, 0x00]); // signed_certificate_timestamp (#18)
         extensions.extend_from_slice(&[0x00, 0x16, 0x00, 0x00]); // encrypt_then_mac (#22)
         extensions.extend_from_slice(&[0x00, 0x17, 0x00, 0x00]); // extended_master_secret (#23)
-        extensions.extend_from_slice(&[0x00, 0x1b, 0x00, 0x07, 0x06, 0x00, 0x02, 0x00, 0x01, 0x00, 0x03]); // compress_certificate (#27: brotli, zlib, zstd)
+        extensions.extend_from_slice(&[
+            0x00, 0x1b, 0x00, 0x07, 0x06, 0x00, 0x02, 0x00, 0x01, 0x00, 0x03,
+        ]); // compress_certificate (#27: brotli, zlib, zstd)
         extensions.extend_from_slice(&[0x00, 0x23, 0x00, 0x00]); // session_ticket (#35)
     }
 
@@ -1849,11 +2634,11 @@ fn build_custom_client_hello(
             // Valid NIST P-256 (secp256r1, 0x0017) uncompressed generator point G (65 bytes)
             // Ensures 1-RTT TLS 1.3 ServerHello even on servers that disable X25519
             const P256_PUB: [u8; 65] = [
-                0x04,
-                0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47, 0xf8, 0xbc, 0xe6, 0xe5, 0x63, 0xa4, 0x40, 0xf2,
-                0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0, 0xf4, 0xa1, 0x39, 0x45, 0xd8, 0x98, 0xc2, 0x96,
-                0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b, 0x8e, 0xe7, 0xeb, 0x4a, 0x7c, 0x0f, 0x9e, 0x16,
-                0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce, 0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5,
+                0x04, 0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47, 0xf8, 0xbc, 0xe6, 0xe5, 0x63,
+                0xa4, 0x40, 0xf2, 0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0, 0xf4, 0xa1, 0x39,
+                0x45, 0xd8, 0x98, 0xc2, 0x96, 0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b, 0x8e,
+                0xe7, 0xeb, 0x4a, 0x7c, 0x0f, 0x9e, 0x16, 0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e,
+                0xce, 0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5,
             ];
             let mut shares = Vec::new();
             if groups.is_empty() || groups.contains(&0x001d) {
@@ -1881,10 +2666,9 @@ fn build_custom_client_hello(
     body.extend_from_slice(&client_version.to_be_bytes());
 
     let random: [u8; 32] = [
-        0x5a, 0x17, 0x9c, 0x42, 0x11, 0x8e, 0x30, 0xd4,
-        0x71, 0x2b, 0x6f, 0xa8, 0x09, 0xc3, 0x55, 0xee,
-        0x18, 0x4b, 0x91, 0x02, 0xdf, 0x64, 0x3a, 0x77,
-        0x80, 0xbc, 0x29, 0x4d, 0xf1, 0x06, 0x53, 0xa9,
+        0x5a, 0x17, 0x9c, 0x42, 0x11, 0x8e, 0x30, 0xd4, 0x71, 0x2b, 0x6f, 0xa8, 0x09, 0xc3, 0x55,
+        0xee, 0x18, 0x4b, 0x91, 0x02, 0xdf, 0x64, 0x3a, 0x77, 0x80, 0xbc, 0x29, 0x4d, 0xf1, 0x06,
+        0x53, 0xa9,
     ];
     body.extend_from_slice(&random);
 
@@ -1941,7 +2725,8 @@ fn build_client_hello(
 ) -> Vec<u8> {
     let default_groups: [u16; 6] = [0x001d, 0x0017, 0x0018, 0x0019, 0x0100, 0x0101];
     let default_sigs: [u16; 12] = [
-        0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0603, 0x0807, 0x0201, 0x0203,
+        0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0603, 0x0807, 0x0201,
+        0x0203,
     ];
     build_custom_client_hello(
         Some(host),
@@ -2017,7 +2802,8 @@ pub(crate) fn parse_server_hello_payload(payload: &[u8]) -> Option<ServerHelloIn
                     if plen == 0 || npos + plen > ext_data.len() {
                         break;
                     }
-                    npn_protocols.push(String::from_utf8_lossy(&ext_data[npos..npos + plen]).to_string());
+                    npn_protocols
+                        .push(String::from_utf8_lossy(&ext_data[npos..npos + plen]).to_string());
                     npos += plen;
                 }
             } else if ext_type == 0x0033 && ext_data.len() >= 2 {
@@ -2113,7 +2899,11 @@ struct Tls12ExtendedInfo {
     npn_offered: bool,
 }
 
-async fn probe_tls12_extended(addr: SocketAddr, host: &str, ciphers: &[u16]) -> Option<Tls12ExtendedInfo> {
+async fn probe_tls12_extended(
+    addr: SocketAddr,
+    host: &str,
+    ciphers: &[u16],
+) -> Option<Tls12ExtendedInfo> {
     let groups: [u16; 5] = [0x001d, 0x0017, 0x0018, 0x0019, 0x0100];
     let sigs: [u16; 11] = [
         0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0603, 0x0201, 0x0203,
@@ -2200,7 +2990,10 @@ async fn probe_tls12_extended(addr: SocketAddr, host: &str, ciphers: &[u16]) -> 
         })
     };
 
-    timeout(Duration::from_millis(6000), fut).await.ok().flatten()
+    timeout(Duration::from_millis(6000), fut)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Probe NPN (0x3374) WITHOUT ALPN, since servers suppress NPN when ALPN is offered.
@@ -2404,7 +3197,11 @@ struct TicketbleedProbe {
 
 impl TicketbleedProbe {
     fn new(outcome: &str, detail: impl Into<String>, evidence: Vec<String>) -> Self {
-        Self { outcome: outcome.to_string(), detail: detail.into(), evidence }
+        Self {
+            outcome: outcome.to_string(),
+            detail: detail.into(),
+            evidence,
+        }
     }
 
     fn not_applicable(detail: impl Into<String>) -> Self {
@@ -2617,13 +3414,19 @@ async fn send_ticketbleed_probe(
     let mut handshake: Vec<u8> = Vec::new();
     for _ in 0..8 {
         let mut hdr = [0u8; 5];
-        stream.read_exact(&mut hdr).await.map_err(|e| e.to_string())?;
+        stream
+            .read_exact(&mut hdr)
+            .await
+            .map_err(|e| e.to_string())?;
         let len = u16::from_be_bytes([hdr[3], hdr[4]]) as usize;
         if len == 0 || len > 16384 {
             return Err("invalid TLS record length".into());
         }
         let mut body = vec![0u8; len];
-        stream.read_exact(&mut body).await.map_err(|e| e.to_string())?;
+        stream
+            .read_exact(&mut body)
+            .await
+            .map_err(|e| e.to_string())?;
         if hdr[0] != 0x16 {
             return Ok(None);
         }
@@ -2674,13 +3477,8 @@ async fn probe_ticketbleed(
                 )
             }
         };
-        let packet = build_ticketbleed_client_hello(
-            host,
-            version,
-            ciphers,
-            &TICKETBLEED_FAKE_SID,
-            &ticket,
-        );
+        let packet =
+            build_ticketbleed_client_hello(host, version, ciphers, &TICKETBLEED_FAKE_SID, &ticket);
         let mut echoes = 0usize;
         let mut fragments: Vec<Vec<u8>> = Vec::new();
         let mut alerts = 0usize;
@@ -2692,9 +3490,11 @@ async fn probe_ticketbleed(
             )
             .await
             {
-                Err(_) => return TicketbleedProbe::inconclusive(
-                    "Inconclusive - the server did not answer the ticket probe in time",
-                ),
+                Err(_) => {
+                    return TicketbleedProbe::inconclusive(
+                        "Inconclusive - the server did not answer the ticket probe in time",
+                    )
+                }
                 Ok(Ok(Some(session_id))) => {
                     seen.push(hex_bytes(&session_id));
                     if session_id.len() > TICKETBLEED_FAKE_SID.len()
@@ -2794,13 +3594,20 @@ fn winshock_cipher_marker(ids: &[u16]) -> Option<&'static str> {
 
 fn evaluate_winshock(
     fp: WinshockFingerprint<'_>,
-) -> (Option<bool>, &'static str, &'static str, String, Vec<String>) {
+) -> (
+    Option<bool>,
+    &'static str,
+    &'static str,
+    String,
+    Vec<String>,
+) {
     let clean = |summary: String, evidence: Vec<String>| {
         (Some(false), "not_vulnerable", "secure", summary, evidence)
     };
     if fp.tls13 {
         return clean(
-            "Not vulnerable - TLS 1.3 is supported (no MS14-066-era Schannel speaks TLS 1.3)".into(),
+            "Not vulnerable - TLS 1.3 is supported (no MS14-066-era Schannel speaks TLS 1.3)"
+                .into(),
             vec!["TLS 1.3 negotiated in the protocol inventory".into()],
         );
     }
@@ -2897,8 +3704,18 @@ struct ClientRenegoProbe {
 }
 
 impl ClientRenegoProbe {
-    fn new(vulnerable: Option<bool>, outcome: &str, detail: impl Into<String>, evidence: Vec<String>) -> Self {
-        Self { vulnerable, outcome: outcome.into(), detail: detail.into(), evidence }
+    fn new(
+        vulnerable: Option<bool>,
+        outcome: &str,
+        detail: impl Into<String>,
+        evidence: Vec<String>,
+    ) -> Self {
+        Self {
+            vulnerable,
+            outcome: outcome.into(),
+            detail: detail.into(),
+            evidence,
+        }
     }
 
     fn inconclusive(detail: impl Into<String>) -> Self {
@@ -2911,7 +3728,13 @@ impl ClientRenegoProbe {
 }
 
 /// TLS 1.2 P_hash (RFC 5246 section 5).
-fn tls12_p_hash(alg: ring::hmac::Algorithm, secret: &[u8], label: &[u8], seed: &[u8], len: usize) -> Vec<u8> {
+fn tls12_p_hash(
+    alg: ring::hmac::Algorithm,
+    secret: &[u8],
+    label: &[u8],
+    seed: &[u8],
+    len: usize,
+) -> Vec<u8> {
     let key = ring::hmac::Key::new(alg, secret);
     let mut seed_buf = Vec::with_capacity(label.len() + seed.len());
     seed_buf.extend_from_slice(label);
@@ -2939,9 +3762,22 @@ fn tls12_traffic_keys(
     let mut seed = Vec::with_capacity(server_random.len() + client_random.len());
     seed.extend_from_slice(server_random);
     seed.extend_from_slice(client_random);
-    let alg = if prf_sha384 { ring::hmac::HMAC_SHA384 } else { ring::hmac::HMAC_SHA256 };
-    let block = tls12_p_hash(alg, master_secret, b"key expansion", &seed, 2 * key_len + 2 * iv_len);
-    (block[..key_len].to_vec(), block[2 * key_len..2 * key_len + iv_len].to_vec())
+    let alg = if prf_sha384 {
+        ring::hmac::HMAC_SHA384
+    } else {
+        ring::hmac::HMAC_SHA256
+    };
+    let block = tls12_p_hash(
+        alg,
+        master_secret,
+        b"key expansion",
+        &seed,
+        2 * key_len + 2 * iv_len,
+    );
+    (
+        block[..key_len].to_vec(),
+        block[2 * key_len..2 * key_len + iv_len].to_vec(),
+    )
 }
 
 fn client_hello_random_from(records: &[u8]) -> Option<Vec<u8>> {
@@ -3103,7 +3939,9 @@ async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientReneg
 
         let received = Arc::new(Mutex::new(Vec::new()));
         let sent = Arc::new(Mutex::new(Vec::new()));
-        let tcp = connect_tls_transport(addr).await.map_err(|e| e.to_string())?;
+        let tcp = connect_tls_transport(addr)
+            .await
+            .map_err(|e| e.to_string())?;
         let mut transport = RecordingStream::new(tcp, received.clone());
         transport.sent = Some(sent.clone());
         let connector = tokio_rustls::TlsConnector::from(Arc::new(cfg));
@@ -3143,7 +3981,14 @@ async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientReneg
             0xcca8 | 0xcca9 => (32usize, 12usize, false),
             _ => return Err(format!("negotiated cipher 0x{suite:04x} cannot be probed")),
         };
-        let (key, iv) = tls12_traffic_keys(&master, &client_random, &server_random, key_len, iv_len, prf384);
+        let (key, iv) = tls12_traffic_keys(
+            &master,
+            &client_random,
+            &server_random,
+            key_len,
+            iv_len,
+            prf384,
+        );
 
         let (mut io, _conn) = tls.into_inner();
         use tokio::io::AsyncWriteExt;
@@ -3154,11 +3999,10 @@ async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientReneg
             .ok_or("could not seal the control record")?;
         io.write_all(&control).await.map_err(|e| e.to_string())?;
         io.flush().await.map_err(|e| e.to_string())?;
-        let control_ok = match timeout(Duration::from_secs(5), read_tls_record(&mut io)).await {
-            Ok(Ok((0x17, _))) => true,
-            Ok(Ok((0x16, _))) => true,
-            _ => false,
-        };
+        let control_ok = matches!(
+            timeout(Duration::from_secs(5), read_tls_record(&mut io)).await,
+            Ok(Ok((0x17 | 0x16, _)))
+        );
         if !control_ok {
             return Ok::<ClientRenegoProbe, String>(ClientRenegoProbe::inconclusive(
                 "Inconclusive - the encrypted control record was not processed, so the renegotiation result cannot be trusted",
@@ -3166,7 +4010,15 @@ async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientReneg
         }
 
         // Renegotiation request: a fresh ClientHello sealed with the live keys.
-        let mut hello = build_client_hello(host, 0x0303, 0x0303, &[0xc02f, 0xc030, 0xc02b, 0xcca8, 0x002f], false, false, false);
+        let mut hello = build_client_hello(
+            host,
+            0x0303,
+            0x0303,
+            &[0xc02f, 0xc030, 0xc02b, 0xcca8, 0x002f],
+            false,
+            false,
+            false,
+        );
         if hello.len() <= 5 {
             return Err("could not build a renegotiation ClientHello".to_string());
         }
@@ -3210,7 +4062,8 @@ pub(crate) async fn probe_tls13_encrypted_handshake(
         return None;
     }
     let rng = ring::rand::SystemRandom::new();
-    let priv_key = ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::X25519, &rng).ok()?;
+    let priv_key =
+        ring::agreement::EphemeralPrivateKey::generate(&ring::agreement::X25519, &rng).ok()?;
     let pub_key = priv_key.compute_public_key().ok()?;
     let pub_bytes = pub_key.as_ref();
     if pub_bytes.len() != 32 {
@@ -3241,7 +4094,9 @@ pub(crate) async fn probe_tls13_encrypted_handshake(
     }
     if offer_cert_comp {
         // compress_certificate (#27): Brotli (0002), zlib (0001), zstd (0003)
-        extensions.extend_from_slice(&[0x00, 0x1b, 0x00, 0x07, 0x06, 0x00, 0x02, 0x00, 0x01, 0x00, 0x03]);
+        extensions.extend_from_slice(&[
+            0x00, 0x1b, 0x00, 0x07, 0x06, 0x00, 0x02, 0x00, 0x01, 0x00, 0x03,
+        ]);
     }
     // supported_versions: TLS 1.3 (0x0304)
     extensions.extend_from_slice(&[0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04]);
@@ -3254,10 +4109,9 @@ pub(crate) async fn probe_tls13_encrypted_handshake(
     let mut body = Vec::new();
     body.extend_from_slice(&0x0303u16.to_be_bytes());
     let random: [u8; 32] = [
-        0x3a, 0x41, 0x8c, 0x12, 0x55, 0x7e, 0x20, 0xc4,
-        0x61, 0x1b, 0x4f, 0xb8, 0x19, 0xd3, 0x45, 0xae,
-        0x28, 0x3b, 0x81, 0x12, 0xcf, 0x54, 0x2a, 0x67,
-        0x90, 0xac, 0x39, 0x5d, 0xe1, 0x16, 0x43, 0xb9,
+        0x3a, 0x41, 0x8c, 0x12, 0x55, 0x7e, 0x20, 0xc4, 0x61, 0x1b, 0x4f, 0xb8, 0x19, 0xd3, 0x45,
+        0xae, 0x28, 0x3b, 0x81, 0x12, 0xcf, 0x54, 0x2a, 0x67, 0x90, 0xac, 0x39, 0x5d, 0xe1, 0x16,
+        0x43, 0xb9,
     ];
     body.extend_from_slice(&random);
     body.push(32);
@@ -3342,24 +4196,50 @@ pub(crate) async fn probe_tls13_encrypted_handshake(
             }
             cur += el;
         }
-        let peer_pub = ring::agreement::UnparsedPublicKey::new(&ring::agreement::X25519, peer_x25519?);
+        let peer_pub =
+            ring::agreement::UnparsedPublicKey::new(&ring::agreement::X25519, peer_x25519?);
 
         let (digest_alg, hkdf_alg, aead_alg, key_len, hash_len) = match sh.cipher_suite {
-            0x1301 => (&ring::digest::SHA256, ring::hkdf::HKDF_SHA256, &ring::aead::AES_128_GCM, 16usize, 32usize),
-            0x1302 => (&ring::digest::SHA384, ring::hkdf::HKDF_SHA384, &ring::aead::AES_256_GCM, 32usize, 48usize),
-            0x1303 => (&ring::digest::SHA256, ring::hkdf::HKDF_SHA256, &ring::aead::CHACHA20_POLY1305, 32usize, 32usize),
+            0x1301 => (
+                &ring::digest::SHA256,
+                ring::hkdf::HKDF_SHA256,
+                &ring::aead::AES_128_GCM,
+                16usize,
+                32usize,
+            ),
+            0x1302 => (
+                &ring::digest::SHA384,
+                ring::hkdf::HKDF_SHA384,
+                &ring::aead::AES_256_GCM,
+                32usize,
+                48usize,
+            ),
+            0x1303 => (
+                &ring::digest::SHA256,
+                ring::hkdf::HKDF_SHA256,
+                &ring::aead::CHACHA20_POLY1305,
+                32usize,
+                32usize,
+            ),
             _ => return None,
         };
 
-        let shared = ring::agreement::agree_ephemeral(priv_key, &peer_pub, |k| Ok::<Vec<u8>, ()>(k.to_vec()))
-            .ok()?
-            .ok()?;
+        let shared = ring::agreement::agree_ephemeral(priv_key, &peer_pub, |k| {
+            Ok::<Vec<u8>, ()>(k.to_vec())
+        })
+        .ok()?
+        .ok()?;
 
         let zero_ikm = vec![0u8; hash_len];
         let early_salt = ring::hkdf::Salt::new(hkdf_alg, &zero_ikm);
         let early_secret = early_salt.extract(&zero_ikm);
         let empty_hash = ring::digest::digest(digest_alg, &[]);
-        let derived = tls13_hkdf_expand_label_with_context(&early_secret, b"derived", empty_hash.as_ref(), hash_len)?;
+        let derived = tls13_hkdf_expand_label_with_context(
+            &early_secret,
+            b"derived",
+            empty_hash.as_ref(),
+            hash_len,
+        )?;
         let hs_salt = ring::hkdf::Salt::new(hkdf_alg, &derived);
         let hs_secret = hs_salt.extract(&shared);
 
@@ -3368,7 +4248,12 @@ pub(crate) async fn probe_tls13_encrypted_handshake(
         tx_ctx.update(&sh_bytes);
         let tx_hash = tx_ctx.finish();
 
-        let s_hs_traffic = tls13_hkdf_expand_label_with_context(&hs_secret, b"s hs traffic", tx_hash.as_ref(), hash_len)?;
+        let s_hs_traffic = tls13_hkdf_expand_label_with_context(
+            &hs_secret,
+            b"s hs traffic",
+            tx_hash.as_ref(),
+            hash_len,
+        )?;
         let s_hs_prk = ring::hkdf::Prk::new_less_safe(hkdf_alg, &s_hs_traffic);
         let key_bytes = tls13_hkdf_expand_label(&s_hs_prk, b"key", key_len)?;
         let iv_bytes = tls13_hkdf_expand_label(&s_hs_prk, b"iv", 12)?;
@@ -3434,7 +4319,10 @@ pub(crate) async fn probe_tls13_encrypted_handshake(
         Some(info)
     };
 
-    timeout(Duration::from_millis(5000), fut).await.ok().flatten()
+    timeout(Duration::from_millis(5000), fut)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Probe TLS 1.3 RFC 8879 `compress_certificate` (0x001b) using a real ephemeral X25519 key share
@@ -3452,7 +4340,9 @@ async fn probe_128_cipher_limit_ok(addr: SocketAddr, host: &str) -> bool {
     for id in 0x0040u16..0x00beu16 {
         big_list.push(id);
     }
-    big_list.extend_from_slice(&[0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc013, 0x002f]);
+    big_list.extend_from_slice(&[
+        0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc013, 0x002f,
+    ]);
     let groups: [u16; 3] = [0x001d, 0x0017, 0x0018];
     let sigs: [u16; 6] = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501];
     let pkt = build_custom_client_hello(
@@ -3482,7 +4372,10 @@ enum CipherOrderResult {
 
 impl CipherOrderResult {
     fn is_server_enforced(self) -> bool {
-        matches!(self, Self::ServerEnforced | Self::ServerEnforcedAdaptiveChaCha)
+        matches!(
+            self,
+            Self::ServerEnforced | Self::ServerEnforcedAdaptiveChaCha
+        )
     }
 }
 
@@ -3490,7 +4383,10 @@ fn is_chacha_cipher(id: u16) -> bool {
     matches!(id, 0x1303 | 0xcca8 | 0xcca9 | 0xccaa)
 }
 
-fn classify_cipher_order(non_chacha_enforced: bool, chacha_prioritized_when_first: bool) -> CipherOrderResult {
+fn classify_cipher_order(
+    non_chacha_enforced: bool,
+    chacha_prioritized_when_first: bool,
+) -> CipherOrderResult {
     if !non_chacha_enforced {
         CipherOrderResult::ClientPreferred
     } else if chacha_prioritized_when_first {
@@ -3512,34 +4408,64 @@ async fn probe_cipher_order_enforced(
         return None;
     }
     let client_ver = if tls13_only { 0x0303 } else { expected_ver };
-    let record_ver = if expected_ver == 0x0300 { 0x0300 } else { 0x0301 };
+    let record_ver = if expected_ver == 0x0300 {
+        0x0300
+    } else {
+        0x0301
+    };
 
-    let non_chacha: Vec<u16> = ordered_accepted.iter().copied().filter(|&c| !is_chacha_cipher(c)).collect();
-    let chacha_opt = ordered_accepted.iter().copied().find(|&c| is_chacha_cipher(c));
+    let non_chacha: Vec<u16> = ordered_accepted
+        .iter()
+        .copied()
+        .filter(|&c| !is_chacha_cipher(c))
+        .collect();
+    let chacha_opt = ordered_accepted
+        .iter()
+        .copied()
+        .find(|&c| is_chacha_cipher(c));
 
-    if non_chacha.len() >= 2 && chacha_opt.is_some() && !is_chacha_cipher(ordered_accepted[0]) {
-        let chacha = chacha_opt.unwrap();
-        let rev_non_chacha = [non_chacha[1], non_chacha[0]];
-        let pkt_nc = build_client_hello(host, record_ver, client_ver, &rev_non_chacha, false, tls13_only, false);
-        let sh_nc = send_client_hello_probe(addr, pkt_nc).await?;
-        if sh_nc.version != expected_ver {
-            return None;
+    if non_chacha.len() >= 2 && !is_chacha_cipher(ordered_accepted[0]) {
+        if let Some(chacha) = chacha_opt {
+            let rev_non_chacha = [non_chacha[1], non_chacha[0]];
+            let pkt_nc = build_client_hello(
+                host,
+                record_ver,
+                client_ver,
+                &rev_non_chacha,
+                false,
+                tls13_only,
+                false,
+            );
+            let sh_nc = send_client_hello_probe(addr, pkt_nc).await?;
+            if sh_nc.version != expected_ver {
+                return None;
+            }
+            let non_chacha_enforced = sh_nc.cipher_suite == non_chacha[0];
+            if !non_chacha_enforced {
+                return Some(CipherOrderResult::ClientPreferred);
+            }
+            let chacha_first = [chacha, non_chacha[0]];
+            let pkt_ch = build_client_hello(
+                host,
+                record_ver,
+                client_ver,
+                &chacha_first,
+                false,
+                tls13_only,
+                false,
+            );
+            let chacha_prioritized = send_client_hello_probe(addr, pkt_ch)
+                .await
+                .map(|sh| sh.version == expected_ver && sh.cipher_suite == chacha)
+                .unwrap_or(false);
+            return Some(classify_cipher_order(true, chacha_prioritized));
         }
-        let non_chacha_enforced = sh_nc.cipher_suite == non_chacha[0];
-        if !non_chacha_enforced {
-            return Some(CipherOrderResult::ClientPreferred);
-        }
-        let chacha_first = [chacha, non_chacha[0]];
-        let pkt_ch = build_client_hello(host, record_ver, client_ver, &chacha_first, false, tls13_only, false);
-        let chacha_prioritized = send_client_hello_probe(addr, pkt_ch)
-            .await
-            .map(|sh| sh.version == expected_ver && sh.cipher_suite == chacha)
-            .unwrap_or(false);
-        return Some(classify_cipher_order(true, chacha_prioritized));
     }
 
     let reversed = [ordered_accepted[1], ordered_accepted[0]];
-    let pkt = build_client_hello(host, record_ver, client_ver, &reversed, false, tls13_only, false);
+    let pkt = build_client_hello(
+        host, record_ver, client_ver, &reversed, false, tls13_only, false,
+    );
     let sh = send_client_hello_probe(addr, pkt).await?;
     if sh.version != expected_ver {
         return None;
@@ -3552,8 +4478,16 @@ async fn probe_cipher_order_enforced(
 }
 
 /// Probe individual NamedGroup (Elliptic Curve or Post-Quantum Hybrid KEM) support
-async fn probe_named_group(addr: SocketAddr, host: &str, group_id: u16, is_pq_kem: bool, try_tls12: bool) -> bool {
-    let sigs: [u16; 8] = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0807];
+async fn probe_named_group(
+    addr: SocketAddr,
+    host: &str,
+    group_id: u16,
+    is_pq_kem: bool,
+    try_tls12: bool,
+) -> bool {
+    let sigs: [u16; 8] = [
+        0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0807,
+    ];
     // 1. TLS 1.3 empty-key-share HelloRetryRequest probe
     let pkt13 = build_custom_client_hello(
         Some(host),
@@ -3641,7 +4575,9 @@ fn verify_pq_signature(
         0x091a => slh_dsa_verify::<slh_dsa::Shake192f>(public_key, message, signature),
         0x091b => slh_dsa_verify::<slh_dsa::Shake256s>(public_key, message, signature),
         0x091c => slh_dsa_verify::<slh_dsa::Shake256f>(public_key, message, signature),
-        _ => Err(format!("not a post-quantum signature scheme: 0x{scheme:04x}")),
+        _ => Err(format!(
+            "not a post-quantum signature scheme: 0x{scheme:04x}"
+        )),
     }
 }
 
@@ -3751,7 +4687,7 @@ impl rustls::client::danger::ServerCertVerifier for SignatureProofVerifier {
                     ));
                 }
             };
-            match verify_pq_signature(scheme, msg, &spki, dss.signature().as_ref()) {
+            match verify_pq_signature(scheme, msg, &spki, dss.signature()) {
                 Ok(()) => {
                     p.signature_verified = true;
                     return Ok(rustls::client::danger::HandshakeSignatureValid::assertion());
@@ -3862,9 +4798,13 @@ pub(crate) async fn probe_verified_signature(
 /// For TLS 1.3, decrypts the server's handshake flight and verifies `CertificateVerify`
 /// actually negotiated/presented `sig_id` rather than trusting a ServerHello fallback.
 async fn probe_sig_scheme(addr: SocketAddr, host: &str, sig_id: u16, tls13: bool) -> bool {
-    if tls13 { return probe_verified_signature(addr, host, sig_id).await.outcome == "verified"; }
+    if tls13 {
+        return probe_verified_signature(addr, host, sig_id).await.outcome == "verified";
+    }
     let groups: [u16; 4] = [0x001d, 0x0017, 0x0018, 0x0019];
-    let ciphers: &[u16] = &[0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc027, 0xc028, 0xc013, 0x009c, 0x002f];
+    let ciphers: &[u16] = &[
+        0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc027, 0xc028, 0xc013, 0x009c, 0x002f,
+    ];
     let pkt = build_custom_client_hello(
         Some(host),
         0x0301,
@@ -3991,7 +4931,10 @@ async fn probe_ccs_injection_vulnerable(addr: SocketAddr, host: &str) -> Option<
         }
         None
     };
-    timeout(Duration::from_millis(6000), fut).await.ok().flatten()
+    timeout(Duration::from_millis(6000), fut)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Probe RFC 7507 `TLS_FALLBACK_SCSV` (`0x5600`) downgrade protection
@@ -4047,7 +4990,9 @@ async fn probe_common_name_without_sni(addr: SocketAddr) -> String {
     {
         Ok(b) => b
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(AcceptAnyCertVerifier { ocsp_len: ocsp_dummy }))
+            .with_custom_certificate_verifier(Arc::new(AcceptAnyCertVerifier {
+                ocsp_len: ocsp_dummy,
+            }))
             .with_no_client_auth(),
         Err(_) => return String::new(),
     };
@@ -4123,7 +5068,10 @@ async fn send_dns_udp_query(ns: SocketAddr, query: &[u8]) -> Option<Vec<u8>> {
         let (n, _) = sock.recv_from(&mut buf).await.ok()?;
         Some(buf[..n].to_vec())
     };
-    timeout(Duration::from_millis(1400), fut).await.ok().flatten()
+    timeout(Duration::from_millis(1400), fut)
+        .await
+        .ok()
+        .flatten()
 }
 
 /// Pure-Rust DNS CAA (RFC 8659 TYPE 257) resolver across host & parent domain
@@ -4256,7 +5204,11 @@ fn skip_dns_name(pkt: &[u8], mut pos: usize) -> Option<usize> {
             return Some(pos + 1);
         }
         if (len & 0xc0) == 0xc0 {
-            return if pos + 2 <= pkt.len() { Some(pos + 2) } else { None };
+            return if pos + 2 <= pkt.len() {
+                Some(pos + 2)
+            } else {
+                None
+            };
         }
         pos += 1 + (len as usize);
     }
@@ -4326,7 +5278,11 @@ async fn probe_dns_tlsa(host: &str, port: u16) -> Vec<String> {
     let qname = format!("_{}._tcp.{}", port, host.trim_end_matches('.'));
     query_dns_udp_first(&qname, 52, |resp| {
         let records = parse_dns_tlsa_response(resp);
-        if records.is_empty() { None } else { Some(records) }
+        if records.is_empty() {
+            None
+        } else {
+            Some(records)
+        }
     })
     .await
     .unwrap_or_default()
@@ -4390,7 +5346,13 @@ fn parse_dns_tlsa_response(pkt: &[u8]) -> Vec<String> {
             }
             out.push(format!(
                 "{} {} {} {} ({}/{}/{})",
-                usage, selector, matching_type, hex_prefix, usage_label, selector_label, match_label
+                usage,
+                selector,
+                matching_type,
+                hex_prefix,
+                usage_label,
+                selector_label,
+                match_label
             ));
         }
         pos += rdlen;
@@ -4401,7 +5363,11 @@ fn parse_dns_tlsa_response(pkt: &[u8]) -> Vec<String> {
 async fn probe_dns_txt(qname: &str) -> Vec<String> {
     query_dns_udp_first(qname, 16, |resp| {
         let records = parse_dns_txt_response(resp);
-        if records.is_empty() { None } else { Some(records) }
+        if records.is_empty() {
+            None
+        } else {
+            Some(records)
+        }
     })
     .await
     .unwrap_or_default()
@@ -4478,10 +5444,8 @@ async fn probe_mta_sts_and_tlsrpt(host: &str) -> Option<String> {
     let mta_sts_qname = format!("_mta-sts.{}", clean_host);
     let tlsrpt_qname = format!("_smtp._tls.{}", clean_host);
 
-    let (mta_sts_txts, tlsrpt_txts) = tokio::join!(
-        probe_dns_txt(&mta_sts_qname),
-        probe_dns_txt(&tlsrpt_qname),
-    );
+    let (mta_sts_txts, tlsrpt_txts) =
+        tokio::join!(probe_dns_txt(&mta_sts_qname), probe_dns_txt(&tlsrpt_qname),);
 
     let mta_sts_rec = mta_sts_txts
         .iter()
@@ -4539,7 +5503,12 @@ fn der_len_bytes(len: usize) -> Vec<u8> {
     } else if len <= 0xffff {
         vec![0x82, (len >> 8) as u8, (len & 0xff) as u8]
     } else {
-        vec![0x83, (len >> 16) as u8, ((len >> 8) & 0xff) as u8, (len & 0xff) as u8]
+        vec![
+            0x83,
+            (len >> 16) as u8,
+            ((len >> 8) & 0xff) as u8,
+            (len & 0xff) as u8,
+        ]
     }
 }
 
@@ -4603,7 +5572,9 @@ fn build_ocsp_request_der(leaf_der: &[u8], issuer_der: &[u8]) -> Result<Vec<u8>,
     let issuer_key_hash = sha1_digest(issuer.public_key().subject_public_key.data.as_ref());
 
     // SHA-1 AlgorithmIdentifier (OID 1.3.14.3.2.26 + NULL)
-    let sha1_alg_id: [u8; 11] = [0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00];
+    let sha1_alg_id: [u8; 11] = [
+        0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00,
+    ];
     let mut cert_id_body = Vec::new();
     cert_id_body.extend_from_slice(&sha1_alg_id);
     cert_id_body.extend_from_slice(&der_wrap(0x04, &issuer_name_hash));
@@ -4649,7 +5620,8 @@ fn parse_ocsp_response_der(der: &[u8]) -> Result<String, String> {
     if oid_tag != 0x06 {
         return Err("Invalid responseType OID".into());
     }
-    let (oct_tag, basic_der, _) = read_der_tlv(rb_rest).ok_or("Missing BasicOCSPResponse OCTET STRING")?;
+    let (oct_tag, basic_der, _) =
+        read_der_tlv(rb_rest).ok_or("Missing BasicOCSPResponse OCTET STRING")?;
     if oct_tag != 0x04 {
         return Err("Invalid BasicOCSPResponse OCTET STRING".into());
     }
@@ -4674,7 +5646,8 @@ fn parse_ocsp_response_der(der: &[u8]) -> Result<String, String> {
     // producedAt (GeneralizedTime)
     let (_, _, after_produced) = read_der_tlv(cur_rest).ok_or("Missing producedAt")?;
     // responses (SEQUENCE OF SingleResponse)
-    let (resps_tag, resps_seq, _) = read_der_tlv(after_produced).ok_or("Missing responses SEQUENCE")?;
+    let (resps_tag, resps_seq, _) =
+        read_der_tlv(after_produced).ok_or("Missing responses SEQUENCE")?;
     if resps_tag != 0x30 {
         return Err("responses is not a SEQUENCE".into());
     }
@@ -4698,12 +5671,18 @@ fn parse_ocsp_response_der(der: &[u8]) -> Result<String, String> {
 
 /// Live OCSP revocation check over HTTP POST (4s timeout) using leaf + issuer DER certificates.
 async fn probe_live_ocsp(certs_der: &[Vec<u8>], ocsp_urls: &[String]) -> (String, Option<String>) {
-    let url = match ocsp_urls.iter().find(|u| u.starts_with("http://") || u.starts_with("https://")) {
+    let url = match ocsp_urls
+        .iter()
+        .find(|u| u.starts_with("http://") || u.starts_with("https://"))
+    {
         Some(u) => u.clone(),
         None => return ("Not available (no OCSP URI in cert)".into(), None),
     };
     if certs_der.len() < 2 {
-        return ("Skipped (issuer certificate not in chain)".into(), Some(url));
+        return (
+            "Skipped (issuer certificate not in chain)".into(),
+            Some(url),
+        );
     }
     let req_der = match build_ocsp_request_der(&certs_der[0], &certs_der[1]) {
         Ok(b) => b,
@@ -4791,7 +5770,10 @@ async fn probe_crl_revocation(crl_urls: &[String], leaf_serial_bytes: &[u8]) -> 
             Ok(r) if r.status().is_success() => r,
             _ => continue,
         };
-        if resp.content_length().is_some_and(|len| len as usize > MAX_CRL_BYTES) {
+        if resp
+            .content_length()
+            .is_some_and(|len| len as usize > MAX_CRL_BYTES)
+        {
             continue;
         }
         let mut body = Vec::new();
@@ -4905,7 +5887,9 @@ async fn probe_dhe_prime_bits(addr: SocketAddr, host: &str) -> Option<(String, u
         extensions.extend_from_slice(&name_len.to_be_bytes());
         extensions.extend_from_slice(host_bytes);
     }
-    let sigs: [u16; 8] = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0201, 0x0203];
+    let sigs: [u16; 8] = [
+        0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0201, 0x0203,
+    ];
     extensions.extend_from_slice(&0x000du16.to_be_bytes());
     extensions.extend_from_slice(&((sigs.len() * 2 + 2) as u16).to_be_bytes());
     extensions.extend_from_slice(&((sigs.len() * 2) as u16).to_be_bytes());
@@ -4929,7 +5913,11 @@ async fn probe_dhe_prime_bits(addr: SocketAddr, host: &str) -> Option<(String, u
     let mut hs = Vec::with_capacity(4 + body.len());
     hs.push(0x01);
     let blen = body.len() as u32;
-    hs.extend_from_slice(&[((blen >> 16) & 0xff) as u8, ((blen >> 8) & 0xff) as u8, (blen & 0xff) as u8]);
+    hs.extend_from_slice(&[
+        ((blen >> 16) & 0xff) as u8,
+        ((blen >> 8) & 0xff) as u8,
+        (blen & 0xff) as u8,
+    ]);
     hs.extend_from_slice(&body);
 
     let mut rec = Vec::with_capacity(5 + hs.len());
@@ -4973,7 +5961,10 @@ async fn probe_dhe_prime_bits(addr: SocketAddr, host: &str) -> Option<(String, u
                 if mtype == 0x02 && mbody.len() >= 38 {
                     let sid_len = mbody[34] as usize;
                     if mbody.len() >= 35 + sid_len + 2 {
-                        selected_cipher = Some(u16::from_be_bytes([mbody[35 + sid_len], mbody[35 + sid_len + 1]]));
+                        selected_cipher = Some(u16::from_be_bytes([
+                            mbody[35 + sid_len],
+                            mbody[35 + sid_len + 1],
+                        ]));
                     }
                 } else if mtype == 0x0c && mbody.len() >= 4 {
                     let p_len = u16::from_be_bytes([mbody[0], mbody[1]]) as usize;
@@ -4988,7 +5979,9 @@ async fn probe_dhe_prime_bits(addr: SocketAddr, host: &str) -> Option<(String, u
                         } else {
                             (trimmed.len() - 1) * 8 + (8 - trimmed[0].leading_zeros() as usize)
                         };
-                        let cname = selected_cipher.map(cipher_name).unwrap_or_else(|| "TLS_DHE_*".into());
+                        let cname = selected_cipher
+                            .map(cipher_name)
+                            .unwrap_or_else(|| "TLS_DHE_*".into());
                         return Some((cname, bits));
                     }
                 } else if mtype == 0x0e {
@@ -5000,7 +5993,10 @@ async fn probe_dhe_prime_bits(addr: SocketAddr, host: &str) -> Option<(String, u
         None
     };
 
-    timeout(Duration::from_millis(6000), fut).await.ok().flatten()
+    timeout(Duration::from_millis(6000), fut)
+        .await
+        .ok()
+        .flatten()
 }
 
 fn sslv2_cipher_name(id: [u8; 3]) -> String {
@@ -5076,7 +6072,7 @@ fn parse_sslv2_payload(payload: &[u8]) -> Sslv2Message {
             if server_version != SSL2_PROTOCOL_VERSION {
                 return Sslv2Message::Malformed("server_version is not SSL 2.0 (0x0002)");
             }
-            if cipher_specs_len % 3 != 0 {
+            if !cipher_specs_len.is_multiple_of(3) {
                 return Sslv2Message::Malformed("cipher_specs_len is not a multiple of 3 bytes");
             }
             // Hickman draft: "If the SESSION-ID-HIT flag is non-zero then the
@@ -5135,7 +6131,11 @@ fn parse_sslv2_payload(payload: &[u8]) -> Sslv2Message {
             let mut ciphers = Vec::with_capacity(cipher_specs_len / 3);
             let mut pos = specs_start;
             while pos + 3 <= specs_end {
-                ciphers.push(sslv2_cipher_name([payload[pos], payload[pos + 1], payload[pos + 2]]));
+                ciphers.push(sslv2_cipher_name([
+                    payload[pos],
+                    payload[pos + 1],
+                    payload[pos + 2],
+                ]));
                 pos += 3;
             }
             Sslv2Message::ServerHello(ciphers)
@@ -5214,6 +6214,7 @@ fn parse_sslv2_record(record: &[u8]) -> Sslv2Message {
 /// Back-compat wrapper kept for the existing unit test and any other `Option`-based caller:
 /// `Some(ciphers)` only for a fully valid, complete SERVER-HELLO: an ERROR message or a
 /// malformed/incomplete record are both `None`, matching the original contract.
+#[cfg(test)]
 fn parse_sslv2_server_hello(record: &[u8]) -> Option<Vec<String>> {
     match parse_sslv2_record(record) {
         Sslv2Message::ServerHello(ciphers) => Some(ciphers),
@@ -5257,12 +6258,25 @@ async fn read_accumulate(
     while got.len() < want {
         let chunk_len = (want - got.len()).min(buf.len());
         match stream.read(&mut buf[..chunk_len]).await {
-            Ok(0) => return (got, Err("connection closed (EOF) before the full message arrived")),
+            Ok(0) => {
+                return (
+                    got,
+                    Err("connection closed (EOF) before the full message arrived"),
+                )
+            }
             Ok(n) => got.extend_from_slice(&buf[..n]),
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                return (got, Err("connection closed (EOF) before the full message arrived"));
+                return (
+                    got,
+                    Err("connection closed (EOF) before the full message arrived"),
+                );
             }
-            Err(_) => return (got, Err("transport read error before the full message arrived")),
+            Err(_) => {
+                return (
+                    got,
+                    Err("transport read error before the full message arrived"),
+                )
+            }
         }
     }
     (got, Ok(()))
@@ -5297,7 +6311,7 @@ async fn probe_sslv2(addr: SocketAddr) -> Sslv2ProbeOutcome {
 async fn probe_sslv2_with_deadline(addr: SocketAddr, deadline: Duration) -> Sslv2ProbeOutcome {
     let pkt: [u8; 48] = [
         0x80, 0x2e, // SSLv2 record length = 46
-        0x01,       // CLIENT-HELLO
+        0x01, // CLIENT-HELLO
         0x00, 0x02, // SSL 2.0
         0x00, 0x15, // cipher_specs_length = 21 (7 * 3B)
         0x00, 0x00, // session_id_length = 0
@@ -5309,8 +6323,8 @@ async fn probe_sslv2_with_deadline(addr: SocketAddr, deadline: Duration) -> Sslv
         0x05, 0x00, 0x80, // SSL2_IDEA_128_CBC_WITH_MD5
         0x06, 0x00, 0x40, // SSL2_DES_64_CBC_WITH_MD5
         0x07, 0x00, 0xc0, // SSL2_DES_192_EDE3_CBC_WITH_MD5
-        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
-        0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00,
+        0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+        0x00,
     ];
     let fut = async {
         let mut stream = match connect_tls_transport(addr).await {
@@ -5341,7 +6355,8 @@ async fn probe_sslv2_with_deadline(addr: SocketAddr, deadline: Duration) -> Sslv
                     "incomplete TLS-record-like header: {reason}"
                 ));
             }
-            let (version_major, version_minor, len_hi, len_lo) = (rest[0], rest[1], rest[2], rest[3]);
+            let (version_major, version_minor, len_hi, len_lo) =
+                (rest[0], rest[1], rest[2], rest[3]);
             if version_major == 3 && version_minor <= 4 {
                 let body_len = ((len_hi as usize) << 8) | (len_lo as usize);
                 if body_len <= 16384 {
@@ -5354,7 +6369,9 @@ async fn probe_sslv2_with_deadline(addr: SocketAddr, deadline: Duration) -> Sslv
                     if first_byte == 21 && body_len == 2 {
                         let (level, description) = (body[0], body[1]);
                         let recognized = level == TLS_ALERT_LEVEL_FATAL
-                            && SSLV2_REJECTION_FATAL_ALERTS.iter().any(|(d, _)| *d == description);
+                            && SSLV2_REJECTION_FATAL_ALERTS
+                                .iter()
+                                .any(|(d, _)| *d == description);
                         if recognized {
                             let name = SSLV2_REJECTION_FATAL_ALERTS
                                 .iter()
@@ -5649,7 +6666,11 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
         .map(|s| s.trim().to_string());
 
     let mut final_code = initial_code;
-    let mut final_reason = first_resp.status().canonical_reason().unwrap_or("").to_string();
+    let mut final_reason = first_resp
+        .status()
+        .canonical_reason()
+        .unwrap_or("")
+        .to_string();
     let mut final_headers = first_resp.headers().clone();
     let mut tested_path = "/".to_string();
     // The URL whose response headers are actually used for the compression (BREACH) decision.
@@ -5658,13 +6679,19 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
 
     // If root redirects to a same-host path (like `/` -> `/liff`), inspect final page headers too!
     if (300..400).contains(&initial_code) {
-        if let Some(loc) = first_resp.headers().get("location").and_then(|v| v.to_str().ok()) {
+        if let Some(loc) = first_resp
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+        {
             let next_url = if loc.starts_with('/') {
                 tested_path = loc.to_string();
                 Some(format!("{}{}", base_url, loc))
             } else if loc.starts_with(&base_url) {
                 tested_path = loc.trim_start_matches(&base_url).to_string();
-                if tested_path.is_empty() { tested_path = "/".into(); }
+                if tested_path.is_empty() {
+                    tested_path = "/".into();
+                }
                 Some(loc.to_string())
             } else {
                 None
@@ -5714,7 +6741,8 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
         let (status, note) = match max_age {
             Some(0) => (
                 "insecure".to_string(),
-                "HSTS max-age=0 explicitly disables Strict-Transport-Security protection.".to_string(),
+                "HSTS max-age=0 explicitly disables Strict-Transport-Security protection."
+                    .to_string(),
             ),
             Some(secs) if secs < 15_552_000 => (
                 "warning".to_string(),
@@ -5729,13 +6757,22 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
                     "HSTS enforced for {} days (={}s){}{}.",
                     secs / 86400,
                     secs,
-                    if include_subdomains { " · includeSubDomains" } else { "" },
-                    if preload { " · preload" } else { " · not marked for preload" }
+                    if include_subdomains {
+                        " · includeSubDomains"
+                    } else {
+                        ""
+                    },
+                    if preload {
+                        " · preload"
+                    } else {
+                        " · not marked for preload"
+                    }
                 ),
             ),
             None => (
                 "warning".to_string(),
-                "Strict-Transport-Security header present but missing valid max-age directive.".to_string(),
+                "Strict-Transport-Security header present but missing valid max-age directive."
+                    .to_string(),
             ),
         };
 
@@ -5752,7 +6789,10 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
         }
     } else {
         let redir_hint = if (300..400).contains(&initial_code) {
-            format!(" (HTTP {} redirect response did not include Strict-Transport-Security)", initial_code)
+            format!(
+                " (HTTP {} redirect response did not include Strict-Transport-Security)",
+                initial_code
+            )
         } else {
             format!(" (HTTP {} response)", final_code)
         };
@@ -5765,7 +6805,10 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
             include_subdomains: false,
             preload: false,
             status: "insecure".into(),
-            note: format!("Missing Strict-Transport-Security (HSTS) header{}.", redir_hint),
+            note: format!(
+                "Missing Strict-Transport-Security (HSTS) header{}.",
+                redir_hint
+            ),
         }
     };
 
@@ -5773,7 +6816,11 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
     summary.push(TlsCheckItem {
         label: "HTTP Status Code".into(),
         value: format!("{} {} ('{}')", final_code, final_reason, tested_path),
-        status: if (200..400).contains(&final_code) { "secure".into() } else { "info".into() },
+        status: if (200..400).contains(&final_code) {
+            "secure".into()
+        } else {
+            "info".into()
+        },
         detail: "HTTP status code returned over HTTPS.".into(),
     });
 
@@ -5783,7 +6830,11 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
             summary.push(TlsCheckItem {
                 label: "HTTP Clock Skew".into(),
                 value: format!("{:+} seconds from local UTC", skew),
-                status: if skew.abs() > 300 { "warning".into() } else { "info".into() },
+                status: if skew.abs() > 300 {
+                    "warning".into()
+                } else {
+                    "info".into()
+                },
                 detail: format!("Server Date header: {}", date_str),
             });
         }
@@ -5817,26 +6868,54 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
         .to_string();
     summary.push(TlsCheckItem {
         label: "Server Banner".into(),
-        value: if server_banner.is_empty() { "Omitted (No Server header)".into() } else { server_banner.clone() },
-        status: if server_banner.chars().any(|c| c.is_ascii_digit()) { "warning".into() } else { "secure".into() },
+        value: if server_banner.is_empty() {
+            "Omitted (No Server header)".into()
+        } else {
+            server_banner.clone()
+        },
+        status: if server_banner.chars().any(|c| c.is_ascii_digit()) {
+            "warning".into()
+        } else {
+            "secure".into()
+        },
         detail: "HTTP Server response header banner.".into(),
     });
 
     let mut app_banners = Vec::new();
-    for k in ["x-powered-by", "x-aspnet-version", "x-generator", "x-runtime"] {
+    for k in [
+        "x-powered-by",
+        "x-aspnet-version",
+        "x-generator",
+        "x-runtime",
+    ] {
         if let Some(v) = final_headers.get(k).and_then(|v| v.to_str().ok()) {
             app_banners.push(format!("{}: {}", k, v.trim()));
         }
     }
     summary.push(TlsCheckItem {
         label: "Application Banner".into(),
-        value: if app_banners.is_empty() { "None (Hidden)".into() } else { app_banners.join(" | ") },
-        status: if app_banners.is_empty() { "secure".into() } else { "warning".into() },
+        value: if app_banners.is_empty() {
+            "None (Hidden)".into()
+        } else {
+            app_banners.join(" | ")
+        },
+        status: if app_banners.is_empty() {
+            "secure".into()
+        } else {
+            "warning".into()
+        },
         detail: "Checks X-Powered-By, X-AspNet-Version, X-Generator, and X-Runtime headers.".into(),
     });
 
     let mut proxy_banners = Vec::new();
-    for k in ["via", "x-cache", "cf-ray", "x-served-by", "x-amz-cf-id", "x-azure-ref"] {
+    for k in [
+        "via",
+        "x-cache",
+        "cf-ray",
+        "x-served-by",
+        "x-amz-cf-id",
+        "x-azure-ref",
+    ] {
         if let Some(v) = final_headers.get(k).and_then(|v| v.to_str().ok()) {
             proxy_banners.push(format!("{}: {}", k, v.trim()));
         }
@@ -5984,31 +7063,32 @@ async fn run_rustls_inspection(
     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let root_store = Arc::new(root_store);
 
-    let build_strict_connector = |prov: Arc<rustls::crypto::CryptoProvider>| -> Result<tokio_rustls::TlsConnector, String> {
-        let webpki_verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-            root_store.clone(),
-            prov.clone(),
-        )
-        .build()
-        .map_err(|e| e.to_string())?;
+    let build_strict_connector =
+        |prov: Arc<rustls::crypto::CryptoProvider>| -> Result<tokio_rustls::TlsConnector, String> {
+            let webpki_verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
+                root_store.clone(),
+                prov.clone(),
+            )
+            .build()
+            .map_err(|e| e.to_string())?;
 
-        let mut cfg = rustls::ClientConfig::builder_with_provider(prov)
-            .with_safe_default_protocol_versions()
-            .map_err(|e| e.to_string())?
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(OcspRecordingWebPkiVerifier {
-                inner: webpki_verifier,
-                ocsp_len: ocsp_len.clone(),
-            }))
-            .with_no_client_auth();
-        let starttls_active = CURRENT_STARTTLS.try_with(|s| *s).unwrap_or(None).is_some();
-        if !starttls_active {
-            cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
-        }
-        cfg.resumption = rustls::client::Resumption::store(ticket_store.clone());
-        cfg.key_log = key_log.clone();
-        Ok(tokio_rustls::TlsConnector::from(Arc::new(cfg)))
-    };
+            let mut cfg = rustls::ClientConfig::builder_with_provider(prov)
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())?
+                .dangerous()
+                .with_custom_certificate_verifier(Arc::new(OcspRecordingWebPkiVerifier {
+                    inner: webpki_verifier,
+                    ocsp_len: ocsp_len.clone(),
+                }))
+                .with_no_client_auth();
+            let starttls_active = CURRENT_STARTTLS.try_with(|s| *s).unwrap_or(None).is_some();
+            if !starttls_active {
+                cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+            }
+            cfg.resumption = rustls::client::Resumption::store(ticket_store.clone());
+            cfg.key_log = key_log.clone();
+            Ok(tokio_rustls::TlsConnector::from(Arc::new(cfg)))
+        };
 
     let starttls_active = CURRENT_STARTTLS.try_with(|s| *s).unwrap_or(None).is_some();
 
@@ -6042,7 +7122,9 @@ async fn run_rustls_inspection(
             // automatically retry once with the classical ring provider.
             match pqc_attempt {
                 Ok(Ok(stream)) => Ok(Ok(stream)),
-                Ok(Err(ref e)) if e.contains("certificate") || e.contains("Certificate") => pqc_attempt,
+                Ok(Err(ref e)) if e.contains("certificate") || e.contains("Certificate") => {
+                    pqc_attempt
+                }
                 _ => {
                     if let Ok(mut guard) = strict_recorded.lock() {
                         guard.clear();
@@ -6072,7 +7154,10 @@ async fn run_rustls_inspection(
                 })
                 .await;
             } else if tls_stream.get_ref().1.alpn_protocol() != Some(b"h2") {
-                let req = format!("HEAD / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", host);
+                let req = format!(
+                    "HEAD / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                    host
+                );
                 let _ = timeout(Duration::from_millis(900), async {
                     let _ = tls_stream.write_all(req.as_bytes()).await;
                     let mut tmp = [0u8; 64];
@@ -6083,7 +7168,9 @@ async fn run_rustls_inspection(
                 // On h2, send HTTP/2 client connection preface + empty SETTINGS so server flushes NewSessionTicket
                 let _ = timeout(Duration::from_millis(900), async {
                     let _ = tls_stream
-                        .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")
+                        .write_all(
+                            b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00",
+                        )
                         .await;
                     let mut tmp = [0u8; 64];
                     let _ = tls_stream.read(&mut tmp).await;
@@ -6117,12 +7204,7 @@ async fn run_rustls_inspection(
                 .lock()
                 .ok()
                 .and_then(|bytes| {
-                    extract_new_session_ticket_info(
-                        &bytes,
-                        &protocol,
-                        &cipher,
-                        secret_0.as_deref(),
-                    )
+                    extract_new_session_ticket_info(&bytes, &protocol, &cipher, secret_0.as_deref())
                 })
                 .unwrap_or((0, None));
 
@@ -6189,7 +7271,10 @@ async fn run_rustls_inspection(
                 .await;
             } else {
                 let _ = timeout(Duration::from_millis(700), async {
-                    let req = format!("HEAD / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", host);
+                    let req = format!(
+                        "HEAD / HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+                        host
+                    );
                     let _ = fallback.write_all(req.as_bytes()).await;
                     let mut tmp = [0u8; 64];
                     let _ = fallback.read(&mut tmp).await;
@@ -6223,12 +7308,7 @@ async fn run_rustls_inspection(
                 .lock()
                 .ok()
                 .and_then(|bytes| {
-                    extract_new_session_ticket_info(
-                        &bytes,
-                        &protocol,
-                        &cipher,
-                        secret_0.as_deref(),
-                    )
+                    extract_new_session_ticket_info(&bytes, &protocol, &cipher, secret_0.as_deref())
                 })
                 .unwrap_or((0, None));
 
@@ -6285,12 +7365,10 @@ async fn probe_cert_chain_with_schemes(
     let root_store = Arc::new(root_store);
 
     let ocsp_len = Arc::new(AtomicUsize::new(0));
-    let webpki_verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
-        root_store,
-        provider.clone(),
-    )
-    .build()
-    .ok()?;
+    let webpki_verifier =
+        rustls::client::WebPkiServerVerifier::builder_with_provider(root_store, provider.clone())
+            .build()
+            .ok()?;
 
     let strict_verifier = Arc::new(SigSchemeFilteredVerifier {
         inner: Arc::new(OcspRecordingWebPkiVerifier {
@@ -6328,9 +7406,16 @@ async fn probe_cert_chain_with_schemes(
                 .peer_certificates()
                 .map(|list| list.iter().map(|c| c.as_ref().to_vec()).collect())
                 .unwrap_or_default();
-            return Some((certs_der, true, String::new(), ocsp_len.load(Ordering::Relaxed) > 0));
+            Some((
+                certs_der,
+                true,
+                String::new(),
+                ocsp_len.load(Ordering::Relaxed) > 0,
+            ))
         }
-        Ok(Err(strict_err)) if strict_err.contains("certificate") || strict_err.contains("Certificate") => {
+        Ok(Err(strict_err))
+            if strict_err.contains("certificate") || strict_err.contains("Certificate") =>
+        {
             let insecure_verifier = Arc::new(SigSchemeFilteredVerifier {
                 inner: Arc::new(AcceptAnyCertVerifier {
                     ocsp_len: ocsp_len.clone(),
@@ -6361,7 +7446,12 @@ async fn probe_cert_chain_with_schemes(
                     .peer_certificates()
                     .map(|list| list.iter().map(|c| c.as_ref().to_vec()).collect())
                     .unwrap_or_default();
-                return Some((certs_der, false, strict_err, ocsp_len.load(Ordering::Relaxed) > 0));
+                return Some((
+                    certs_der,
+                    false,
+                    strict_err,
+                    ocsp_len.load(Ordering::Relaxed) > 0,
+                ));
             }
             None
         }
@@ -6425,7 +7515,11 @@ fn extract_key_info(cert: &X509Certificate) -> (String, usize, Option<u64>) {
             for &b in rsa.exponent.iter().take(8) {
                 exp = (exp << 8) | (b as u64);
             }
-            ("RSA".into(), rsa.key_size(), if exp > 0 { Some(exp) } else { None })
+            (
+                "RSA".into(),
+                rsa.key_size(),
+                if exp > 0 { Some(exp) } else { None },
+            )
         }
         Ok(PublicKey::EC(ec)) => ("ECDSA".into(), ec.key_size(), None),
         Ok(PublicKey::DSA(y)) => ("DSA".into(), y.len() * 8, None),
@@ -6630,7 +7724,14 @@ fn parse_certificate_chain(
                                 }
                                 sans.push(format!(
                                     "{:x}:{:x}:{:x}:{:x}:{:x}:{:x}:{:x}:{:x}",
-                                    segs[0], segs[1], segs[2], segs[3], segs[4], segs[5], segs[6], segs[7]
+                                    segs[0],
+                                    segs[1],
+                                    segs[2],
+                                    segs[3],
+                                    segs[4],
+                                    segs[5],
+                                    segs[6],
+                                    segs[7]
                                 ));
                             }
                         }
@@ -6640,8 +7741,11 @@ fn parse_certificate_chain(
             }
 
             let h_norm = host.trim_end_matches('.').to_lowercase();
-            let exact_san = sans.iter().any(|p| p.trim_end_matches('.').to_lowercase() == h_norm);
-            let san_match = !sans.is_empty() && sans.iter().any(|p| hostname_matches_pattern(host, p));
+            let exact_san = sans
+                .iter()
+                .any(|p| p.trim_end_matches('.').to_lowercase() == h_norm);
+            let san_match =
+                !sans.is_empty() && sans.iter().any(|p| hostname_matches_pattern(host, p));
             let wildcard_trust = san_match && !exact_san;
             let hostname_match = if !sans.is_empty() {
                 san_match
@@ -6653,22 +7757,44 @@ fn parse_certificate_chain(
             let mut key_usage = Vec::new();
             if let Ok(Some(ku)) = cert.key_usage() {
                 let v = ku.value;
-                if v.digital_signature() { key_usage.push("Digital Signature".into()); }
-                if v.key_encipherment() { key_usage.push("Key Encipherment".into()); }
-                if v.data_encipherment() { key_usage.push("Data Encipherment".into()); }
-                if v.key_agreement() { key_usage.push("Key Agreement".into()); }
-                if v.key_cert_sign() { key_usage.push("Certificate Sign".into()); }
-                if v.crl_sign() { key_usage.push("CRL Sign".into()); }
+                if v.digital_signature() {
+                    key_usage.push("Digital Signature".into());
+                }
+                if v.key_encipherment() {
+                    key_usage.push("Key Encipherment".into());
+                }
+                if v.data_encipherment() {
+                    key_usage.push("Data Encipherment".into());
+                }
+                if v.key_agreement() {
+                    key_usage.push("Key Agreement".into());
+                }
+                if v.key_cert_sign() {
+                    key_usage.push("Certificate Sign".into());
+                }
+                if v.crl_sign() {
+                    key_usage.push("CRL Sign".into());
+                }
             }
 
             let mut ext_key_usage = Vec::new();
             if let Ok(Some(eku)) = cert.extended_key_usage() {
                 let v = eku.value;
-                if v.server_auth { ext_key_usage.push("TLS Web Server Authentication".into()); }
-                if v.client_auth { ext_key_usage.push("TLS Web Client Authentication".into()); }
-                if v.code_signing { ext_key_usage.push("Code Signing".into()); }
-                if v.email_protection { ext_key_usage.push("E-mail Protection".into()); }
-                if v.ocsp_signing { ext_key_usage.push("OCSP Signing".into()); }
+                if v.server_auth {
+                    ext_key_usage.push("TLS Web Server Authentication".into());
+                }
+                if v.client_auth {
+                    ext_key_usage.push("TLS Web Client Authentication".into());
+                }
+                if v.code_signing {
+                    ext_key_usage.push("Code Signing".into());
+                }
+                if v.email_protection {
+                    ext_key_usage.push("E-mail Protection".into());
+                }
+                if v.ocsp_signing {
+                    ext_key_usage.push("OCSP Signing".into());
+                }
             }
 
             // CRL Distribution Points, AIA (OCSP & CA Issuers), EV Policy, SCT Count, Must-Staple
@@ -6687,7 +7813,12 @@ fn parse_certificate_chain(
                     }
                     "1.3.6.1.5.5.7.1.24" => {
                         // TLS Feature extension (RFC 7633): 0x05 = status_request (OCSP Must-Staple)
-                        if ext.value.windows(2).any(|w| w == [0x02, 0x01] || w == [0x01, 0x05]) || ext.value.contains(&0x05) {
+                        if ext
+                            .value
+                            .windows(2)
+                            .any(|w| w == [0x02, 0x01] || w == [0x01, 0x05])
+                            || ext.value.contains(&0x05)
+                        {
                             must_staple = true;
                         }
                     }
@@ -6696,7 +7827,9 @@ fn parse_certificate_chain(
                 match ext.parsed_extension() {
                     ParsedExtension::CRLDistributionPoints(cdp) => {
                         for pt in &cdp.points {
-                            if let Some(DistributionPointName::FullName(gns)) = &pt.distribution_point {
+                            if let Some(DistributionPointName::FullName(gns)) =
+                                &pt.distribution_point
+                            {
                                 for gn in gns {
                                     if let GeneralName::URI(u) = gn {
                                         crl_urls.push(u.to_string());
@@ -6845,49 +7978,305 @@ fn build_client_simulations(
     server_pref_12: bool,
 ) -> Vec<TlsClientSimItem> {
     let modern_13_12: &[u16] = &[
-        0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035,
+        0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc014,
+        0x009c, 0x009d, 0x002f, 0x0035,
     ];
     let specs: &[ClientSimSpec] = &[
-        ClientSimSpec { id: "android_70", label: "Android 7.0 (Nougat)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02b, 0xc02c, 0xcca9, 0xc02f, 0xc030, 0xcca8, 0xc009, 0xc00a, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "android_81", label: "Android 8.1 (Oreo)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "android_90", label: "Android 9.0 (Pie)", protos: &[0x0304, 0x0303, 0x0302, 0x0301], ciphers: modern_13_12 },
-        ClientSimSpec { id: "android_11_12", label: "Android 11 / 12", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "android_15", label: "Android 13 / 14 / 15", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "android_60", label: "Android 6.0 (Marshmallow)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc009, 0xc00a, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "android_x", label: "Android X (legacy/no-SNI client)", protos: &[0x0301], ciphers: &[0xc013, 0xc014, 0xc009, 0xc00a, 0x002f, 0x0035, 0x000a] },
-        ClientSimSpec { id: "chrome_101_win10", label: "Chrome 101 (Win 10)", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "chrome_79_win10", label: "Chrome 79 (Win 10)", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "chromium_137_win11", label: "Chrome / Chromium 137 (Win 11)", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "firefox_100_win10", label: "Firefox 100 (Win 10)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a, 0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "firefox_137_win11", label: "Firefox 137 (Win 11)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a, 0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "thunderbird_919", label: "Thunderbird 91.9 (ESR)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a, 0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
+        ClientSimSpec {
+            id: "android_70",
+            label: "Android 7.0 (Nougat)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc02b, 0xc02c, 0xcca9, 0xc02f, 0xc030, 0xcca8, 0xc009, 0xc00a, 0xc013, 0xc014,
+                0x009c, 0x009d, 0x002f, 0x0035,
+            ],
+        },
+        ClientSimSpec {
+            id: "android_81",
+            label: "Android 8.1 (Oreo)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc014, 0x009c, 0x009d,
+                0x002f, 0x0035,
+            ],
+        },
+        ClientSimSpec {
+            id: "android_90",
+            label: "Android 9.0 (Pie)",
+            protos: &[0x0304, 0x0303, 0x0302, 0x0301],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "android_11_12",
+            label: "Android 11 / 12",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "android_15",
+            label: "Android 13 / 14 / 15",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "android_60",
+            label: "Android 6.0 (Marshmallow)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc02b, 0xc02f, 0xc02c, 0xc030, 0xc009, 0xc00a, 0xc013, 0xc014, 0x009c, 0x009d,
+                0x002f, 0x0035,
+            ],
+        },
+        ClientSimSpec {
+            id: "android_x",
+            label: "Android X (legacy/no-SNI client)",
+            protos: &[0x0301],
+            ciphers: &[0xc013, 0xc014, 0xc009, 0xc00a, 0x002f, 0x0035, 0x000a],
+        },
+        ClientSimSpec {
+            id: "chrome_101_win10",
+            label: "Chrome 101 (Win 10)",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "chrome_79_win10",
+            label: "Chrome 79 (Win 10)",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "chromium_137_win11",
+            label: "Chrome / Chromium 137 (Win 11)",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "firefox_100_win10",
+            label: "Firefox 100 (Win 10)",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a,
+                0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035,
+            ],
+        },
+        ClientSimSpec {
+            id: "firefox_137_win11",
+            label: "Firefox 137 (Win 11)",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a,
+                0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035,
+            ],
+        },
+        ClientSimSpec {
+            id: "thunderbird_919",
+            label: "Thunderbird 91.9 (ESR)",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a,
+                0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035,
+            ],
+        },
         // IE 8 on Windows 7 enables Schannel ECDHE (TLS_ECDHE_RSA_WITH_AES_128/256_CBC_SHA)
         // ahead of the static-RSA suites; omitting 0xc013/0xc014 modelled a cipher list no IE 8
         // build ships and mis-predicted TLS_RSA_WITH_AES_128_CBC_SHA instead of the ECDHE suite.
-        ClientSimSpec { id: "ie_8_win7", label: "IE 8 (Win 7)", protos: &[0x0301], ciphers: &[0xc013, 0xc014, 0x002f, 0x0035, 0x000a, 0x0005, 0x0004] },
-        ClientSimSpec { id: "ie_11_win7", label: "IE 11 (Win 7)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f, 0xc02c, 0xc02b, 0xc024, 0xc023, 0xc00a, 0xc009, 0x000a] },
-        ClientSimSpec { id: "ie_11_win81", label: "IE 11 (Win 8.1)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f, 0xc02c, 0xc02b, 0xc024, 0xc023, 0xc00a, 0xc009, 0x000a] },
-        ClientSimSpec { id: "ie_11_winphone81", label: "IE 11 (WinPhone 8.1)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc027, 0xc014, 0xc013, 0x003c, 0x0035, 0x002f, 0xc02b, 0xc023, 0xc00a, 0xc009, 0x000a] },
-        ClientSimSpec { id: "ie_11_win10", label: "IE 11 (Win 10)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02c, 0xc02b, 0xc030, 0xc02f, 0x009d, 0x009c, 0xc024, 0xc023, 0xc028, 0xc027, 0xc00a, 0xc009, 0xc014, 0xc013, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "edge_15_win10", label: "Edge 15 (Win 10)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02c, 0xc02b, 0xc030, 0xc02f, 0x009d, 0x009c, 0xc024, 0xc023, 0xc028, 0xc027, 0xc00a, 0xc009, 0xc014, 0xc013, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "edge_101_win10", label: "Edge 101 (Win 10)", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "edge_133_win11", label: "Edge 133 (Win 11)", protos: &[0x0304, 0x0303], ciphers: modern_13_12 },
-        ClientSimSpec { id: "safari_121_ios_macos", label: "Safari 12.1 (iOS 12.1.1 / macOS 10.14.4)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1302, 0x1303, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024, 0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "safari_154_macos", label: "Safari 15.4 (macOS 12.3)", protos: &[0x0304, 0x0303, 0x0302, 0x0301], ciphers: &[0x1301, 0x1302, 0x1303, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024, 0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "safari_184_ios_macos", label: "Safari 18.4 (iOS 18.4 / macOS 15.4)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1302, 0x1303, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024, 0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "java_7u25", label: "Java 7u25", protos: &[0x0301], ciphers: &[0xc009, 0xc013, 0x002f, 0xc008, 0xc012, 0x0033, 0x000a, 0x0005, 0x0004] },
-        ClientSimSpec { id: "java_8u442", label: "Java 8u442", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1301, 0xc02c, 0xc02b, 0xc030, 0xc02f, 0x009f, 0x009e, 0xc024, 0xc023, 0xc028, 0xc027, 0x006b, 0x0067] },
-        ClientSimSpec { id: "java_11", label: "Java 11 LTS", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1301, 0x1303, 0xc02c, 0xc02b, 0xc030, 0xc02f, 0xcca9, 0xcca8, 0x009f, 0x009e, 0xc024, 0xc023, 0xc028, 0xc027] },
-        ClientSimSpec { id: "java_17_21", label: "Java 17 / Java 21 LTS", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1301, 0x1303, 0xc02c, 0xc02b, 0xc030, 0xc02f, 0xcca9, 0xcca8, 0x009f, 0x009e, 0xc024, 0xc023, 0xc028, 0xc027] },
-        ClientSimSpec { id: "go_122", label: "Go (crypto/tls)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013, 0xc009, 0xc014, 0xc00a, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "openssl_102e", label: "OpenSSL 1.0.2e", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc030, 0xc02c, 0xc028, 0xc024, 0xc014, 0xc00a, 0x009f, 0x006b, 0x0039, 0x009d, 0x003d, 0x0035, 0xc02f, 0xc02b, 0xc027, 0xc023, 0xc013, 0xc009, 0x009e, 0x0067, 0x0033, 0x009c, 0x003c, 0x002f] },
-        ClientSimSpec { id: "openssl_111d", label: "OpenSSL 1.1.1d", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "openssl_315", label: "OpenSSL 3.1.5", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027] },
-        ClientSimSpec { id: "openssl_350", label: "OpenSSL 3.5 / curl", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027] },
+        ClientSimSpec {
+            id: "ie_8_win7",
+            label: "IE 8 (Win 7)",
+            protos: &[0x0301],
+            ciphers: &[0xc013, 0xc014, 0x002f, 0x0035, 0x000a, 0x0005, 0x0004],
+        },
+        ClientSimSpec {
+            id: "ie_11_win7",
+            label: "IE 11 (Win 7)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f,
+                0xc02c, 0xc02b, 0xc024, 0xc023, 0xc00a, 0xc009, 0x000a,
+            ],
+        },
+        ClientSimSpec {
+            id: "ie_11_win81",
+            label: "IE 11 (Win 8.1)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f,
+                0xc02c, 0xc02b, 0xc024, 0xc023, 0xc00a, 0xc009, 0x000a,
+            ],
+        },
+        ClientSimSpec {
+            id: "ie_11_winphone81",
+            label: "IE 11 (WinPhone 8.1)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc027, 0xc014, 0xc013, 0x003c, 0x0035, 0x002f, 0xc02b, 0xc023, 0xc00a, 0xc009,
+                0x000a,
+            ],
+        },
+        ClientSimSpec {
+            id: "ie_11_win10",
+            label: "IE 11 (Win 10)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc02c, 0xc02b, 0xc030, 0xc02f, 0x009d, 0x009c, 0xc024, 0xc023, 0xc028, 0xc027,
+                0xc00a, 0xc009, 0xc014, 0xc013, 0x003d, 0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "edge_15_win10",
+            label: "Edge 15 (Win 10)",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc02c, 0xc02b, 0xc030, 0xc02f, 0x009d, 0x009c, 0xc024, 0xc023, 0xc028, 0xc027,
+                0xc00a, 0xc009, 0xc014, 0xc013, 0x003d, 0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "edge_101_win10",
+            label: "Edge 101 (Win 10)",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "edge_133_win11",
+            label: "Edge 133 (Win 11)",
+            protos: &[0x0304, 0x0303],
+            ciphers: modern_13_12,
+        },
+        ClientSimSpec {
+            id: "safari_121_ios_macos",
+            label: "Safari 12.1 (iOS 12.1.1 / macOS 10.14.4)",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1301, 0x1302, 0x1303, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024,
+                0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d,
+                0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "safari_154_macos",
+            label: "Safari 15.4 (macOS 12.3)",
+            protos: &[0x0304, 0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0x1301, 0x1302, 0x1303, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024,
+                0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d,
+                0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "safari_184_ios_macos",
+            label: "Safari 18.4 (iOS 18.4 / macOS 15.4)",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1301, 0x1302, 0x1303, 0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024,
+                0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d,
+                0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "java_7u25",
+            label: "Java 7u25",
+            protos: &[0x0301],
+            ciphers: &[
+                0xc009, 0xc013, 0x002f, 0xc008, 0xc012, 0x0033, 0x000a, 0x0005, 0x0004,
+            ],
+        },
+        ClientSimSpec {
+            id: "java_8u442",
+            label: "Java 8u442",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1302, 0x1301, 0xc02c, 0xc02b, 0xc030, 0xc02f, 0x009f, 0x009e, 0xc024, 0xc023,
+                0xc028, 0xc027, 0x006b, 0x0067,
+            ],
+        },
+        ClientSimSpec {
+            id: "java_11",
+            label: "Java 11 LTS",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1302, 0x1301, 0x1303, 0xc02c, 0xc02b, 0xc030, 0xc02f, 0xcca9, 0xcca8, 0x009f,
+                0x009e, 0xc024, 0xc023, 0xc028, 0xc027,
+            ],
+        },
+        ClientSimSpec {
+            id: "java_17_21",
+            label: "Java 17 / Java 21 LTS",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1302, 0x1301, 0x1303, 0xc02c, 0xc02b, 0xc030, 0xc02f, 0xcca9, 0xcca8, 0x009f,
+                0x009e, 0xc024, 0xc023, 0xc028, 0xc027,
+            ],
+        },
+        ClientSimSpec {
+            id: "go_122",
+            label: "Go (crypto/tls)",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc013,
+                0xc009, 0xc014, 0xc00a, 0x009c, 0x009d, 0x002f, 0x0035,
+            ],
+        },
+        ClientSimSpec {
+            id: "openssl_102e",
+            label: "OpenSSL 1.0.2e",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc030, 0xc02c, 0xc028, 0xc024, 0xc014, 0xc00a, 0x009f, 0x006b, 0x0039, 0x009d,
+                0x003d, 0x0035, 0xc02f, 0xc02b, 0xc027, 0xc023, 0xc013, 0xc009, 0x009e, 0x0067,
+                0x0033, 0x009c, 0x003c, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "openssl_111d",
+            label: "OpenSSL 1.1.1d",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024,
+                0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d,
+                0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "openssl_315",
+            label: "OpenSSL 3.1.5",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024,
+                0xc028, 0xc023, 0xc027,
+            ],
+        },
+        ClientSimSpec {
+            id: "openssl_350",
+            label: "OpenSSL 3.5 / curl",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024,
+                0xc028, 0xc023, 0xc027,
+            ],
+        },
         // LibreSSL 3.3.6 puts TLS_CHACHA20_POLY1305_SHA256 first in its TLS 1.3 preference list,
         // so against a server with no TLS 1.3 preference order it negotiates ChaCha20, not AES-256.
-        ClientSimSpec { id: "libressl_336", label: "LibreSSL 3.3.6", protos: &[0x0304, 0x0303], ciphers: &[0x1303, 0x1302, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
-        ClientSimSpec { id: "apple_mail_16", label: "Apple Mail 16.0", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024, 0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
+        ClientSimSpec {
+            id: "libressl_336",
+            label: "LibreSSL 3.3.6",
+            protos: &[0x0304, 0x0303],
+            ciphers: &[
+                0x1303, 0x1302, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024,
+                0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d,
+                0x003c, 0x0035, 0x002f,
+            ],
+        },
+        ClientSimSpec {
+            id: "apple_mail_16",
+            label: "Apple Mail 16.0",
+            protos: &[0x0303, 0x0302, 0x0301],
+            ciphers: &[
+                0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024, 0xc023, 0xc00a, 0xc009,
+                0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f,
+            ],
+        },
     ];
 
     specs
@@ -6906,9 +8295,15 @@ fn build_client_simulations(
                     continue;
                 }
                 let picked = if srv_pref {
-                    srv_list.iter().copied().find(|sc| spec.ciphers.contains(sc))
+                    srv_list
+                        .iter()
+                        .copied()
+                        .find(|sc| spec.ciphers.contains(sc))
                 } else {
-                    spec.ciphers.iter().copied().find(|cc| srv_list.contains(cc))
+                    spec.ciphers
+                        .iter()
+                        .copied()
+                        .find(|cc| srv_list.contains(cc))
                 };
                 if let Some(cid) = picked {
                     chosen = Some((plabel, cid));
@@ -6918,7 +8313,9 @@ fn build_client_simulations(
             if let Some((plabel, cid)) = chosen {
                 let meta = lookup_cipher_meta(cid);
                 let status = match meta {
-                    Some(ref m) if m.is_weak_enc || plabel == "TLSv1.0" || plabel == "TLSv1.1" => "warning",
+                    Some(ref m) if m.is_weak_enc || plabel == "TLSv1.0" || plabel == "TLSv1.1" => {
+                        "warning"
+                    }
                     Some(ref m) if m.is_cbc || !m.is_pfs => "info",
                     _ => "secure",
                 };
@@ -6972,11 +8369,12 @@ fn build_client_simulations(
 // --- Connection Reachability Preflight ---
 
 async fn resolve_reachable_addr(host: &str, port: u16) -> Result<SocketAddr, String> {
-    let resolved: Vec<SocketAddr> = match timeout(Duration::from_secs(5), lookup_host((host, port))).await {
-        Ok(Ok(addrs)) => addrs.collect(),
-        Ok(Err(e)) => return Err(format!("DNS lookup failed for {}: {}", host, e)),
-        Err(_) => return Err(format!("DNS lookup timed out for {}", host)),
-    };
+    let resolved: Vec<SocketAddr> =
+        match timeout(Duration::from_secs(5), lookup_host((host, port))).await {
+            Ok(Ok(addrs)) => addrs.collect(),
+            Ok(Err(e)) => return Err(format!("DNS lookup failed for {}: {}", host, e)),
+            Err(_) => return Err(format!("DNS lookup timed out for {}", host)),
+        };
     if resolved.is_empty() {
         return Err(format!("Could not resolve host: {}", host));
     }
@@ -7004,7 +8402,8 @@ async fn connect_reachable_addr(
                 Err(_) if attempt == 0 => retry.push(*candidate),
                 Err(_) => failures.push(format!(
                     "{}: TCP connection timed out after two attempts ({} seconds each)",
-                    candidate, connect_timeout.as_secs()
+                    candidate,
+                    connect_timeout.as_secs()
                 )),
             }
         }
@@ -7013,7 +8412,10 @@ async fn connect_reachable_addr(
         }
         pending = retry;
     }
-    Err(format!("Could not establish TCP connection: {}", failures.join("; ")))
+    Err(format!(
+        "Could not establish TCP connection: {}",
+        failures.join("; ")
+    ))
 }
 
 // --- Main TLS / SSL Comprehensive Scanner ---
@@ -7036,10 +8438,11 @@ pub async fn scan_tls_with_options(
         Ok(m) => m,
         Err(e) => return error_tls_result(raw_target, "", 443, e),
     };
-    let (host, port, starttls_proto) = match parse_target_host_port_with_starttls(raw_target, starttls) {
-        Ok(parsed) => parsed,
-        Err(e) => return error_tls_result(raw_target, "", 443, e),
-    };
+    let (host, port, starttls_proto) =
+        match parse_target_host_port_with_starttls(raw_target, starttls) {
+            Ok(parsed) => parsed,
+            Err(e) => return error_tls_result(raw_target, "", 443, e),
+        };
 
     let addr: SocketAddr = match resolve_reachable_addr(&host, port).await {
         Ok(a) => a,
@@ -7059,7 +8462,13 @@ pub async fn scan_tls_with_options(
                     raw_target,
                     &host,
                     port,
-                    format!("STARTTLS ({}) failed on {}:{}: {}", proto.as_str(), host, port, e),
+                    format!(
+                        "STARTTLS ({}) failed on {}:{}: {}",
+                        proto.as_str(),
+                        host,
+                        port,
+                        e
+                    ),
                 )
             }
             Err(_) => {
@@ -7067,7 +8476,12 @@ pub async fn scan_tls_with_options(
                     raw_target,
                     &host,
                     port,
-                    format!("STARTTLS ({}) upgrade timed out on {}:{}", proto.as_str(), host, port),
+                    format!(
+                        "STARTTLS ({}) upgrade timed out on {}:{}",
+                        proto.as_str(),
+                        host,
+                        port
+                    ),
                 )
             }
         }
@@ -7075,7 +8489,15 @@ pub async fn scan_tls_with_options(
 
     CURRENT_STARTTLS
         .scope(starttls_proto, async move {
-            scan_tls_inner(raw_target, host, port, addr, starttls_proto, pqc_mode_parsed).await
+            scan_tls_inner(
+                raw_target,
+                host,
+                port,
+                addr,
+                starttls_proto,
+                pqc_mode_parsed,
+            )
+            .await
         })
         .await
 }
@@ -7092,25 +8514,16 @@ async fn scan_tls_inner(
 
     let tls13_catalog: &[u16] = &[0x1301, 0x1302, 0x1303, 0x1304, 0x1305];
     let tls12_catalog: &[u16] = &[
-        0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc0ac, 0xc0ad,
-        0x009e, 0x009f, 0xccaa,
-        0xc023, 0xc024, 0xc027, 0xc028,
-        0xc009, 0xc00a, 0xc013, 0xc014,
-        0x0067, 0x006b, 0x0033, 0x0039,
-        0x009c, 0x009d, 0xc09c, 0xc09d,
-        0x003c, 0x003d, 0x002f, 0x0035, 0x0041, 0x0084,
-        0x000a, 0x0016, 0xc012, 0xc008, 0x0007,
-        0x0004, 0x0005, 0xc007, 0xc011,
-        0x0009, 0x0015, 0x0003, 0x0008, 0x0014, 0x0011,
-        0x0001, 0x0002, 0x003b, 0xc015, 0x0018, 0x0034, 0x003a,
+        0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc0ac, 0xc0ad, 0x009e, 0x009f, 0xccaa,
+        0xc023, 0xc024, 0xc027, 0xc028, 0xc009, 0xc00a, 0xc013, 0xc014, 0x0067, 0x006b, 0x0033,
+        0x0039, 0x009c, 0x009d, 0xc09c, 0xc09d, 0x003c, 0x003d, 0x002f, 0x0035, 0x0041, 0x0084,
+        0x000a, 0x0016, 0xc012, 0xc008, 0x0007, 0x0004, 0x0005, 0xc007, 0xc011, 0x0009, 0x0015,
+        0x0003, 0x0008, 0x0014, 0x0011, 0x0001, 0x0002, 0x003b, 0xc015, 0x0018, 0x0034, 0x003a,
     ];
     let legacy_catalog: &[u16] = &[
-        0xc009, 0xc00a, 0xc013, 0xc014,
-        0x0033, 0x0039, 0x002f, 0x0035, 0x0041, 0x0084,
-        0x000a, 0x0016, 0xc012, 0xc008, 0x0007,
-        0x0004, 0x0005, 0xc007, 0xc011,
-        0x0009, 0x0015, 0x0003, 0x0008, 0x0014, 0x0011,
-        0x0001, 0x0002, 0xc015, 0x0018, 0x0034, 0x003a,
+        0xc009, 0xc00a, 0xc013, 0xc014, 0x0033, 0x0039, 0x002f, 0x0035, 0x0041, 0x0084, 0x000a,
+        0x0016, 0xc012, 0xc008, 0x0007, 0x0004, 0x0005, 0xc007, 0xc011, 0x0009, 0x0015, 0x0003,
+        0x0008, 0x0014, 0x0011, 0x0001, 0x0002, 0xc015, 0x0018, 0x0034, 0x003a,
     ];
 
     // Wave 1: Core protocols, cipher enumeration, extended TLS 1.2, CRIME, SSLv2, DHE, HTTP/HSTS, X.509, No-SNI, DNS CAA, >128 cipher bug, CCS injection
@@ -7140,7 +8553,10 @@ async fn scan_tls_inner(
         r_ecdsa_cert,
     ) = tokio::join!(
         probe_tls12_extended(addr, &host, tls12_catalog),
-        send_client_hello_probe(addr, build_client_hello(&host, 0x0301, 0x0303, tls12_catalog, true, false, false)),
+        send_client_hello_probe(
+            addr,
+            build_client_hello(&host, 0x0301, 0x0303, tls12_catalog, true, false, false)
+        ),
         peel_accepted_ciphers(addr, &host, 0x0301, 0x0303, 0x0304, true, tls13_catalog),
         peel_accepted_ciphers(addr, &host, 0x0301, 0x0303, 0x0303, false, tls12_catalog),
         peel_accepted_ciphers(addr, &host, 0x0301, 0x0302, 0x0302, false, legacy_catalog),
@@ -7187,7 +8603,13 @@ async fn scan_tls_inner(
     let ciphers_tls11 = inventory_tls11.accepted.clone();
     let ciphers_tls10 = inventory_tls10.accepted.clone();
     let ciphers_sslv3 = inventory_sslv3.accepted.clone();
-    let cipher_inventory_probes = vec![inventory_tls13,inventory_tls12,inventory_tls11,inventory_tls10,inventory_sslv3];
+    let cipher_inventory_probes = vec![
+        inventory_tls13,
+        inventory_tls12,
+        inventory_tls11,
+        inventory_tls10,
+        inventory_sslv3,
+    ];
     // Plain bool used only by rating/scoring, which must preserve its pre-existing contract:
     // "SSLv2 accepted" is the only thing that counts toward the score/grade.
     let sslv2_ok = matches!(sslv2_outcome, Sslv2ProbeOutcome::Accepted(_));
@@ -7199,19 +8621,35 @@ async fn scan_tls_inner(
     let ccs_vuln = ccs_result == Some(true);
     let rustls_ok = r_rustls.ok();
     let tls13_ok = !ciphers_tls13.is_empty()
-        || rustls_ok.as_ref().map(|r| r.protocol == "TLS 1.3").unwrap_or(false);
+        || rustls_ok
+            .as_ref()
+            .map(|r| r.protocol == "TLS 1.3")
+            .unwrap_or(false);
     let tls12_ok = !ciphers_tls12.is_empty()
-        || rustls_ok.as_ref().map(|r| r.protocol == "TLS 1.2").unwrap_or(false);
+        || rustls_ok
+            .as_ref()
+            .map(|r| r.protocol == "TLS 1.2")
+            .unwrap_or(false);
     let tls11_ok = !ciphers_tls11.is_empty();
     let tls10_ok = !ciphers_tls10.is_empty();
     let sslv3_ok = !ciphers_sslv3.is_empty();
 
-    if !tls13_ok && !tls12_ok && !tls11_ok && !tls10_ok && !sslv3_ok && !sslv2_ok && rustls_ok.is_none() {
+    if !tls13_ok
+        && !tls12_ok
+        && !tls11_ok
+        && !tls10_ok
+        && !sslv3_ok
+        && !sslv2_ok
+        && rustls_ok.is_none()
+    {
         return error_tls_result(
             raw_target,
             &host,
             port,
-            format!("Failed to establish any SSL/TLS handshake with {}:{} ({})", host, port, ip_str),
+            format!(
+                "Failed to establish any SSL/TLS handshake with {}:{} ({})",
+                host, port, ip_str
+            ),
         );
     }
 
@@ -7269,8 +8707,8 @@ async fn scan_tls_inner(
         probe_named_group(addr, &host, 0x0019, false, tls12_ok),
         probe_named_group(addr, &host, 0x001e, false, tls12_ok),
         probe_named_group(addr, &host, 0x0100, false, false),
-        async { !starttls_proto.is_some() && probe_single_alpn(addr, &host, b"h2").await },
-        async { !starttls_proto.is_some() && probe_single_alpn(addr, &host, b"http/1.1").await },
+        async { starttls_proto.is_none() && probe_single_alpn(addr, &host, b"h2").await },
+        async { starttls_proto.is_none() && probe_single_alpn(addr, &host, b"http/1.1").await },
         async {
             if let Some(v) = fallback_target_ver {
                 probe_fallback_scsv_supported(addr, &host, v).await
@@ -7301,9 +8739,9 @@ async fn scan_tls_inner(
                 None
             };
             match selected {
-                Some(_) if http_outcome.peer_addr.is_empty() => {
-                    TicketbleedProbe::not_applicable("Not applicable - no HTTP service on this port")
-                }
+                Some(_) if http_outcome.peer_addr.is_empty() => TicketbleedProbe::not_applicable(
+                    "Not applicable - no HTTP service on this port",
+                ),
                 Some((version, suites)) if !suites.is_empty() => {
                     probe_ticketbleed(addr, &host, version, suites).await
                 }
@@ -7316,8 +8754,22 @@ async fn scan_tls_inner(
 
     // Wave 3: Signature Algorithms (TLS 1.2 & TLS 1.3)
     let (
-        s12_pss256, s12_pss384, s12_pss512, s12_rsa256, s12_rsa384, s12_rsa512, s12_ecdsa256, s12_ecdsa384, s12_ecdsa512, s12_rsa1,
-        s13_pss256, s13_pss384, s13_pss512, s13_ecdsa256, s13_ecdsa384, s13_ed25519,
+        s12_pss256,
+        s12_pss384,
+        s12_pss512,
+        s12_rsa256,
+        s12_rsa384,
+        s12_rsa512,
+        s12_ecdsa256,
+        s12_ecdsa384,
+        s12_ecdsa512,
+        s12_rsa1,
+        s13_pss256,
+        s13_pss384,
+        s13_pss512,
+        s13_ecdsa256,
+        s13_ecdsa384,
+        s13_ed25519,
     ) = tokio::join!(
         async { tls12_ok && probe_sig_scheme(addr, &host, 0x0804, false).await },
         async { tls12_ok && probe_sig_scheme(addr, &host, 0x0805, false).await },
@@ -7338,12 +8790,24 @@ async fn scan_tls_inner(
     );
 
     let mut supported_curves = Vec::new();
-    if grp_x25519 { supported_curves.push("X25519"); }
-    if grp_p256 { supported_curves.push("prime256v1"); }
-    if grp_p384 { supported_curves.push("secp384r1"); }
-    if grp_p521 { supported_curves.push("secp521r1"); }
-    if grp_x448 { supported_curves.push("X448"); }
-    if grp_ffdhe2048 { supported_curves.push("ffdhe2048"); }
+    if grp_x25519 {
+        supported_curves.push("X25519");
+    }
+    if grp_p256 {
+        supported_curves.push("prime256v1");
+    }
+    if grp_p384 {
+        supported_curves.push("secp384r1");
+    }
+    if grp_p521 {
+        supported_curves.push("secp521r1");
+    }
+    if grp_x448 {
+        supported_curves.push("X448");
+    }
+    if grp_ffdhe2048 {
+        supported_curves.push("ffdhe2048");
+    }
 
     let mut sig_algs_12 = Vec::new();
     for (ok, name) in [
@@ -7358,20 +8822,40 @@ async fn scan_tls_inner(
         (s12_ecdsa512, "ECDSA+SHA512"),
         (s12_rsa1, "RSA+SHA1"),
     ] {
-        if ok { sig_algs_12.push(name); }
+        if ok {
+            sig_algs_12.push(name);
+        }
     }
 
-    let mut signature_probes = vec![s13_pss256, s13_pss384, s13_pss512, s13_ecdsa256, s13_ecdsa384, s13_ed25519];
+    let mut signature_probes = vec![
+        s13_pss256,
+        s13_pss384,
+        s13_pss512,
+        s13_ecdsa256,
+        s13_ecdsa384,
+        s13_ed25519,
+    ];
     let mut sig_algs_13 = Vec::new();
     for (ok, name) in [
-        (signature_probes[0].outcome == "verified", "RSA-PSS-RSAE+SHA256"),
-        (signature_probes[1].outcome == "verified", "RSA-PSS-RSAE+SHA384"),
-        (signature_probes[2].outcome == "verified", "RSA-PSS-RSAE+SHA512"),
+        (
+            signature_probes[0].outcome == "verified",
+            "RSA-PSS-RSAE+SHA256",
+        ),
+        (
+            signature_probes[1].outcome == "verified",
+            "RSA-PSS-RSAE+SHA384",
+        ),
+        (
+            signature_probes[2].outcome == "verified",
+            "RSA-PSS-RSAE+SHA512",
+        ),
         (signature_probes[3].outcome == "verified", "ECDSA+SHA256"),
         (signature_probes[4].outcome == "verified", "ECDSA+SHA384"),
         (signature_probes[5].outcome == "verified", "Ed25519"),
     ] {
-        if ok { sig_algs_13.push(name); }
+        if ok {
+            sig_algs_13.push(name);
+        }
     }
 
     signature_probes.extend(pqc_report.signature_probes.clone());
@@ -7408,12 +8892,19 @@ async fn scan_tls_inner(
         .as_ref()
         .map(|r| r.protocol.clone())
         .or_else(|| {
-            if tls13_ok { Some("TLS 1.3".into()) }
-            else if tls12_ok { Some("TLS 1.2".into()) }
-            else if tls11_ok { Some("TLS 1.1".into()) }
-            else if tls10_ok { Some("TLS 1.0".into()) }
-            else if sslv3_ok { Some("SSLv3".into()) }
-            else { None }
+            if tls13_ok {
+                Some("TLS 1.3".into())
+            } else if tls12_ok {
+                Some("TLS 1.2".into())
+            } else if tls11_ok {
+                Some("TLS 1.1".into())
+            } else if tls10_ok {
+                Some("TLS 1.0".into())
+            } else if sslv3_ok {
+                Some("SSLv3".into())
+            } else {
+                None
+            }
         })
         .unwrap_or_else(|| "Unknown".into());
 
@@ -7432,11 +8923,20 @@ async fn scan_tls_inner(
         .unwrap_or_else(|| "None".into());
 
     let mut alpn_supported = Vec::new();
-    if alpn == "h2" || alpn_h2 { alpn_supported.push("h2"); }
-    if alpn == "http/1.1" || alpn_http11 { alpn_supported.push("http/1.1"); }
+    if alpn == "h2" || alpn_h2 {
+        alpn_supported.push("h2");
+    }
+    if alpn == "http/1.1" || alpn_http11 {
+        alpn_supported.push("http/1.1");
+    }
 
     let row_cipher = |protocol_name: &str, suites: &[u16]| -> String {
-        protocol_row_cipher(&negotiated_protocol, &negotiated_cipher, protocol_name, suites)
+        protocol_row_cipher(
+            &negotiated_protocol,
+            &negotiated_cipher,
+            protocol_name,
+            suites,
+        )
     };
 
     let mut protocols = vec![
@@ -7540,14 +9040,51 @@ async fn scan_tls_inner(
     let _ = &mut protocols;
 
     // 7-Bucket testssl.sh Standard Cipher Categories
-    let cat_null: Vec<String> = accepted_ciphers.iter().filter(|c| c.enc == "NULL" && c.kx != "ANON").map(|c| c.name.clone()).collect();
-    let cat_anull: Vec<String> = accepted_ciphers.iter().filter(|c| c.kx == "ANON").map(|c| c.name.clone()).collect();
-    let cat_export: Vec<String> = accepted_ciphers.iter().filter(|c| c.kx.contains("EXPORT")).map(|c| c.name.clone()).collect();
-    let cat_low: Vec<String> = accepted_ciphers.iter().filter(|c| !c.kx.contains("EXPORT") && (c.enc.starts_with("DES-") || c.enc.contains("RC4") || (c.bits > 0 && c.bits <= 64))).map(|c| c.name.clone()).collect();
-    let cat_3des: Vec<String> = accepted_ciphers.iter().filter(|c| c.enc.contains("3DES") || c.enc.contains("IDEA")).map(|c| c.name.clone()).collect();
-    let cat_obsoleted: Vec<String> = accepted_ciphers.iter().filter(|c| !c.is_weak_enc && (c.is_cbc || c.is_sha1_mac)).map(|c| c.name.clone()).collect();
-    let cat_strong_nofs: Vec<String> = accepted_ciphers.iter().filter(|c| !c.is_weak_enc && !c.is_cbc && !c.is_sha1_mac && !c.is_pfs).map(|c| c.name.clone()).collect();
-    let cat_strong_fs: Vec<String> = accepted_ciphers.iter().filter(|c| !c.is_weak_enc && !c.is_cbc && !c.is_sha1_mac && c.is_pfs).map(|c| c.name.clone()).collect();
+    let cat_null: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.enc == "NULL" && c.kx != "ANON")
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_anull: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.kx == "ANON")
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_export: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.kx.contains("EXPORT"))
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_low: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| {
+            !c.kx.contains("EXPORT")
+                && (c.enc.starts_with("DES-")
+                    || c.enc.contains("RC4")
+                    || (c.bits > 0 && c.bits <= 64))
+        })
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_3des: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.enc.contains("3DES") || c.enc.contains("IDEA"))
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_obsoleted: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| !c.is_weak_enc && (c.is_cbc || c.is_sha1_mac))
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_strong_nofs: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| !c.is_weak_enc && !c.is_cbc && !c.is_sha1_mac && !c.is_pfs)
+        .map(|c| c.name.clone())
+        .collect();
+    let cat_strong_fs: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| !c.is_weak_enc && !c.is_cbc && !c.is_sha1_mac && c.is_pfs)
+        .map(|c| c.name.clone())
+        .collect();
 
     let cipher_categories = vec![
         TlsCheckItem {
@@ -7603,15 +9140,39 @@ async fn scan_tls_inner(
         },
     ];
 
-    let weak_enc_names: Vec<String> = accepted_ciphers.iter().filter(|c| c.is_weak_enc).map(|c| c.name.clone()).collect();
-    let cbc_names: Vec<String> = accepted_ciphers.iter().filter(|c| c.is_cbc).map(|c| c.name.clone()).collect();
-    let sha1_mac_names: Vec<String> = accepted_ciphers.iter().filter(|c| c.is_sha1_mac).map(|c| c.name.clone()).collect();
-    let static_rsa_names: Vec<String> = accepted_ciphers.iter().filter(|c| c.kx.starts_with("RSA")).map(|c| c.name.clone()).collect();
+    let weak_enc_names: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.is_weak_enc)
+        .map(|c| c.name.clone())
+        .collect();
+    let cbc_names: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.is_cbc)
+        .map(|c| c.name.clone())
+        .collect();
+    let sha1_mac_names: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.is_sha1_mac)
+        .map(|c| c.name.clone())
+        .collect();
+    let static_rsa_names: Vec<String> = accepted_ciphers
+        .iter()
+        .filter(|c| c.kx.starts_with("RSA"))
+        .map(|c| c.name.clone())
+        .collect();
 
     let rc4_accepted = accepted_ciphers.iter().any(|c| c.enc.contains("RC4"));
-    let des3_accepted = accepted_ciphers.iter().any(|c| c.enc.contains("3DES") || c.enc.contains("IDEA"));
+    let des3_accepted = accepted_ciphers
+        .iter()
+        .any(|c| c.enc.contains("3DES") || c.enc.contains("IDEA"));
     let export_accepted = accepted_ciphers.iter().any(|c| c.kx.contains("EXPORT"));
-    let null_export_accepted = accepted_ciphers.iter().any(|c| c.enc == "NULL" || c.kx.contains("EXPORT") || c.kx == "ANON" || c.enc.starts_with("DES-") || c.enc.starts_with("DES40"));
+    let null_export_accepted = accepted_ciphers.iter().any(|c| {
+        c.enc == "NULL"
+            || c.kx.contains("EXPORT")
+            || c.kx == "ANON"
+            || c.enc.starts_with("DES-")
+            || c.enc.starts_with("DES40")
+    });
 
     let has_fs = negotiated_protocol == "TLS 1.3"
         || negotiated_cipher.contains("ECDHE")
@@ -7623,37 +9184,49 @@ async fn scan_tls_inner(
     let dhe_bits = dhe_info.as_ref().map(|(_, b)| *b);
     let dhe_weak = dhe_bits.map(|b| b > 0 && b < 2048).unwrap_or(false);
 
-    let crime_vulnerable = r_crime.as_ref().map(|s| s.compression != 0).unwrap_or(false);
+    let crime_vulnerable = r_crime
+        .as_ref()
+        .map(|s| s.compression != 0)
+        .unwrap_or(false);
     let secure_renego = tls13_ok
         || r_tls12_ext
             .as_ref()
             .map(|s| s.hello.secure_renegotiation)
             .unwrap_or(false);
-    let heartbeat_offered = r_tls12_ext.as_ref().map(|s| s.hello.heartbeat_ext).unwrap_or(false);
+    let heartbeat_offered = r_tls12_ext
+        .as_ref()
+        .map(|s| s.hello.heartbeat_ext)
+        .unwrap_or(false);
 
     let ocsp_stapling = rustls_ok.as_ref().map(|r| r.ocsp_stapled).unwrap_or(false)
-        || r_tls12_ext.as_ref().map(|e| e.ocsp_stapled).unwrap_or(false);
+        || r_tls12_ext
+            .as_ref()
+            .map(|e| e.ocsp_stapled)
+            .unwrap_or(false);
 
     let hsts_info = http_outcome.hsts;
     let http_summary = http_outcome.summary_items;
 
     // Forward Secrecy, Curves, KEMs, Cipher Order & Signature Algorithms section
-    let format_pref = |res: Option<CipherOrderResult>, ok: bool, proto_label: &str| -> &'static str {
-        match res {
-            Some(CipherOrderResult::ServerEnforced) => "Server cipher order enforced",
-            Some(CipherOrderResult::ServerEnforcedAdaptiveChaCha) => {
-                "Server cipher order enforced (prioritizes ChaCha when preferred by client)"
+    let format_pref =
+        |res: Option<CipherOrderResult>, ok: bool, proto_label: &str| -> &'static str {
+            match res {
+                Some(CipherOrderResult::ServerEnforced) => "Server cipher order enforced",
+                Some(CipherOrderResult::ServerEnforcedAdaptiveChaCha) => {
+                    "Server cipher order enforced (prioritizes ChaCha when preferred by client)"
+                }
+                Some(CipherOrderResult::ClientPreferred) => {
+                    "Client cipher order (no server preference)"
+                }
+                None if ok => "Server default (single cipher suite)",
+                None => match proto_label {
+                    "TLS 1.3" => "TLS 1.3 not offered",
+                    "TLS 1.2" => "TLS 1.2 not offered",
+                    "TLS 1.1" => "TLS 1.1 not offered",
+                    _ => "TLS 1.0 not offered",
+                },
             }
-            Some(CipherOrderResult::ClientPreferred) => "Client cipher order (no server preference)",
-            None if ok => "Server default (single cipher suite)",
-            None => match proto_label {
-                "TLS 1.3" => "TLS 1.3 not offered",
-                "TLS 1.2" => "TLS 1.2 not offered",
-                "TLS 1.1" => "TLS 1.1 not offered",
-                _ => "TLS 1.0 not offered",
-            },
-        }
-    };
+        };
     let pref_13_str = format_pref(order_13, tls13_ok, "TLS 1.3");
     let pref_12_str = format_pref(order_12, tls12_ok, "TLS 1.2");
 
@@ -7713,7 +9286,12 @@ async fn scan_tls_inner(
             value: format!(
                 "{} — {}",
                 pref_11_str,
-                ciphers_tls11.iter().copied().map(cipher_openssl_name).collect::<Vec<_>>().join(" ")
+                ciphers_tls11
+                    .iter()
+                    .copied()
+                    .map(cipher_openssl_name)
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
             status: match order_11 {
                 Some(CipherOrderResult::ClientPreferred) => "warning".into(),
@@ -7730,7 +9308,12 @@ async fn scan_tls_inner(
             value: format!(
                 "{} — {}",
                 pref_10_str,
-                ciphers_tls10.iter().copied().map(cipher_openssl_name).collect::<Vec<_>>().join(" ")
+                ciphers_tls10
+                    .iter()
+                    .copied()
+                    .map(cipher_openssl_name)
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
             status: match order_10 {
                 Some(CipherOrderResult::ClientPreferred) => "warning".into(),
@@ -7787,9 +9370,15 @@ async fn scan_tls_inner(
     observed_exts.sort_unstable();
     let ext_labels: Vec<String> = observed_exts.iter().map(|&e| tls_ext_name(e)).collect();
 
-    let ticket_supported = rustls_ok.as_ref().map(|r| r.ticket_supported).unwrap_or(false)
+    let ticket_supported = rustls_ok
+        .as_ref()
+        .map(|r| r.ticket_supported)
+        .unwrap_or(false)
         || observed_exts.contains(&35);
-    let ticket_lifetime = rustls_ok.as_ref().map(|r| r.ticket_lifetime_secs).unwrap_or(0);
+    let ticket_lifetime = rustls_ok
+        .as_ref()
+        .map(|r| r.ticket_lifetime_secs)
+        .unwrap_or(0);
     let early_data_max_size = rustls_ok.as_ref().and_then(|r| r.early_data_max_size);
     let tls_ts_random = r_tls12_ext
         .as_ref()
@@ -7798,8 +9387,12 @@ async fn scan_tls_inner(
             ((e.hello.random_first_u32 as i64) - now).abs() > 86400 * 30
         })
         .unwrap_or(true);
-    let npn_offered = npn_wo_alpn_offered || r_tls12_ext.as_ref().map(|e| e.npn_offered).unwrap_or(false);
-    let client_auth_req = r_tls12_ext.as_ref().map(|e| e.client_auth_requested).unwrap_or(false);
+    let npn_offered =
+        npn_wo_alpn_offered || r_tls12_ext.as_ref().map(|e| e.npn_offered).unwrap_or(false);
+    let client_auth_req = r_tls12_ext
+        .as_ref()
+        .map(|e| e.client_auth_requested)
+        .unwrap_or(false);
     let cert_comp = cert_comp_alg.is_some() || observed_exts.contains(&27);
 
     let mut server_defaults = Vec::new();
@@ -7878,7 +9471,9 @@ async fn scan_tls_inner(
     ]);
 
     let dhe_display = match &dhe_info {
-        Some((cname, bits)) if *bits < 2048 => format!("INSECURE — {}-bit DH Prime ({})", bits, cname),
+        Some((cname, bits)) if *bits < 2048 => {
+            format!("INSECURE — {}-bit DH Prime ({})", bits, cname)
+        }
         Some((cname, bits)) => format!("Supported — {}-bit DH Prime ({})", bits, cname),
         None => "Not Offered (ECDHE / TLS 1.3 Preferred)".into(),
     };
@@ -7983,20 +9578,20 @@ async fn scan_tls_inner(
             raw_cert_pairs.push((c, ch));
         }
     }
-    for alt_opt in [r_rsa_cert, r_ecdsa_cert] {
-        if let Some((certs_der, trusted, trust_error, alt_ocsp)) = alt_opt {
-            let (c_opt, ch) = parse_certificate_chain(
-                &certs_der,
-                &host,
-                trusted,
-                &trust_error,
-                &cn_wo_sni,
-                alt_ocsp || ocsp_stapling,
-                dns_caa.clone(),
-            );
-            if let Some(c) = c_opt {
-                raw_cert_pairs.push((c, ch));
-            }
+    for (certs_der, trusted, trust_error, alt_ocsp) in
+        [r_rsa_cert, r_ecdsa_cert].into_iter().flatten()
+    {
+        let (c_opt, ch) = parse_certificate_chain(
+            &certs_der,
+            &host,
+            trusted,
+            &trust_error,
+            &cn_wo_sni,
+            alt_ocsp || ocsp_stapling,
+            dns_caa.clone(),
+        );
+        if let Some(c) = c_opt {
+            raw_cert_pairs.push((c, ch));
         }
     }
     let (certificates, cert_chains) = dedup_cert_chains_by_fingerprint(raw_cert_pairs);
@@ -8007,18 +9602,20 @@ async fn scan_tls_inner(
         let leaf_serial_bytes = info
             .certs_der
             .first()
-            .and_then(|der| X509Certificate::from_der(der).ok().map(|(_, cert)| cert.raw_serial().to_vec()))
+            .and_then(|der| {
+                X509Certificate::from_der(der)
+                    .ok()
+                    .map(|(_, cert)| cert.raw_serial().to_vec())
+            })
             .unwrap_or_default();
-        let ((ocsp_status, ocsp_url_used), crl_status) = tokio::join!(
-            probe_live_ocsp(&info.certs_der, &c.ocsp_urls),
-            async {
+        let ((ocsp_status, ocsp_url_used), crl_status) =
+            tokio::join!(probe_live_ocsp(&info.certs_der, &c.ocsp_urls), async {
                 if c.crl_urls.is_empty() {
                     None
                 } else {
                     probe_crl_revocation(&c.crl_urls, &leaf_serial_bytes).await
                 }
-            }
-        );
+            });
         c.ocsp_status = ocsp_status.clone();
         let ocsp_badge = match ocsp_status.as_str() {
             "Good" => "secure",
@@ -8145,10 +9742,22 @@ async fn scan_tls_inner(
     .collect();
 
     let hsts_ok = !hsts_info.checked || (hsts_info.present && hsts_info.max_age.unwrap_or(0) > 0);
-    let cert_self_or_untrusted = cert_detail.as_ref().map(|c| c.is_self_signed || !c.trusted).unwrap_or(true);
-    let cert_chain_incomplete = cert_detail.as_ref().map(|c| !c.chain_complete).unwrap_or(true);
-    let cert_over_398 = cert_detail.as_ref().map(|c| c.exceeds_398_days).unwrap_or(false);
-    let cert_expired = cert_detail.as_ref().map(|c| c.is_expired || c.is_not_yet_valid).unwrap_or(true);
+    let cert_self_or_untrusted = cert_detail
+        .as_ref()
+        .map(|c| c.is_self_signed || !c.trusted)
+        .unwrap_or(true);
+    let cert_chain_incomplete = cert_detail
+        .as_ref()
+        .map(|c| !c.chain_complete)
+        .unwrap_or(true);
+    let cert_over_398 = cert_detail
+        .as_ref()
+        .map(|c| c.exceeds_398_days)
+        .unwrap_or(false);
+    let cert_expired = cert_detail
+        .as_ref()
+        .map(|c| c.is_expired || c.is_not_yet_valid)
+        .unwrap_or(true);
     let cert_san_mismatch = cert_detail.as_ref().map(|c| !c.san_match).unwrap_or(true);
 
     let best_practices = vec![
@@ -8334,7 +9943,8 @@ async fn scan_tls_inner(
         (Ok(false), Some(_)) => "Downgrade accepted despite TLS_FALLBACK_SCSV",
         (Err(_), _) => "Inconclusive — fallback probe failed",
         (_, None) => "Single-protocol scope; no downgrade probe executed",
-    }.to_string();
+    }
+    .to_string();
     let fallback_vuln = fallback_target_ver.is_some() && scsv_result == Ok(false);
 
     let tls13_only = tls13_ok && !tls12_ok && !tls11_ok && !tls10_ok && !sslv3_ok;
@@ -8691,7 +10301,9 @@ async fn scan_tls_inner(
             // the generic TLS endpoint, and never borrow peer metadata from another request
             // (e.g. the independent /http_headers probe, which may resolve a different address).
             if http_outcome.peer_addr.is_empty() {
-                format!("peer=unknown (no HTTP response obtained); SNI={host}; tested endpoint only")
+                format!(
+                    "peer=unknown (no HTTP response obtained); SNI={host}; tested endpoint only"
+                )
             } else {
                 format!(
                     "peer={}; url={}; accept-encoding-sent=\"{}\"; content-encoding={}",
@@ -8786,7 +10398,8 @@ async fn scan_tls_inner(
         .map(|c| !c.trusted || !c.san_match || c.is_expired || c.is_not_yet_valid)
         .unwrap_or(true);
 
-    let protocol_score = compute_2009r_protocol_score(tls13_ok, tls12_ok, tls11_ok, tls10_ok, sslv3_ok, sslv2_ok);
+    let protocol_score =
+        compute_2009r_protocol_score(tls13_ok, tls12_ok, tls11_ok, tls10_ok, sslv3_ok, sslv2_ok);
 
     let mut weak_cert_crypto = false;
     let key_exchange_score: u8 = if let Some(ref c) = cert_detail {
@@ -8798,7 +10411,9 @@ async fn scan_tls_inner(
             0
         } else if dhe_weak {
             40
-        } else if (c.key_algorithm == "RSA" && c.key_bits >= 4096) || (c.key_algorithm == "ECDSA" && c.key_bits >= 384) {
+        } else if (c.key_algorithm == "RSA" && c.key_bits >= 4096)
+            || (c.key_algorithm == "ECDSA" && c.key_bits >= 384)
+        {
             100
         } else {
             90
@@ -8817,21 +10432,50 @@ async fn scan_tls_inner(
     };
 
     let mut cap_reasons = Vec::new();
-    if tls10_ok || tls11_ok { cap_reasons.push("TLS 1.0 / 1.1 offered (Grade capped at B)"); }
-    if !has_fs { cap_reasons.push("Forward Secrecy not negotiated (Grade capped at B)"); }
-    if cert_chain_incomplete { cap_reasons.push("Incomplete certificate chain (Grade capped at B)"); }
-    if cert_over_398 { cap_reasons.push("Certificate validity > 398 days (Grade capped at B)"); }
+    if tls10_ok || tls11_ok {
+        cap_reasons.push("TLS 1.0 / 1.1 offered (Grade capped at B)");
+    }
+    if !has_fs {
+        cap_reasons.push("Forward Secrecy not negotiated (Grade capped at B)");
+    }
+    if cert_chain_incomplete {
+        cap_reasons.push("Incomplete certificate chain (Grade capped at B)");
+    }
+    if cert_over_398 {
+        cap_reasons.push("Certificate validity > 398 days (Grade capped at B)");
+    }
 
     let cap_at_b = !cap_reasons.is_empty();
     let hsts_long = hsts_info.present && hsts_info.max_age.unwrap_or(0) >= 15_552_000;
 
     // testssl.sh caps the grade at F when Ticketbleed is confirmed (set_grade_cap "F").
     let ticketbleed_vuln = ticketbleed_probe.outcome == "vulnerable";
-    let grade = if cert_untrusted || weak_cert_crypto || sslv2_ok || sslv3_ok || null_export_accepted || rc4_accepted || crime_vulnerable || ccs_vuln || dhe_weak || ticketbleed_vuln {
+    let grade = if cert_untrusted
+        || weak_cert_crypto
+        || sslv2_ok
+        || sslv3_ok
+        || null_export_accepted
+        || rc4_accepted
+        || crime_vulnerable
+        || ccs_vuln
+        || dhe_weak
+        || ticketbleed_vuln
+    {
         "F".to_string()
     } else if cap_at_b {
-        if final_score >= 65 { "B".into() } else if final_score >= 50 { "C".into() } else { "D".into() }
-    } else if final_score >= 80 && tls13_ok && hsts_long && scsv_result == Ok(true) && cipher_inventory_probes.iter().all(|p| p.complete) {
+        if final_score >= 65 {
+            "B".into()
+        } else if final_score >= 50 {
+            "C".into()
+        } else {
+            "D".into()
+        }
+    } else if final_score >= 80
+        && tls13_ok
+        && hsts_long
+        && scsv_result == Ok(true)
+        && cipher_inventory_probes.iter().all(|p| p.complete)
+    {
         "A+".to_string()
     } else if final_score >= 80 {
         "A".to_string()
@@ -8957,7 +10601,11 @@ fn build_robot_vuln(static_rsa_names: &[String]) -> TlsVulnItem {
     }
 }
 
-fn build_beast_vuln(beast_cbc_tls10: bool, has_tls11_plus: bool, evidence: Vec<String>) -> TlsVulnItem {
+fn build_beast_vuln(
+    beast_cbc_tls10: bool,
+    has_tls11_plus: bool,
+    evidence: Vec<String>,
+) -> TlsVulnItem {
     let (vulnerable, status, severity, summary, final_evidence) = if !beast_cbc_tls10 {
         (
             Some(false),
@@ -9087,7 +10735,10 @@ fn build_lucky13_vuln(lucky13_cbc: bool, has_etm: bool, cbc_names: &[String]) ->
             None,
             "potentially_vulnerable",
             "low",
-            format!("Potentially vulnerable (cipher indicator) — {} obsolete TLS CBC suite(s) offered", cbc_names.len()),
+            format!(
+                "Potentially vulnerable (cipher indicator) — {} obsolete TLS CBC suite(s) offered",
+                cbc_names.len()
+            ),
             if cbc_names.is_empty() {
                 vec!["CBC cipher suites offered without Encrypt-then-MAC".into()]
             } else {
@@ -9123,9 +10774,7 @@ fn compute_2009r_protocol_score(
 ) -> u8 {
     let best_proto_score: i32 = if tls13_ok {
         100
-    } else if tls12_ok {
-        95
-    } else if tls11_ok {
+    } else if tls12_ok || tls11_ok {
         95
     } else if tls10_ok {
         90
@@ -9140,9 +10789,7 @@ fn compute_2009r_protocol_score(
         80
     } else if tls10_ok {
         90
-    } else if tls11_ok {
-        95
-    } else if tls12_ok {
+    } else if tls11_ok || tls12_ok {
         95
     } else if tls13_ok {
         100
@@ -9183,7 +10830,8 @@ fn compute_2009r_weighted_scores(
     let protocol_weighted = (protocol_score as f64 * 0.30).floor() as u8;
     let key_exchange_weighted = (key_exchange_score as f64 * 0.30).floor() as u8;
     let cipher_strength_weighted = (cipher_strength_score as f64 * 0.40).floor() as u8;
-    let raw_weighted_sum = (protocol_weighted + key_exchange_weighted + cipher_strength_weighted).min(100);
+    let raw_weighted_sum =
+        (protocol_weighted + key_exchange_weighted + cipher_strength_weighted).min(100);
     (
         protocol_weighted,
         key_exchange_weighted,
@@ -9219,15 +10867,33 @@ fn build_raw_tls_summary(
     let mut out = String::new();
     out.push_str(&format!("TARGET: {}:{} ({})\n", host, port, ip));
     out.push_str(&format!("SCORE: {}/100 (Grade {})\n", score, grade));
-    out.push_str(&format!("NEGOTIATED: {} / {} (ALPN: {})\n\n", neg_proto, neg_cipher, alpn));
+    out.push_str(&format!(
+        "NEGOTIATED: {} / {} (ALPN: {})\n\n",
+        neg_proto, neg_cipher, alpn
+    ));
 
-    let uncertain = vulns.iter().filter(|v| !matches!(v.status.as_str(), "vulnerable" | "not_vulnerable")).count();
+    let uncertain = vulns
+        .iter()
+        .filter(|v| !matches!(v.status.as_str(), "vulnerable" | "not_vulnerable"))
+        .count();
     out.push_str(&format!("VERDICT COVERAGE: {uncertain} potential/inconclusive/not-tested checks; rating measures protocol/key/cipher policy, not proof that all checks are safe.\n"));
     out.push_str(&format!("[RATING BREAKDOWN — {}]\n", rating.spec));
-    out.push_str(&format!("Protocol Support: {} (weighted 30% = {})\n", rating.protocol_score, rating.protocol_weighted));
-    out.push_str(&format!("Key Exchange: {} (weighted 30% = {})\n", rating.key_exchange_score, rating.key_exchange_weighted));
-    out.push_str(&format!("Cipher Strength: {} (weighted 40% = {})\n", rating.cipher_strength_score, rating.cipher_strength_weighted));
-    out.push_str(&format!("Final Score: {} / 100 (Grade {})\n", rating.final_score, rating.grade));
+    out.push_str(&format!(
+        "Protocol Support: {} (weighted 30% = {})\n",
+        rating.protocol_score, rating.protocol_weighted
+    ));
+    out.push_str(&format!(
+        "Key Exchange: {} (weighted 30% = {})\n",
+        rating.key_exchange_score, rating.key_exchange_weighted
+    ));
+    out.push_str(&format!(
+        "Cipher Strength: {} (weighted 40% = {})\n",
+        rating.cipher_strength_score, rating.cipher_strength_weighted
+    ));
+    out.push_str(&format!(
+        "Final Score: {} / 100 (Grade {})\n",
+        rating.final_score, rating.grade
+    ));
     if !rating.grade_cap_reason.is_empty() {
         out.push_str(&format!("Grade Cap Reason: {}\n", rating.grade_cap_reason));
     }
@@ -9244,7 +10910,11 @@ fn build_raw_tls_summary(
 
     out.push_str("\n[PROTOCOLS]\n");
     for p in protocols {
-        let proto_tag = if p.supported && matches!(p.protocol.as_str(), "SSLv2" | "SSLv3" | "TLS 1.0" | "TLS 1.1") {
+        let proto_tag = if p.supported
+            && matches!(
+                p.protocol.as_str(),
+                "SSLv2" | "SSLv3" | "TLS 1.0" | "TLS 1.1"
+            ) {
             " [WEAK PROTOCOL]"
         } else {
             ""
@@ -9252,8 +10922,16 @@ fn build_raw_tls_summary(
         out.push_str(&format!(
             "{}: {}{}{}\n",
             p.protocol,
-            if p.supported { "offered" } else { "not offered" },
-            if p.cipher.is_empty() { String::new() } else { format!(" ({})", p.cipher) },
+            if p.supported {
+                "offered"
+            } else {
+                "not offered"
+            },
+            if p.cipher.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", p.cipher)
+            },
             proto_tag
         ));
     }
@@ -9273,17 +10951,40 @@ fn build_raw_tls_summary(
         out.push_str(&format!("{}: {}\n", item.label, item.value));
     }
 
-    out.push_str(&format!("\n[ACCEPTED CIPHER SUITES ({})]\n", accepted_ciphers.len()));
+    out.push_str(&format!(
+        "\n[ACCEPTED CIPHER SUITES ({})]\n",
+        accepted_ciphers.len()
+    ));
     for c in accepted_ciphers {
         let mut tags = Vec::new();
-        if c.is_weak_enc { tags.push("WEAK CIPHER".to_string()); }
-        if !c.is_pfs { tags.push("WEAK KX (No PFS)".to_string()); }
-        if c.is_cbc { tags.push("WEAK ALG (CBC)".to_string()); }
-        if c.is_sha1_mac { tags.push(format!("WEAK ALG ({} MAC)", c.mac)); }
-        let tag_str = if tags.is_empty() { "[STRONG]".to_string() } else { format!("[{}]", tags.join(", ")) };
+        if c.is_weak_enc {
+            tags.push("WEAK CIPHER".to_string());
+        }
+        if !c.is_pfs {
+            tags.push("WEAK KX (No PFS)".to_string());
+        }
+        if c.is_cbc {
+            tags.push("WEAK ALG (CBC)".to_string());
+        }
+        if c.is_sha1_mac {
+            tags.push(format!("WEAK ALG ({} MAC)", c.mac));
+        }
+        let tag_str = if tags.is_empty() {
+            "[STRONG]".to_string()
+        } else {
+            format!("[{}]", tags.join(", "))
+        };
         out.push_str(&format!(
             "{} / {} ({}): {} KX={} | Enc={} ({}-bit) | MAC={} | Protocols={}\n",
-            c.name, c.openssl_name, c.id_hex, tag_str, c.kx, c.enc, c.bits, c.mac, c.protocols.join(",")
+            c.name,
+            c.openssl_name,
+            c.id_hex,
+            tag_str,
+            c.kx,
+            c.enc,
+            c.bits,
+            c.mac,
+            c.protocols.join(",")
         ));
     }
 
@@ -9291,44 +10992,115 @@ fn build_raw_tls_summary(
         out.push_str("\n[LEAF CERTIFICATE]\n");
         out.push_str(&format!("Subject CN: {}\n", c.common_name));
         if !c.common_name_wo_sni.is_empty() {
-            out.push_str(&format!("Default CN without SNI: {}\n", c.common_name_wo_sni));
+            out.push_str(&format!(
+                "Default CN without SNI: {}\n",
+                c.common_name_wo_sni
+            ));
         }
-        out.push_str(&format!("Issuer: {}{}\n", c.issuer, if c.issuer_org.is_empty() { String::new() } else { format!(" ({})", c.issuer_org) }));
+        out.push_str(&format!(
+            "Issuer: {}{}\n",
+            c.issuer,
+            if c.issuer_org.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", c.issuer_org)
+            }
+        ));
         out.push_str(&format!("Self-Signed: {}\n", c.is_self_signed));
-        out.push_str(&format!("Chain Complete: {}{}\n", c.chain_complete, if c.chain_issue.is_empty() { String::new() } else { format!(" ({})", c.chain_issue) }));
-        out.push_str(&format!("Validity: {} -> {} (Lifespan: {} days, Remaining: {} days)\n", c.not_before, c.not_after, c.validity_days, c.days_remaining));
+        out.push_str(&format!(
+            "Chain Complete: {}{}\n",
+            c.chain_complete,
+            if c.chain_issue.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", c.chain_issue)
+            }
+        ));
+        out.push_str(&format!(
+            "Validity: {} -> {} (Lifespan: {} days, Remaining: {} days)\n",
+            c.not_before, c.not_after, c.validity_days, c.days_remaining
+        ));
         out.push_str(&format!("Exceeds 398 Days Limit: {}\n", c.exceeds_398_days));
         out.push_str(&format!(
             "Public Key: {} {}-bit{}\n",
             c.key_algorithm,
             c.key_bits,
-            c.rsa_exponent.map(|e| format!(" (exponent {})", e)).unwrap_or_default()
+            c.rsa_exponent
+                .map(|e| format!(" (exponent {})", e))
+                .unwrap_or_default()
         ));
         out.push_str(&format!("Signature Algorithm: {}\n", c.signature_algorithm));
         if !c.key_usage.is_empty() {
             out.push_str(&format!("Key Usage: {}\n", c.key_usage.join(", ")));
         }
         if !c.ext_key_usage.is_empty() {
-            out.push_str(&format!("Extended Key Usage: {}\n", c.ext_key_usage.join(", ")));
+            out.push_str(&format!(
+                "Extended Key Usage: {}\n",
+                c.ext_key_usage.join(", ")
+            ));
         }
-        out.push_str(&format!("Trust Validation: {}{}\n", if c.trusted { "TRUSTED (WebPKI)" } else { &c.trust_error }, if c.wildcard_trust { " [via wildcard]" } else { "" }));
+        out.push_str(&format!(
+            "Trust Validation: {}{}\n",
+            if c.trusted {
+                "TRUSTED (WebPKI)"
+            } else {
+                &c.trust_error
+            },
+            if c.wildcard_trust {
+                " [via wildcard]"
+            } else {
+                ""
+            }
+        ));
         out.push_str(&format!("Extended Validation (EV): {}\n", c.is_ev));
-        out.push_str(&format!("OCSP Stapling: {} | OCSP Must-Staple: {}\n", if c.ocsp_stapling { "offered" } else { "not offered" }, if c.must_staple { "present" } else { "not present" }));
+        out.push_str(&format!(
+            "OCSP Stapling: {} | OCSP Must-Staple: {}\n",
+            if c.ocsp_stapling {
+                "offered"
+            } else {
+                "not offered"
+            },
+            if c.must_staple {
+                "present"
+            } else {
+                "not present"
+            }
+        ));
         if !c.ocsp_status.is_empty() {
             out.push_str(&format!("OCSP Live Status: {}\n", c.ocsp_status));
         }
-        out.push_str(&format!("DNS CAA Record: {}\n", if c.dns_caa.is_empty() { "-- (none)".to_string() } else { c.dns_caa.join("; ") }));
-        out.push_str(&format!("Certificate Transparency (SCT): {}\n", if c.has_sct { format!("yes ({} embedded SCTs)", c.sct_count) } else { "absent".into() }));
+        out.push_str(&format!(
+            "DNS CAA Record: {}\n",
+            if c.dns_caa.is_empty() {
+                "-- (none)".to_string()
+            } else {
+                c.dns_caa.join("; ")
+            }
+        ));
+        out.push_str(&format!(
+            "Certificate Transparency (SCT): {}\n",
+            if c.has_sct {
+                format!("yes ({} embedded SCTs)", c.sct_count)
+            } else {
+                "absent".into()
+            }
+        ));
         if !c.ocsp_urls.is_empty() {
             out.push_str(&format!("OCSP URI: {}\n", c.ocsp_urls.join(", ")));
         }
         if !c.crl_urls.is_empty() {
-            out.push_str(&format!("CRL Distribution Points: {}\n", c.crl_urls.join(", ")));
+            out.push_str(&format!(
+                "CRL Distribution Points: {}\n",
+                c.crl_urls.join(", ")
+            ));
         }
         if let Some(ref crl_st) = c.crl_status {
             out.push_str(&format!("CRL Revocation: {}\n", crl_st));
         }
-        out.push_str(&format!("Serial ({} bytes): {}\n", c.serial_bytes, c.serial_hex));
+        out.push_str(&format!(
+            "Serial ({} bytes): {}\n",
+            c.serial_bytes, c.serial_hex
+        ));
         out.push_str(&format!("SHA-1 Fingerprint: {}\n", c.sha1_fingerprint));
         out.push_str(&format!("SHA-256 Fingerprint: {}\n", c.sha256_fingerprint));
         if !c.sans.is_empty() {
@@ -9350,7 +11122,10 @@ fn build_raw_tls_summary(
     if hsts.present {
         out.push_str(&format!("Strict-Transport-Security: {}\n", hsts.value));
     } else {
-        out.push_str(&format!("Strict-Transport-Security: MISSING ({})\n", hsts.note));
+        out.push_str(&format!(
+            "Strict-Transport-Security: MISSING ({})\n",
+            hsts.note
+        ));
     }
     for item in http_summary {
         out.push_str(&format!("{}: {}\n", item.label, item.value));
@@ -9358,23 +11133,55 @@ fn build_raw_tls_summary(
 
     out.push_str("\n[VULNERABILITY CHECKS]\n");
     for v in vulns {
-        let refs = [v.cve.as_str(), v.cwe.as_str()].iter().copied().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        let refs = [v.cve.as_str(), v.cwe.as_str()]
+            .iter()
+            .copied()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
         out.push_str(&format!(
             "{}{}: {}\n",
             v.name,
-            if refs.is_empty() { String::new() } else { format!(" [{}]", refs) },
+            if refs.is_empty() {
+                String::new()
+            } else {
+                format!(" [{}]", refs)
+            },
             v.summary
         ));
-        out.push_str(&format!("  status={} method={} outcome={} scope={} error={}\n", v.status, v.method, v.probe_outcome, v.scope, v.probe_error.as_deref().unwrap_or("none")));
+        out.push_str(&format!(
+            "  status={} method={} outcome={} scope={} error={}\n",
+            v.status,
+            v.method,
+            v.probe_outcome,
+            v.scope,
+            v.probe_error.as_deref().unwrap_or("none")
+        ));
     }
 
-    out.push_str(&format!("\n[CLIENT MODEL PREDICTIONS ({})]\n", client_sims.len()));
+    out.push_str(&format!(
+        "\n[CLIENT MODEL PREDICTIONS ({})]\n",
+        client_sims.len()
+    ));
     for sim in client_sims {
-        out.push_str(&format!("  {} profile={} comparison={} reason={}\n", sim.client, sim.profile_version, sim.comparison_status, sim.comparison_reason));
+        out.push_str(&format!(
+            "  {} profile={} comparison={} reason={}\n",
+            sim.client, sim.profile_version, sim.comparison_status, sim.comparison_reason
+        ));
         if sim.model_matched {
-            out.push_str(&format!("{}: predicted {} {} ({}) [{}]\n", sim.client, sim.predicted_protocol, sim.predicted_openssl_cipher, sim.predicted_cipher, sim.result_type));
+            out.push_str(&format!(
+                "{}: predicted {} {} ({}) [{}]\n",
+                sim.client,
+                sim.predicted_protocol,
+                sim.predicted_openssl_cipher,
+                sim.predicted_cipher,
+                sim.result_type
+            ));
         } else {
-            out.push_str(&format!("{}: no modeled protocol/cipher intersection [{}]\n", sim.client, sim.result_type));
+            out.push_str(&format!(
+                "{}: no modeled protocol/cipher intersection [{}]\n",
+                sim.client, sim.result_type
+            ));
         }
     }
 
@@ -9384,15 +11191,33 @@ fn build_raw_tls_summary(
 pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
     let mut md = String::new();
     md.push_str("# HeaderLens — Comprehensive TLS / SSL Security Report\n\n");
-    md.push_str(&format!("**Target:** `{}:{}` (`{}`)\n", res.host, res.port, res.ip_address));
-    md.push_str(&format!("**Score:** {}/100 (Grade **{}**)\n", res.score, res.grade));
-    md.push_str(&format!("**Negotiated:** `{}` · `{}` · ALPN `{}`\n\n", res.negotiated_protocol, res.negotiated_cipher, res.alpn));
+    md.push_str(&format!(
+        "**Target:** `{}:{}` (`{}`)\n",
+        res.host, res.port, res.ip_address
+    ));
+    md.push_str(&format!(
+        "**Score:** {}/100 (Grade **{}**)\n",
+        res.score, res.grade
+    ));
+    md.push_str(&format!(
+        "**Negotiated:** `{}` · `{}` · ALPN `{}`\n\n",
+        res.negotiated_protocol, res.negotiated_cipher, res.alpn
+    ));
 
     if let Some(ref r) = res.rating {
         md.push_str(&format!("## Rating Breakdown ({})\n\n", r.spec));
-        md.push_str(&format!("- **Protocol Support:** {}/100 (30% weighted = **{}**)\n", r.protocol_score, r.protocol_weighted));
-        md.push_str(&format!("- **Key Exchange:** {}/100 (30% weighted = **{}**)\n", r.key_exchange_score, r.key_exchange_weighted));
-        md.push_str(&format!("- **Cipher Strength:** {}/100 (40% weighted = **{}**)\n", r.cipher_strength_score, r.cipher_strength_weighted));
+        md.push_str(&format!(
+            "- **Protocol Support:** {}/100 (30% weighted = **{}**)\n",
+            r.protocol_score, r.protocol_weighted
+        ));
+        md.push_str(&format!(
+            "- **Key Exchange:** {}/100 (30% weighted = **{}**)\n",
+            r.key_exchange_score, r.key_exchange_weighted
+        ));
+        md.push_str(&format!(
+            "- **Cipher Strength:** {}/100 (40% weighted = **{}**)\n",
+            r.cipher_strength_score, r.cipher_strength_weighted
+        ));
         if !r.grade_cap_reason.is_empty() {
             md.push_str(&format!("- **Grade Cap:** {}\n", r.grade_cap_reason));
         }
@@ -9413,8 +11238,16 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
         md.push_str(&format!(
             "- **{}:** {} {}\n",
             p.protocol,
-            if p.supported { "Offered" } else { "Not offered" },
-            if p.cipher.is_empty() { String::new() } else { format!("(`{}`)", p.cipher) }
+            if p.supported {
+                "Offered"
+            } else {
+                "Not offered"
+            },
+            if p.cipher.is_empty() {
+                String::new()
+            } else {
+                format!("(`{}`)", p.cipher)
+            }
         ));
     }
 
@@ -9439,17 +11272,40 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
         }
     }
 
-    md.push_str(&format!("\n## Accepted Cipher Suites ({})\n\n", res.accepted_ciphers.len()));
+    md.push_str(&format!(
+        "\n## Accepted Cipher Suites ({})\n\n",
+        res.accepted_ciphers.len()
+    ));
     for c in &res.accepted_ciphers {
         let mut tags = Vec::new();
-        if c.is_weak_enc { tags.push("WEAK CIPHER".to_string()); }
-        if !c.is_pfs { tags.push("WEAK KX: No PFS".to_string()); }
-        if c.is_cbc { tags.push("WEAK ALG: CBC".to_string()); }
-        if c.is_sha1_mac { tags.push(format!("WEAK ALG: {} MAC", c.mac)); }
-        let badge = if tags.is_empty() { "**[STRONG]**".to_string() } else { format!("**[{}]**", tags.join(" | ")) };
+        if c.is_weak_enc {
+            tags.push("WEAK CIPHER".to_string());
+        }
+        if !c.is_pfs {
+            tags.push("WEAK KX: No PFS".to_string());
+        }
+        if c.is_cbc {
+            tags.push("WEAK ALG: CBC".to_string());
+        }
+        if c.is_sha1_mac {
+            tags.push(format!("WEAK ALG: {} MAC", c.mac));
+        }
+        let badge = if tags.is_empty() {
+            "**[STRONG]**".to_string()
+        } else {
+            format!("**[{}]**", tags.join(" | "))
+        };
         md.push_str(&format!(
             "- {} `{}` / `{}` (`{}`) — KX: **{}**, Enc: **{}** ({}-bit), MAC: **{}** [{}]\n",
-            badge, c.name, c.openssl_name, c.id_hex, c.kx, c.enc, c.bits, c.mac, c.protocols.join(", ")
+            badge,
+            c.name,
+            c.openssl_name,
+            c.id_hex,
+            c.kx,
+            c.enc,
+            c.bits,
+            c.mac,
+            c.protocols.join(", ")
         ));
     }
 
@@ -9457,28 +11313,83 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
         md.push_str("\n## Leaf Certificate\n\n");
         md.push_str(&format!("- **Common Name:** `{}`\n", c.common_name));
         if !c.common_name_wo_sni.is_empty() {
-            md.push_str(&format!("- **Default CN (without SNI):** `{}`\n", c.common_name_wo_sni));
+            md.push_str(&format!(
+                "- **Default CN (without SNI):** `{}`\n",
+                c.common_name_wo_sni
+            ));
         }
         md.push_str(&format!("- **Issuer:** {} ({})\n", c.issuer, c.issuer_org));
-        md.push_str(&format!("- **Self-Signed:** {} | **Chain Complete:** {}\n", if c.is_self_signed { "Yes" } else { "No" }, if c.chain_complete { "Yes" } else { "No" }));
-        md.push_str(&format!("- **Validity:** `{}` → `{}` (Lifespan: **{} days**, Remaining: **{} days**)\n", c.not_before, c.not_after, c.validity_days, c.days_remaining));
-        md.push_str(&format!("- **Public Key:** {} {}-bit{}\n", c.key_algorithm, c.key_bits, c.rsa_exponent.map(|e| format!(" (e={})", e)).unwrap_or_default()));
-        md.push_str(&format!("- **Signature Algorithm:** `{}`\n", c.signature_algorithm));
-        md.push_str(&format!("- **OCSP Stapling:** {} | **Must-Staple:** {}\n", if c.ocsp_stapling { "Offered" } else { "Not offered" }, if c.must_staple { "Yes" } else { "No" }));
-        md.push_str(&format!("- **DNS CAA:** `{}`\n", if c.dns_caa.is_empty() { "--".into() } else { c.dns_caa.join("; ") }));
-        md.push_str(&format!("- **SHA-1 Fingerprint:** `{}`\n", c.sha1_fingerprint));
-        md.push_str(&format!("- **SHA-256 Fingerprint:** `{}`\n", c.sha256_fingerprint));
+        md.push_str(&format!(
+            "- **Self-Signed:** {} | **Chain Complete:** {}\n",
+            if c.is_self_signed { "Yes" } else { "No" },
+            if c.chain_complete { "Yes" } else { "No" }
+        ));
+        md.push_str(&format!(
+            "- **Validity:** `{}` → `{}` (Lifespan: **{} days**, Remaining: **{} days**)\n",
+            c.not_before, c.not_after, c.validity_days, c.days_remaining
+        ));
+        md.push_str(&format!(
+            "- **Public Key:** {} {}-bit{}\n",
+            c.key_algorithm,
+            c.key_bits,
+            c.rsa_exponent
+                .map(|e| format!(" (e={})", e))
+                .unwrap_or_default()
+        ));
+        md.push_str(&format!(
+            "- **Signature Algorithm:** `{}`\n",
+            c.signature_algorithm
+        ));
+        md.push_str(&format!(
+            "- **OCSP Stapling:** {} | **Must-Staple:** {}\n",
+            if c.ocsp_stapling {
+                "Offered"
+            } else {
+                "Not offered"
+            },
+            if c.must_staple { "Yes" } else { "No" }
+        ));
+        md.push_str(&format!(
+            "- **DNS CAA:** `{}`\n",
+            if c.dns_caa.is_empty() {
+                "--".into()
+            } else {
+                c.dns_caa.join("; ")
+            }
+        ));
+        md.push_str(&format!(
+            "- **SHA-1 Fingerprint:** `{}`\n",
+            c.sha1_fingerprint
+        ));
+        md.push_str(&format!(
+            "- **SHA-256 Fingerprint:** `{}`\n",
+            c.sha256_fingerprint
+        ));
         if !c.sans.is_empty() {
-            md.push_str(&format!("- **SANs ({}):** {}\n", c.sans.len(), c.sans.iter().map(|s| format!("`{}`", s)).collect::<Vec<_>>().join(", ")));
+            md.push_str(&format!(
+                "- **SANs ({}):** {}\n",
+                c.sans.len(),
+                c.sans
+                    .iter()
+                    .map(|s| format!("`{}`", s))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
     }
 
     if !res.http_summary.is_empty() {
         md.push_str("\n## HTTP & HSTS Metadata\n\n");
         if res.hsts.present {
-            md.push_str(&format!("- **Strict-Transport-Security:** `{}`\n", res.hsts.value));
+            md.push_str(&format!(
+                "- **Strict-Transport-Security:** `{}`\n",
+                res.hsts.value
+            ));
         } else {
-            md.push_str(&format!("- **Strict-Transport-Security:** Missing — {}\n", res.hsts.note));
+            md.push_str(&format!(
+                "- **Strict-Transport-Security:** Missing — {}\n",
+                res.hsts.note
+            ));
         }
         for item in &res.http_summary {
             md.push_str(&format!("- **{}:** `{}`\n", item.label, item.value));
@@ -9487,21 +11398,56 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
 
     md.push_str("\n## Vulnerability Checks\n\n");
     for v in &res.vulnerabilities {
-        let refs = [v.cve.as_str(), v.cwe.as_str()].iter().copied().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
-        let ref_suffix = if refs.is_empty() { String::new() } else { format!(" ({})", refs) };
-        md.push_str(&format!("- **{}**{}: [{}] {}\n", v.name, ref_suffix, v.status, v.summary));
-        md.push_str(&format!("  Method: {}; outcome: {}; scope: {}; error: {}\n", v.method, v.probe_outcome, v.scope, v.probe_error.as_deref().unwrap_or("none")));
+        let refs = [v.cve.as_str(), v.cwe.as_str()]
+            .iter()
+            .copied()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let ref_suffix = if refs.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", refs)
+        };
+        md.push_str(&format!(
+            "- **{}**{}: [{}] {}\n",
+            v.name, ref_suffix, v.status, v.summary
+        ));
+        md.push_str(&format!(
+            "  Method: {}; outcome: {}; scope: {}; error: {}\n",
+            v.method,
+            v.probe_outcome,
+            v.scope,
+            v.probe_error.as_deref().unwrap_or("none")
+        ));
     }
 
     if !res.client_simulations.is_empty() {
-        md.push_str(&format!("\n## Client Model Predictions ({})\n\n", res.client_simulations.len()));
+        md.push_str(&format!(
+            "\n## Client Model Predictions ({})\n\n",
+            res.client_simulations.len()
+        ));
         md.push_str("_Modeled protocol/cipher intersection against this spec's declared list — not a per-profile wire handshake; no per-profile ClientHello is sent._\n\n");
         for sim in &res.client_simulations {
-            if !sim.comparison_status.is_empty() { md.push_str(&format!("- Profile {}: {} — {}\n", sim.profile_version, sim.comparison_status, sim.comparison_reason)); }
+            if !sim.comparison_status.is_empty() {
+                md.push_str(&format!(
+                    "- Profile {}: {} — {}\n",
+                    sim.profile_version, sim.comparison_status, sim.comparison_reason
+                ));
+            }
             if sim.model_matched {
-                md.push_str(&format!("- **{}:** predicted `{}` · `{}` (`{}`)\n", sim.client, sim.predicted_protocol, sim.predicted_openssl_cipher, sim.predicted_cipher));
+                md.push_str(&format!(
+                    "- **{}:** predicted `{}` · `{}` (`{}`)\n",
+                    sim.client,
+                    sim.predicted_protocol,
+                    sim.predicted_openssl_cipher,
+                    sim.predicted_cipher
+                ));
             } else {
-                md.push_str(&format!("- **{}:** no modeled protocol/cipher intersection\n", sim.client));
+                md.push_str(&format!(
+                    "- **{}:** no modeled protocol/cipher intersection\n",
+                    sim.client
+                ));
             }
         }
     }
@@ -9563,7 +11509,9 @@ mod tests {
             "A9:99:3E:36:47:06:81:6A:BA:3E:25:71:78:50:C2:6C:9C:D0:D8:9D"
         );
         let pem = der_to_pem(b"hello world");
-        assert!(pem.starts_with("-----BEGIN CERTIFICATE-----\naGVsbG8gd29ybGQ=\n-----END CERTIFICATE-----"));
+        assert!(pem.starts_with(
+            "-----BEGIN CERTIFICATE-----\naGVsbG8gd29ybGQ=\n-----END CERTIFICATE-----"
+        ));
     }
 
     #[tokio::test]
@@ -9571,22 +11519,38 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let reachable = listener.local_addr().unwrap();
         let refused = "127.0.0.1:0".parse().unwrap();
-        assert_eq!(connect_reachable_addr(&[refused, reachable], Duration::from_secs(1)).await.unwrap(), reachable);
+        assert_eq!(
+            connect_reachable_addr(&[refused, reachable], Duration::from_secs(1))
+                .await
+                .unwrap(),
+            reachable
+        );
     }
 
     #[tokio::test]
     async fn test_connect_reachable_addr_reports_actual_failure() {
         let refused = "127.0.0.1:0".parse().unwrap();
-        let error = connect_reachable_addr(&[refused], Duration::from_secs(1)).await.unwrap_err();
+        let error = connect_reachable_addr(&[refused], Duration::from_secs(1))
+            .await
+            .unwrap_err();
         assert!(error.contains("127.0.0.1:0"));
         assert!(!error.contains("timed out"));
     }
 
     #[test]
     fn test_host_port_parsing() {
-        assert_eq!(parse_target_host_port("google.com").unwrap(), ("google.com".into(), 443));
-        assert_eq!(parse_target_host_port("https://example.com:8443/path").unwrap(), ("example.com".into(), 8443));
-        assert_eq!(parse_target_host_port("[::1]:9443").unwrap(), ("::1".into(), 9443));
+        assert_eq!(
+            parse_target_host_port("google.com").unwrap(),
+            ("google.com".into(), 443)
+        );
+        assert_eq!(
+            parse_target_host_port("https://example.com:8443/path").unwrap(),
+            ("example.com".into(), 8443)
+        );
+        assert_eq!(
+            parse_target_host_port("[::1]:9443").unwrap(),
+            ("::1".into(), 9443)
+        );
     }
 
     #[test]
@@ -9621,11 +11585,19 @@ mod tests {
         );
         assert_eq!(
             parse_target_host_port_with_starttls("postgresql://pg.example.com:5433", None).unwrap(),
-            ("pg.example.com".into(), 5433, Some(StartTlsProtocol::Postgres))
+            (
+                "pg.example.com".into(),
+                5433,
+                Some(StartTlsProtocol::Postgres)
+            )
         );
         assert_eq!(
             parse_target_host_port_with_starttls("xmpp://chat.example.com", None).unwrap(),
-            ("chat.example.com".into(), 5222, Some(StartTlsProtocol::Xmpp))
+            (
+                "chat.example.com".into(),
+                5222,
+                Some(StartTlsProtocol::Xmpp)
+            )
         );
         assert_eq!(
             parse_target_host_port_with_starttls("nntp://news.example.com", None).unwrap(),
@@ -9641,14 +11613,21 @@ mod tests {
         );
         assert_eq!(
             parse_target_host_port_with_starttls("sieve://mail.example.com", None).unwrap(),
-            ("mail.example.com".into(), 4190, Some(StartTlsProtocol::Sieve))
+            (
+                "mail.example.com".into(),
+                4190,
+                Some(StartTlsProtocol::Sieve)
+            )
         );
         assert_eq!(StartTlsProtocol::Xmpp.as_str(), "xmpp");
         assert_eq!(StartTlsProtocol::Nntp.as_str(), "nntp");
         assert_eq!(StartTlsProtocol::Lmtp.as_str(), "lmtp");
         assert_eq!(StartTlsProtocol::Irc.as_str(), "irc");
         assert_eq!(StartTlsProtocol::Sieve.as_str(), "sieve");
-        assert_eq!(StartTlsProtocol::from_str_opt(Some("managesieve")).unwrap(), Some(StartTlsProtocol::Sieve));
+        assert_eq!(
+            StartTlsProtocol::from_str_opt(Some("managesieve")).unwrap(),
+            Some(StartTlsProtocol::Sieve)
+        );
     }
 
     #[test]
@@ -9661,7 +11640,12 @@ mod tests {
         tls12_rec.extend_from_slice(&hs);
         tls12_rec.extend_from_slice(&[0x14, 0x03, 0x03, 0x00, 0x01, 0x01]); // ChangeCipherSpec
         assert_eq!(
-            extract_new_session_ticket_lifetime(&tls12_rec, "TLS 1.2", "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256", None),
+            extract_new_session_ticket_lifetime(
+                &tls12_rec,
+                "TLS 1.2",
+                "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+                None
+            ),
             Some(7200)
         );
 
@@ -9689,7 +11673,13 @@ mod tests {
             0x16, // inner content_type = Handshake
         ];
         let ct_len = inner_plain.len() + ring::aead::AES_128_GCM.tag_len();
-        let rec_hdr = [0x17, 0x03, 0x03, ((ct_len >> 8) & 0xff) as u8, (ct_len & 0xff) as u8];
+        let rec_hdr = [
+            0x17,
+            0x03,
+            0x03,
+            ((ct_len >> 8) & 0xff) as u8,
+            (ct_len & 0xff) as u8,
+        ];
         let mut nonce_bytes = [0u8; 12];
         nonce_bytes.copy_from_slice(&iv_bytes);
         sealing_key
@@ -9717,7 +11707,9 @@ mod tests {
     async fn test_starttls_upgrades_against_mock_servers() {
         async fn run_mock_starttls(
             proto: StartTlsProtocol,
-            handler: impl FnOnce(TcpStream) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + 'static,
+            handler: impl FnOnce(TcpStream) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>
+                + Send
+                + 'static,
         ) {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
@@ -9731,74 +11723,106 @@ mod tests {
         }
 
         // SMTP
-        run_mock_starttls(StartTlsProtocol::Smtp, |mut s| Box::pin(async move {
-            s.write_all(b"220 mail.test ESMTP\r\n").await.unwrap();
-            let mut buf = [0u8; 128];
-            let _ = s.read(&mut buf).await.unwrap();
-            s.write_all(b"250-mail.test\r\n250 STARTTLS\r\n").await.unwrap();
-            let _ = s.read(&mut buf).await.unwrap();
-            s.write_all(b"220 Ready to start TLS\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Smtp, |mut s| {
+            Box::pin(async move {
+                s.write_all(b"220 mail.test ESMTP\r\n").await.unwrap();
+                let mut buf = [0u8; 128];
+                let _ = s.read(&mut buf).await.unwrap();
+                s.write_all(b"250-mail.test\r\n250 STARTTLS\r\n")
+                    .await
+                    .unwrap();
+                let _ = s.read(&mut buf).await.unwrap();
+                s.write_all(b"220 Ready to start TLS\r\n").await.unwrap();
+            })
+        })
+        .await;
 
         // IMAP
-        run_mock_starttls(StartTlsProtocol::Imap, |mut s| Box::pin(async move {
-            s.write_all(b"* OK IMAP4rev1 ready\r\n").await.unwrap();
-            let mut buf = [0u8; 128];
-            let _ = s.read(&mut buf).await.unwrap();
-            s.write_all(b"a001 OK Begin TLS negotiation\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Imap, |mut s| {
+            Box::pin(async move {
+                s.write_all(b"* OK IMAP4rev1 ready\r\n").await.unwrap();
+                let mut buf = [0u8; 128];
+                let _ = s.read(&mut buf).await.unwrap();
+                s.write_all(b"a001 OK Begin TLS negotiation\r\n")
+                    .await
+                    .unwrap();
+            })
+        })
+        .await;
 
         // POP3
-        run_mock_starttls(StartTlsProtocol::Pop3, |mut s| Box::pin(async move {
-            s.write_all(b"+OK POP3 ready\r\n").await.unwrap();
-            let mut buf = [0u8; 128];
-            let _ = s.read(&mut buf).await.unwrap();
-            s.write_all(b"+OK Begin TLS\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Pop3, |mut s| {
+            Box::pin(async move {
+                s.write_all(b"+OK POP3 ready\r\n").await.unwrap();
+                let mut buf = [0u8; 128];
+                let _ = s.read(&mut buf).await.unwrap();
+                s.write_all(b"+OK Begin TLS\r\n").await.unwrap();
+            })
+        })
+        .await;
 
         // FTP
-        run_mock_starttls(StartTlsProtocol::Ftp, |mut s| Box::pin(async move {
-            s.write_all(b"220 FTP ready\r\n").await.unwrap();
-            let mut buf = [0u8; 128];
-            let _ = s.read(&mut buf).await.unwrap();
-            s.write_all(b"234 Proceed with negotiation\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Ftp, |mut s| {
+            Box::pin(async move {
+                s.write_all(b"220 FTP ready\r\n").await.unwrap();
+                let mut buf = [0u8; 128];
+                let _ = s.read(&mut buf).await.unwrap();
+                s.write_all(b"234 Proceed with negotiation\r\n")
+                    .await
+                    .unwrap();
+            })
+        })
+        .await;
 
         // LDAP
-        run_mock_starttls(StartTlsProtocol::Ldap, |mut s| Box::pin(async move {
-            let mut buf = [0u8; 64];
-            let n = s.read(&mut buf).await.unwrap();
-            assert_eq!(n, 31);
-            // ExtendedResponse with resultCode=0
-            s.write_all(&[0x30, 0x0c, 0x02, 0x01, 0x01, 0x78, 0x07, 0x0a, 0x01, 0x00, 0x04, 0x00, 0x04, 0x00]).await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Ldap, |mut s| {
+            Box::pin(async move {
+                let mut buf = [0u8; 64];
+                let n = s.read(&mut buf).await.unwrap();
+                assert_eq!(n, 31);
+                // ExtendedResponse with resultCode=0
+                s.write_all(&[
+                    0x30, 0x0c, 0x02, 0x01, 0x01, 0x78, 0x07, 0x0a, 0x01, 0x00, 0x04, 0x00, 0x04,
+                    0x00,
+                ])
+                .await
+                .unwrap();
+            })
+        })
+        .await;
 
         // MySQL
-        run_mock_starttls(StartTlsProtocol::Mysql, |mut s| Box::pin(async move {
-            let mut pkt = vec![0x00, 0x00, 0x00, 0x00]; // header placeholder
-            let mut body = vec![0x0a]; // protocol 10
-            body.extend_from_slice(b"8.0.0\0");
-            body.extend_from_slice(&[1, 0, 0, 0]); // conn id
-            body.extend_from_slice(&[0; 8]); // auth part 1
-            body.push(0); // filler
-            body.extend_from_slice(&0x0800u16.to_le_bytes()); // CLIENT_SSL
-            body.extend_from_slice(&[0; 16]);
-            let len = body.len();
-            pkt[0] = (len & 0xff) as u8;
-            pkt[1] = ((len >> 8) & 0xff) as u8;
-            pkt.extend_from_slice(&body);
-            s.write_all(&pkt).await.unwrap();
-            let mut ssl_req = [0u8; 36];
-            s.read_exact(&mut ssl_req).await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Mysql, |mut s| {
+            Box::pin(async move {
+                let mut pkt = vec![0x00, 0x00, 0x00, 0x00]; // header placeholder
+                let mut body = vec![0x0a]; // protocol 10
+                body.extend_from_slice(b"8.0.0\0");
+                body.extend_from_slice(&[1, 0, 0, 0]); // conn id
+                body.extend_from_slice(&[0; 8]); // auth part 1
+                body.push(0); // filler
+                body.extend_from_slice(&0x0800u16.to_le_bytes()); // CLIENT_SSL
+                body.extend_from_slice(&[0; 16]);
+                let len = body.len();
+                pkt[0] = (len & 0xff) as u8;
+                pkt[1] = ((len >> 8) & 0xff) as u8;
+                pkt.extend_from_slice(&body);
+                s.write_all(&pkt).await.unwrap();
+                let mut ssl_req = [0u8; 36];
+                s.read_exact(&mut ssl_req).await.unwrap();
+            })
+        })
+        .await;
 
         // PostgreSQL
-        run_mock_starttls(StartTlsProtocol::Postgres, |mut s| Box::pin(async move {
-            let mut req = [0u8; 8];
-            s.read_exact(&mut req).await.unwrap();
-            assert_eq!(req, [0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f]);
-            s.write_all(b"S").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Postgres, |mut s| {
+            Box::pin(async move {
+                let mut req = [0u8; 8];
+                s.read_exact(&mut req).await.unwrap();
+                assert_eq!(req, [0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f]);
+                s.write_all(b"S").await.unwrap();
+            })
+        })
+        .await;
 
         // XMPP
         run_mock_starttls(StartTlsProtocol::Xmpp, |mut s| Box::pin(async move {
@@ -9812,34 +11836,53 @@ mod tests {
         })).await;
 
         // NNTP
-        run_mock_starttls(StartTlsProtocol::Nntp, |mut s| Box::pin(async move {
-            s.write_all(b"200 news.test NNTP ready\r\n").await.unwrap();
-            let mut buf = [0u8; 64];
-            let n = s.read(&mut buf).await.unwrap();
-            assert_eq!(&buf[..n], b"STARTTLS\r\n");
-            s.write_all(b"382 Continue with TLS negotiation\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Nntp, |mut s| {
+            Box::pin(async move {
+                s.write_all(b"200 news.test NNTP ready\r\n").await.unwrap();
+                let mut buf = [0u8; 64];
+                let n = s.read(&mut buf).await.unwrap();
+                assert_eq!(&buf[..n], b"STARTTLS\r\n");
+                s.write_all(b"382 Continue with TLS negotiation\r\n")
+                    .await
+                    .unwrap();
+            })
+        })
+        .await;
 
         // LMTP
-        run_mock_starttls(StartTlsProtocol::Lmtp, |mut s| Box::pin(async move {
-            s.write_all(b"220 lmtp.test LMTP ready\r\n").await.unwrap();
-            let mut buf = [0u8; 128];
-            let n = s.read(&mut buf).await.unwrap();
-            assert!(String::from_utf8_lossy(&buf[..n]).starts_with("LHLO "));
-            s.write_all(b"250-lmtp.test\r\n250 STARTTLS\r\n").await.unwrap();
-            let n = s.read(&mut buf).await.unwrap();
-            assert_eq!(&buf[..n], b"STARTTLS\r\n");
-            s.write_all(b"220 Ready to start TLS\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Lmtp, |mut s| {
+            Box::pin(async move {
+                s.write_all(b"220 lmtp.test LMTP ready\r\n").await.unwrap();
+                let mut buf = [0u8; 128];
+                let n = s.read(&mut buf).await.unwrap();
+                assert!(String::from_utf8_lossy(&buf[..n]).starts_with("LHLO "));
+                s.write_all(b"250-lmtp.test\r\n250 STARTTLS\r\n")
+                    .await
+                    .unwrap();
+                let n = s.read(&mut buf).await.unwrap();
+                assert_eq!(&buf[..n], b"STARTTLS\r\n");
+                s.write_all(b"220 Ready to start TLS\r\n").await.unwrap();
+            })
+        })
+        .await;
 
         // IRC
-        run_mock_starttls(StartTlsProtocol::Irc, |mut s| Box::pin(async move {
-            let mut buf = [0u8; 64];
-            let n = s.read(&mut buf).await.unwrap();
-            assert_eq!(&buf[..n], b"STARTTLS\r\n");
-            s.write_all(b":irc.test NOTICE * :Checking ident\r\n").await.unwrap();
-            s.write_all(b":irc.test 670 * :STARTTLS successful, proceed with TLS handshake\r\n").await.unwrap();
-        })).await;
+        run_mock_starttls(StartTlsProtocol::Irc, |mut s| {
+            Box::pin(async move {
+                let mut buf = [0u8; 64];
+                let n = s.read(&mut buf).await.unwrap();
+                assert_eq!(&buf[..n], b"STARTTLS\r\n");
+                s.write_all(b":irc.test NOTICE * :Checking ident\r\n")
+                    .await
+                    .unwrap();
+                s.write_all(
+                    b":irc.test 670 * :STARTTLS successful, proceed with TLS handshake\r\n",
+                )
+                .await
+                .unwrap();
+            })
+        })
+        .await;
 
         // Sieve (ManageSieve)
         run_mock_starttls(StartTlsProtocol::Sieve, |mut s| Box::pin(async move {
@@ -9887,14 +11930,29 @@ mod tests {
         let crl_der = der_wrap(0x30, &crl_body);
 
         // DER CRL checks
-        assert_eq!(parse_crl_and_check_revoked(&crl_der, &[0x12, 0x34, 0x56]), Ok(true));
-        assert_eq!(parse_crl_and_check_revoked(&crl_der, &[0x00, 0x12, 0x34, 0x56]), Ok(true));
-        assert_eq!(parse_crl_and_check_revoked(&crl_der, &[0x65, 0x43, 0x21]), Ok(false));
+        assert_eq!(
+            parse_crl_and_check_revoked(&crl_der, &[0x12, 0x34, 0x56]),
+            Ok(true)
+        );
+        assert_eq!(
+            parse_crl_and_check_revoked(&crl_der, &[0x00, 0x12, 0x34, 0x56]),
+            Ok(true)
+        );
+        assert_eq!(
+            parse_crl_and_check_revoked(&crl_der, &[0x65, 0x43, 0x21]),
+            Ok(false)
+        );
 
         // PEM-wrapped CRL fallback check
         let crl_pem = der_to_pem(&crl_der).replace("CERTIFICATE", "X509 CRL");
-        assert_eq!(parse_crl_and_check_revoked(crl_pem.as_bytes(), &[0x12, 0x34, 0x56]), Ok(true));
-        assert_eq!(parse_crl_and_check_revoked(crl_pem.as_bytes(), &[0xde, 0xad, 0xbe, 0xef]), Ok(false));
+        assert_eq!(
+            parse_crl_and_check_revoked(crl_pem.as_bytes(), &[0x12, 0x34, 0x56]),
+            Ok(true)
+        );
+        assert_eq!(
+            parse_crl_and_check_revoked(crl_pem.as_bytes(), &[0xde, 0xad, 0xbe, 0xef]),
+            Ok(false)
+        );
 
         // Invalid CRL bytes
         assert!(parse_crl_and_check_revoked(b"not a crl", &[0x01]).is_err());
@@ -9919,7 +11977,9 @@ mod tests {
             let tbs = der_wrap(0x30, &tbs_body);
             let basic = der_wrap(0x30, &tbs);
             let mut rb_body = Vec::new();
-            rb_body.extend_from_slice(&[0x06, 0x09, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+            rb_body.extend_from_slice(&[
+                0x06, 0x09, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01,
+            ]);
             rb_body.extend_from_slice(&der_wrap(0x04, &basic));
             let rb = der_wrap(0x30, &rb_body);
             let mut ocsp_body = vec![0x0a, 0x01, 0x00]; // successful
@@ -9927,9 +11987,18 @@ mod tests {
             der_wrap(0x30, &ocsp_body)
         };
 
-        assert_eq!(parse_ocsp_response_der(&make_ocsp_resp(&[0x80, 0x00])).unwrap(), "Good");
-        assert_eq!(parse_ocsp_response_der(&make_ocsp_resp(&[0xa1, 0x00])).unwrap(), "Revoked");
-        assert_eq!(parse_ocsp_response_der(&make_ocsp_resp(&[0x82, 0x00])).unwrap(), "Unknown");
+        assert_eq!(
+            parse_ocsp_response_der(&make_ocsp_resp(&[0x80, 0x00])).unwrap(),
+            "Good"
+        );
+        assert_eq!(
+            parse_ocsp_response_der(&make_ocsp_resp(&[0xa1, 0x00])).unwrap(),
+            "Revoked"
+        );
+        assert_eq!(
+            parse_ocsp_response_der(&make_ocsp_resp(&[0x82, 0x00])).unwrap(),
+            "Unknown"
+        );
         assert!(parse_ocsp_response_der(&der_wrap(0x30, &[0x0a, 0x01, 0x03])).is_err());
     }
 
@@ -9948,15 +12017,21 @@ mod tests {
             0x04, 0x00, 0x00, 0x15, // Handshake NewSessionTicket, len 21
             0x00, 0x01, 0x51, 0x80, // ticket_lifetime = 86400s
             0x00, 0x00, 0x00, 0x01, // ticket_age_add
-            0x00,                   // ticket_nonce len = 0
-            0x00, 0x00,             // ticket len = 0
-            0x00, 0x08,             // extensions len = 8
+            0x00, // ticket_nonce len = 0
+            0x00, 0x00, // ticket len = 0
+            0x00, 0x08, // extensions len = 8
             0x00, 0x2a, 0x00, 0x04, // ext_type = early_data (0x002a), ext_len = 4
             0x00, 0x00, 0x40, 0x00, // max_early_data_size = 16384
-            0x16,                   // inner content_type = Handshake
+            0x16, // inner content_type = Handshake
         ];
         let ct_len = inner_plain.len() + ring::aead::AES_128_GCM.tag_len();
-        let rec_hdr = [0x17, 0x03, 0x03, ((ct_len >> 8) & 0xff) as u8, (ct_len & 0xff) as u8];
+        let rec_hdr = [
+            0x17,
+            0x03,
+            0x03,
+            ((ct_len >> 8) & 0xff) as u8,
+            (ct_len & 0xff) as u8,
+        ];
         let mut nonce_bytes = [0u8; 12];
         nonce_bytes.copy_from_slice(&iv_bytes);
         sealing_key
@@ -9971,7 +12046,12 @@ mod tests {
         stream.extend_from_slice(&inner_plain);
 
         assert_eq!(
-            extract_new_session_ticket_info(&stream, "TLS 1.3", "TLS_AES_128_GCM_SHA256", Some(&secret)),
+            extract_new_session_ticket_info(
+                &stream,
+                "TLS 1.3",
+                "TLS_AES_128_GCM_SHA256",
+                Some(&secret)
+            ),
             Some((86400, Some(16384)))
         );
     }
@@ -9979,8 +12059,7 @@ mod tests {
     #[test]
     fn test_parse_dns_https_response_alpn_and_ech() {
         let mut pkt = vec![
-            0x48, 0x4c, 0x81, 0x80,
-            0x00, 0x01, // QDCOUNT=1
+            0x48, 0x4c, 0x81, 0x80, 0x00, 0x01, // QDCOUNT=1
             0x00, 0x01, // ANCOUNT=1
             0x00, 0x00, 0x00, 0x00,
         ];
@@ -9994,9 +12073,9 @@ mod tests {
         pkt.extend_from_slice(&[0xc0, 0x0c, 0x00, 65, 0x00, 0x01, 0x00, 0x00, 0x00, 60]);
         let rdata: Vec<u8> = vec![
             0x00, 0x01, // SvcPriority = 1
-            0x00,       // TargetName = "."
+            0x00, // TargetName = "."
             0x00, 0x01, 0x00, 0x06, 2, b'h', b'2', 2, b'h', b'3', // alpn = h2, h3
-            0x00, 0x05, 0x00, 0x08, 1, 2, 3, 4, 5, 6, 7, 8,       // ech = 8 bytes
+            0x00, 0x05, 0x00, 0x08, 1, 2, 3, 4, 5, 6, 7, 8, // ech = 8 bytes
         ];
         pkt.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
         pkt.extend_from_slice(&rdata);
@@ -10016,9 +12095,9 @@ mod tests {
         // protocol's defined 16-32 byte range.
         let mut rec: Vec<u8> = vec![
             0x80, 0x00, // 2-byte header, length patched in below
-            0x04,       // SERVER-HELLO
-            0x00,       // session_id_hit = 0 (miss)
-            0x01,       // cert_type = SSL_X509_CERTIFICATE
+            0x04, // SERVER-HELLO
+            0x00, // session_id_hit = 0 (miss)
+            0x01, // cert_type = SSL_X509_CERTIFICATE
             0x00, 0x02, // server_version = SSL 2.0
             0x00, 0x05, // cert_len = 5
             0x00, 0x06, // cipher_specs_len = 6
@@ -10045,16 +12124,21 @@ mod tests {
         assert_eq!(PqcMode::from_str_opt(None).unwrap(), PqcMode::Auto);
         assert_eq!(PqcMode::from_str_opt(Some("")).unwrap(), PqcMode::Auto);
         assert_eq!(PqcMode::from_str_opt(Some("auto")).unwrap(), PqcMode::Auto);
-        assert_eq!(PqcMode::from_str_opt(Some("pqc_only")).unwrap(), PqcMode::PqcOnly);
-        assert_eq!(PqcMode::from_str_opt(Some("classical_only")).unwrap(), PqcMode::ClassicalOnly);
+        assert_eq!(
+            PqcMode::from_str_opt(Some("pqc_only")).unwrap(),
+            PqcMode::PqcOnly
+        );
+        assert_eq!(
+            PqcMode::from_str_opt(Some("classical_only")).unwrap(),
+            PqcMode::ClassicalOnly
+        );
         assert!(PqcMode::from_str_opt(Some("bogus")).is_err());
     }
 
     #[test]
     fn test_parse_dns_tlsa_response() {
         let mut pkt = vec![
-            0x48, 0x4c, 0x81, 0x80,
-            0x00, 0x01, // QDCOUNT=1
+            0x48, 0x4c, 0x81, 0x80, 0x00, 0x01, // QDCOUNT=1
             0x00, 0x01, // ANCOUNT=1
             0x00, 0x00, 0x00, 0x00,
         ];
@@ -10084,8 +12168,7 @@ mod tests {
     #[test]
     fn test_parse_dns_txt_response_and_mta_sts_mode() {
         let mut pkt = vec![
-            0x48, 0x4c, 0x81, 0x80,
-            0x00, 0x01, // QDCOUNT=1
+            0x48, 0x4c, 0x81, 0x80, 0x00, 0x01, // QDCOUNT=1
             0x00, 0x01, // ANCOUNT=1
             0x00, 0x00, 0x00, 0x00,
         ];
@@ -10110,10 +12193,17 @@ mod tests {
         let txts = parse_dns_txt_response(&pkt);
         assert_eq!(txts, vec!["v=STSv1; id=20261205".to_string()]);
 
-        let policy_enforce = "version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: 604800\n";
-        assert_eq!(parse_mta_sts_mode(policy_enforce).as_deref(), Some("enforce"));
+        let policy_enforce =
+            "version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: 604800\n";
+        assert_eq!(
+            parse_mta_sts_mode(policy_enforce).as_deref(),
+            Some("enforce")
+        );
         let policy_testing = "version: STSv1\nmode: Testing\n";
-        assert_eq!(parse_mta_sts_mode(policy_testing).as_deref(), Some("testing"));
+        assert_eq!(
+            parse_mta_sts_mode(policy_testing).as_deref(),
+            Some("testing")
+        );
         assert_eq!(parse_mta_sts_mode("version: STSv1\nmax_age: 60\n"), None);
     }
 
@@ -10172,13 +12262,14 @@ mod tests {
         assert_eq!(beast_mitigated.status, "potentially_vulnerable");
         // testssl.sh rates the mitigated case (TLS 1.1+ also offered) as LOW.
         assert_eq!(beast_mitigated.severity, "low");
-        assert_eq!(beast_mitigated.evidence, vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"]);
+        assert_eq!(
+            beast_mitigated.evidence,
+            vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"]
+        );
 
         // The concrete CBC suite exposure is a separate MEDIUM-style (warning) finding.
-        let beast_cbc = build_beast_cbc_vuln(
-            true,
-            vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()],
-        );
+        let beast_cbc =
+            build_beast_cbc_vuln(true, vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()]);
         assert_eq!(beast_cbc.id, "BEAST_CBC_TLS1");
         assert_eq!(beast_cbc.status, "potentially_vulnerable");
         assert_eq!(beast_cbc.severity, "warning");
@@ -10193,13 +12284,24 @@ mod tests {
         assert_eq!(beast_only_legacy.status, "vulnerable");
         assert_eq!(beast_only_legacy.severity, "warning");
 
-        let lucky_etm = build_lucky13_vuln(true, true, &["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()]);
+        let lucky_etm = build_lucky13_vuln(
+            true,
+            true,
+            &["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()],
+        );
         assert_eq!(lucky_etm.vulnerable, None);
         assert_eq!(lucky_etm.status, "potentially_vulnerable");
         assert_eq!(lucky_etm.severity, "info");
-        assert_eq!(lucky_etm.evidence, vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"]);
+        assert_eq!(
+            lucky_etm.evidence,
+            vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"]
+        );
 
-        let lucky_no_etm = build_lucky13_vuln(true, false, &["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()]);
+        let lucky_no_etm = build_lucky13_vuln(
+            true,
+            false,
+            &["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()],
+        );
         assert_eq!(lucky_no_etm.vulnerable, None);
         assert_eq!(lucky_no_etm.status, "potentially_vulnerable");
         assert_eq!(lucky_no_etm.severity, "low");
@@ -10322,7 +12424,15 @@ mod tests {
         assert!(saw_fin);
 
         // Verify 0x0603 (ECDSA+SHA512) is included in default ClientHello sigs
-        let ch = build_client_hello("example.com", 0x0301, 0x0303, &[0xc02b], false, false, false);
+        let ch = build_client_hello(
+            "example.com",
+            0x0301,
+            0x0303,
+            &[0xc02b],
+            false,
+            false,
+            false,
+        );
         assert!(ch.windows(2).any(|w| w == [0x06, 0x03]));
     }
 

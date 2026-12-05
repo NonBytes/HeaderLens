@@ -147,8 +147,16 @@ async fn session_id_cache_positive_negative_and_protocol_error() {
     server.abort();
     let (addr, server) = controlled_tls_server(&rustls::version::TLS12, false).await;
     let p = probe_tls12_session_id_resumption(addr, "localhost", &[]).await;
-    assert_eq!(p.id_assigned, Some(false), "server must not assign a session ID");
-    assert_ne!(p.resumed, Some(true), "must not claim resumption without an assigned ID");
+    assert_eq!(
+        p.id_assigned,
+        Some(false),
+        "server must not assign a session ID"
+    );
+    assert_ne!(
+        p.resumed,
+        Some(true),
+        "must not claim resumption without an assigned ID"
+    );
     // The probe result carries TLS session IDs; even a single field of it must not reach a log
     // line (rust/cleartext-logging taints the whole struct).
     assert!(p.error.is_none(), "probe must not error");
@@ -436,7 +444,8 @@ fn verdict_migration_preserves_unknown_and_potential() {
 
     // A status-less record produced by the current ROBOT builder must migrate to the verdict its
     // own summary states (inconclusive), not to the historical potentially_vulnerable default.
-    let mut current = serde_json::to_value(build_robot_vuln(&["TLS_RSA_WITH_AES_128_CBC_SHA".into()])).unwrap();
+    let mut current =
+        serde_json::to_value(build_robot_vuln(&["TLS_RSA_WITH_AES_128_CBC_SHA".into()])).unwrap();
     current.as_object_mut().unwrap().remove("status");
     let migrated: TlsVulnItem = serde_json::from_value(current).unwrap();
     assert_eq!(migrated.status, "inconclusive");
@@ -493,7 +502,17 @@ async fn server_hello_can_span_tls_records() {
 fn valid_server_hello_body() -> Vec<u8> {
     let cert = vec![0xAAu8; 5];
     let mut body = vec![
-        0x04, 0x00, 0x01, 0x00, 0x02, 0x00, cert.len() as u8, 0x00, 0x03, 0x00, 0x10,
+        0x04,
+        0x00,
+        0x01,
+        0x00,
+        0x02,
+        0x00,
+        cert.len() as u8,
+        0x00,
+        0x03,
+        0x00,
+        0x10,
     ];
     body.extend_from_slice(&cert);
     body.extend_from_slice(&[0x01, 0x00, 0x80]);
@@ -505,7 +524,9 @@ fn valid_server_hello_body() -> Vec<u8> {
 /// protocol, certificate_type/certificate_length/cipher_specs_length must all be zero in this
 /// case (no new certificate or cipher list is sent), but the connection-id is still present.
 fn valid_server_hello_body_session_hit() -> Vec<u8> {
-    let mut body = vec![0x04, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10];
+    let mut body = vec![
+        0x04, 0x01, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+    ];
     body.extend_from_slice(&[0u8; 16]);
     body
 }
@@ -583,7 +604,9 @@ async fn sslv2_probe_distinguishes_accept_recognized_reject_and_inconclusive() {
     let outcome = probe_sslv2(addr).await;
     match &outcome {
         Sslv2ProbeOutcome::Accepted(ciphers) => assert!(!ciphers.is_empty()),
-        other => panic!("fragmented delivery must classify the same as a single send, got {other:?}"),
+        other => {
+            panic!("fragmented delivery must classify the same as a single send, got {other:?}")
+        }
     }
     server.await.unwrap();
 
@@ -593,7 +616,9 @@ async fn sslv2_probe_distinguishes_accept_recognized_reject_and_inconclusive() {
         // Declare a 30-byte record (2-byte header) but send only the first 11 bytes
         // (a syntactically-plausible msg_type=0x04 fixed header) before closing.
         let _ = sock
-            .write_all(&[0x80, 0x1e, 0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x10])
+            .write_all(&[
+                0x80, 0x1e, 0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x10,
+            ])
             .await;
         drop(sock);
     })
@@ -610,7 +635,9 @@ async fn sslv2_probe_distinguishes_accept_recognized_reject_and_inconclusive() {
     // confirmed rejection: a malformed, syntactically-complete record is Inconclusive.
     // (cert_type=0/cert_len=0 here so this exercises the length-overflow check itself, not the
     // separate cert_type/cert_len consistency check covered by its own test.)
-    let mut body = vec![0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0xff, 0xff];
+    let mut body = vec![
+        0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0xff, 0xff,
+    ];
     body.extend_from_slice(&[0x01, 0x00, 0x80]); // only 3 bytes of cipher specs actually present
     let record = frame_sslv2_record(&body);
     let (addr, server) = sslv2_server_sending(move |mut sock| {
@@ -628,7 +655,9 @@ async fn sslv2_probe_distinguishes_accept_recognized_reject_and_inconclusive() {
     server.await.unwrap();
 
     // 5) cipher_specs_len not evenly divisible by 3 -- malformed, must be Inconclusive.
-    let body = vec![0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0xaa, 0xbb, 0xcc, 0xdd];
+    let body = vec![
+        0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0xaa, 0xbb, 0xcc, 0xdd,
+    ];
     let record = frame_sslv2_record(&body);
     let (addr, server) = sslv2_server_sending(move |mut sock| {
         let record = record.clone();
@@ -738,11 +767,15 @@ fn drown_item_never_turns_parser_failure_into_not_vulnerable() {
     assert_eq!(drown.status, "vulnerable");
     assert!(matches!(accepted, Sslv2ProbeOutcome::Accepted(_)));
 
-    let rejected = Sslv2ProbeOutcome::RecognizedRejection("TLS Alert level=2 description=40".into());
+    let rejected =
+        Sslv2ProbeOutcome::RecognizedRejection("TLS Alert level=2 description=40".into());
     let drown = build_drown_vuln_item(&rejected);
     assert_eq!(drown.vulnerable, Some(false));
     assert_eq!(drown.status, "not_vulnerable");
-    assert!(matches!(rejected, Sslv2ProbeOutcome::RecognizedRejection(_)));
+    assert!(matches!(
+        rejected,
+        Sslv2ProbeOutcome::RecognizedRejection(_)
+    ));
 
     // An SSLv2 ERROR response is positive evidence of partial SSLv2 understanding -- it must
     // never collapse into "does not support SSLv2" / not_vulnerable.
@@ -788,7 +821,9 @@ async fn sslv2_alert_rejection_requires_recognized_fatal_description() {
     // Invalid alert level (not warning=1 or fatal=2): must never be confirmed-safe evidence,
     // even though the description byte (40) is on the recognized list.
     let (addr, server) = sslv2_server_sending(|mut sock| async move {
-        let _ = sock.write_all(&[0x15, 0x03, 0x01, 0x00, 0x02, 0x05, 0x28]).await;
+        let _ = sock
+            .write_all(&[0x15, 0x03, 0x01, 0x00, 0x02, 0x05, 0x28])
+            .await;
     })
     .await;
     let outcome = probe_sslv2(addr).await;
@@ -801,7 +836,9 @@ async fn sslv2_alert_rejection_requires_recognized_fatal_description() {
     // Unknown/unlisted fatal description (close_notify=0 at fatal level): fatal level alone is
     // not enough -- the description must be on the documented SSLv2-rejection allow-list.
     let (addr, server) = sslv2_server_sending(|mut sock| async move {
-        let _ = sock.write_all(&[0x15, 0x03, 0x01, 0x00, 0x02, 0x02, 0x00]).await;
+        let _ = sock
+            .write_all(&[0x15, 0x03, 0x01, 0x00, 0x02, 0x02, 0x00])
+            .await;
     })
     .await;
     let outcome = probe_sslv2(addr).await;
@@ -814,7 +851,9 @@ async fn sslv2_alert_rejection_requires_recognized_fatal_description() {
     // Warning-level alert with a description that WOULD be recognized at fatal level: level
     // matters as much as description -- must not be confirmed-safe.
     let (addr, server) = sslv2_server_sending(|mut sock| async move {
-        let _ = sock.write_all(&[0x15, 0x03, 0x01, 0x00, 0x02, 0x01, 0x28]).await;
+        let _ = sock
+            .write_all(&[0x15, 0x03, 0x01, 0x00, 0x02, 0x01, 0x28])
+            .await;
     })
     .await;
     let outcome = probe_sslv2(addr).await;
@@ -939,15 +978,22 @@ async fn sslv2_server_hello_validates_version_fields_and_padding() {
     let outcome = probe_sslv2(addr).await;
     match &outcome {
         Sslv2ProbeOutcome::Accepted(ciphers) => {
-            assert!(ciphers.is_empty(), "a session-hit SERVER-HELLO carries no new cipher specs")
+            assert!(
+                ciphers.is_empty(),
+                "a session-hit SERVER-HELLO carries no new cipher specs"
+            )
         }
-        other => panic!("a valid, fragmented session-hit SERVER-HELLO must be Accepted, got {other:?}"),
+        other => {
+            panic!("a valid, fragmented session-hit SERVER-HELLO must be Accepted, got {other:?}")
+        }
     }
     server.await.unwrap();
 
     // The review's own flagged fixture problem, as its own explicit malformed case: cert_type=1
     // (X.509) but certificate_length=0 is a semantic contradiction, not a valid handshake.
-    let mut contradictory = vec![0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x10];
+    let mut contradictory = vec![
+        0x04, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x10,
+    ];
     contradictory.extend_from_slice(&[0x01, 0x00, 0x80]);
     contradictory.extend_from_slice(&[0u8; 16]);
     let record = frame_sslv2_record(&contradictory);
@@ -966,7 +1012,9 @@ async fn sslv2_server_hello_validates_version_fields_and_padding() {
     );
 
     // connection_id length outside the protocol's defined 16-32 byte range must not be accepted.
-    let mut short_conn_id = vec![0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x04];
+    let mut short_conn_id = vec![
+        0x04, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x04,
+    ];
     short_conn_id.extend_from_slice(&[0x01, 0x00, 0x80]);
     short_conn_id.extend_from_slice(&[0u8; 4]); // conn_id_len=4, below the 16-byte minimum
     let record = frame_sslv2_record(&short_conn_id);
@@ -1058,10 +1106,17 @@ fn client_simulations_are_explicitly_model_predictions_not_actual_connections() 
     // and every item must self-declare as a model prediction so consumers cannot mistake this
     // for an actual per-profile wire handshake.
     for sim in &simulations {
-        assert!(!sim.connected, "profile {} must not claim an actual connection", sim.id);
+        assert!(
+            !sim.connected,
+            "profile {} must not claim an actual connection",
+            sim.id
+        );
         assert_eq!(sim.result_type, "model_prediction");
     }
-    let matched = simulations.iter().find(|p| p.id == "chrome_101_win10").unwrap();
+    let matched = simulations
+        .iter()
+        .find(|p| p.id == "chrome_101_win10")
+        .unwrap();
     assert!(matched.model_matched);
     assert!(!matched.predicted_protocol.is_empty());
     assert!(!matched.predicted_cipher.is_empty());
@@ -1073,7 +1128,11 @@ fn client_simulations_are_explicitly_model_predictions_not_actual_connections() 
     // and still never claim `connected`.
     let none_matched = build_client_simulations(&[], &[], &[], &[], false, false);
     for sim in &none_matched {
-        assert!(!sim.model_matched, "profile {} should have no modeled match when nothing was accepted", sim.id);
+        assert!(
+            !sim.model_matched,
+            "profile {} should have no modeled match when nothing was accepted",
+            sim.id
+        );
         assert!(sim.predicted_protocol.is_empty());
         assert_eq!(sim.result_type, "model_prediction");
         assert!(!sim.connected);
@@ -1101,7 +1160,10 @@ fn client_simulation_json_migrates_legacy_connected_field_to_model_matched() {
     let migrated: TlsClientSimItem = serde_json::from_value(legacy).unwrap();
     assert_eq!(migrated.result_type, "model_prediction");
     assert!(migrated.model_matched);
-    assert!(!migrated.connected, "migrated reports must not keep claiming an actual connection");
+    assert!(
+        !migrated.connected,
+        "migrated reports must not keep claiming an actual connection"
+    );
     assert_eq!(migrated.predicted_protocol, "TLSv1.3");
     assert_eq!(migrated.predicted_cipher, "TLS_AES_256_GCM_SHA384");
 
@@ -1144,7 +1206,10 @@ fn protocol_row_cipher_never_contradicts_the_negotiated_suite() {
         "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
     );
     // Unknown/empty negotiation results must not leak into a row.
-    assert_eq!(protocol_row_cipher("Unknown", "Unknown", "TLS 1.3", &tls13), "TLS_AES_128_GCM_SHA256");
+    assert_eq!(
+        protocol_row_cipher("Unknown", "Unknown", "TLS 1.3", &tls13),
+        "TLS_AES_128_GCM_SHA256"
+    );
     assert_eq!(protocol_row_cipher("TLS 1.3", "", "TLS 1.3", &[]), "");
 }
 
@@ -1196,7 +1261,10 @@ fn modelled_ie8_and_libressl_handshakes_match_reference_results() {
     // TLSv1.3 / TLS_CHACHA20_POLY1305_SHA256.
     let sims = build_client_simulations(
         &[0x1301, 0x1302, 0x1303],
-        &[0xc02b, 0xcca9, 0xc009, 0xc02c, 0xc00a, 0xc023, 0xc024, 0xc02f, 0xcca8, 0xc013, 0x009c, 0x002f, 0xc030, 0xc014, 0x009d, 0x0035, 0xc027, 0x003c, 0xc028, 0x003d],
+        &[
+            0xc02b, 0xcca9, 0xc009, 0xc02c, 0xc00a, 0xc023, 0xc024, 0xc02f, 0xcca8, 0xc013, 0x009c,
+            0x002f, 0xc030, 0xc014, 0x009d, 0x0035, 0xc027, 0x003c, 0xc028, 0x003d,
+        ],
         &[0xc013, 0x002f, 0xc014, 0x0035],
         &[0xc013, 0x002f, 0xc014, 0x0035, 0x000a],
         false,
@@ -1223,7 +1291,10 @@ fn ticketbleed_parses_a_tls12_session_ticket_out_of_a_handshake_stream() {
     assert_eq!(find_tls12_session_ticket(truncated), None);
 
     // A stream with no NewSessionTicket at all.
-    assert_eq!(find_tls12_session_ticket(&[0x02, 0x00, 0x00, 0x02, 0x03, 0x03]), None);
+    assert_eq!(
+        find_tls12_session_ticket(&[0x02, 0x00, 0x00, 0x02, 0x03, 0x03]),
+        None
+    );
 }
 
 #[test]
@@ -1236,12 +1307,20 @@ fn ticketbleed_client_hello_carries_the_fake_sid_and_the_real_ticket() {
     assert_eq!(record[0], 0x16, "handshake record");
     assert_eq!(&record[1..3], &[0x03, 0x01], "record-layer version");
     let record_len = u16::from_be_bytes([record[3], record[4]]) as usize;
-    assert_eq!(record.len(), 5 + record_len, "record length must match the payload");
+    assert_eq!(
+        record.len(),
+        5 + record_len,
+        "record length must match the payload"
+    );
     assert_eq!(record[5], 0x01, "ClientHello");
     // body: version(2) random(32) sid_len(1) sid(6) ...
     assert_eq!(&record[9..11], &[0x03, 0x03], "client version");
     assert_eq!(record[9 + 34] as usize, sid.len(), "session ID length");
-    assert_eq!(&record[9 + 35..9 + 35 + sid.len()], &sid, "fake session ID echoed into the hello");
+    assert_eq!(
+        &record[9 + 35..9 + 35 + sid.len()],
+        &sid,
+        "fake session ID echoed into the hello"
+    );
     assert!(
         record.windows(ticket.len()).any(|w| w == ticket),
         "the captured session ticket must be offered back"
@@ -1255,7 +1334,14 @@ fn winshock_fp<'a>(
     exts: &'a [u16],
     banner: &'a str,
 ) -> WinshockFingerprint<'a> {
-    WinshockFingerprint { tls13, cipher_ids: ciphers, curves, extensions: exts, is_http: true, server_banner: banner }
+    WinshockFingerprint {
+        tls13,
+        cipher_ids: ciphers,
+        curves,
+        extensions: exts,
+        is_http: true,
+        server_banner: banner,
+    }
 }
 
 #[test]
@@ -1271,23 +1357,38 @@ fn winshock_fingerprint_clears_every_modern_tls_stack() {
     assert!(summary.contains("TLS 1.3"));
 
     // A CHACHA20 cipher is a post-MS14-066 marker.
-    let (vuln, status, _, summary, _) =
-        evaluate_winshock(winshock_fp(false, &[0xcca9, 0x002f], &allowed_curves, &[], "Microsoft-IIS/8.5"));
+    let (vuln, status, _, summary, _) = evaluate_winshock(winshock_fp(
+        false,
+        &[0xcca9, 0x002f],
+        &allowed_curves,
+        &[],
+        "Microsoft-IIS/8.5",
+    ));
     assert_eq!(vuln, Some(false));
     assert_eq!(status, "not_vulnerable");
     assert!(summary.contains("CHACHA20"));
 
     // A curve beyond P-256/P-384/P-521 is a post-MS14-066 marker.
     let extra_curves: [&str; 2] = ["prime256v1", "X448"];
-    let (vuln, status, _, summary, _) =
-        evaluate_winshock(winshock_fp(false, &[0x002f], &extra_curves, &[], "Microsoft-IIS/8.5"));
+    let (vuln, status, _, summary, _) = evaluate_winshock(winshock_fp(
+        false,
+        &[0x002f],
+        &extra_curves,
+        &[],
+        "Microsoft-IIS/8.5",
+    ));
     assert_eq!(vuln, Some(false));
     assert_eq!(status, "not_vulnerable");
     assert!(summary.contains("X448"));
 
     // encrypt-then-MAC (#22) is another marker.
-    let (vuln, status, _, summary, _) =
-        evaluate_winshock(winshock_fp(false, &[0x002f], &allowed_curves, &[22u16], "Microsoft-IIS/8.5"));
+    let (vuln, status, _, summary, _) = evaluate_winshock(winshock_fp(
+        false,
+        &[0x002f],
+        &allowed_curves,
+        &[22u16],
+        "Microsoft-IIS/8.5",
+    ));
     assert_eq!(vuln, Some(false));
     assert_eq!(status, "not_vulnerable");
     assert!(summary.contains("encrypt-then-MAC"));
@@ -1298,8 +1399,13 @@ fn winshock_falls_back_to_the_iis_banner_only_for_a_legacy_fingerprint() {
     let legacy: [u16; 2] = [0x002f, 0x0035];
     let curves: [&str; 2] = ["prime256v1", "secp384r1"];
 
-    let (vuln, status, severity, summary, evidence) =
-        evaluate_winshock(winshock_fp(false, &legacy, &curves, &[], "Microsoft-IIS/8.5"));
+    let (vuln, status, severity, summary, evidence) = evaluate_winshock(winshock_fp(
+        false,
+        &legacy,
+        &curves,
+        &[],
+        "Microsoft-IIS/8.5",
+    ));
     assert_eq!(vuln, None);
     assert_eq!(status, "potentially_vulnerable");
     assert_eq!(severity, "warning");
@@ -1313,7 +1419,6 @@ fn winshock_falls_back_to_the_iis_banner_only_for_a_legacy_fingerprint() {
     assert_eq!(status, "not_vulnerable");
     assert!(summary.contains("no IIS 8.x"));
 }
-
 
 #[test]
 fn tls12_handshake_walker_detects_server_hello_done() {
@@ -1342,29 +1447,93 @@ fn tls12_handshake_walker_detects_server_hello_done() {
 /// the signature would not verify, so this also pins the IANA scheme ids.
 fn pq_fixtures() -> Vec<(u16, &'static [u8], &'static [u8])> {
     vec![
-        (0x0904, &include_bytes!("../../tests/fixtures/pq/0904.pk")[..], &include_bytes!("../../tests/fixtures/pq/0904.sig")[..]),
-        (0x0905, &include_bytes!("../../tests/fixtures/pq/0905.pk")[..], &include_bytes!("../../tests/fixtures/pq/0905.sig")[..]),
-        (0x0906, &include_bytes!("../../tests/fixtures/pq/0906.pk")[..], &include_bytes!("../../tests/fixtures/pq/0906.sig")[..]),
-        (0x0911, &include_bytes!("../../tests/fixtures/pq/0911.pk")[..], &include_bytes!("../../tests/fixtures/pq/0911.sig")[..]),
-        (0x0912, &include_bytes!("../../tests/fixtures/pq/0912.pk")[..], &include_bytes!("../../tests/fixtures/pq/0912.sig")[..]),
-        (0x0913, &include_bytes!("../../tests/fixtures/pq/0913.pk")[..], &include_bytes!("../../tests/fixtures/pq/0913.sig")[..]),
-        (0x0914, &include_bytes!("../../tests/fixtures/pq/0914.pk")[..], &include_bytes!("../../tests/fixtures/pq/0914.sig")[..]),
-        (0x0915, &include_bytes!("../../tests/fixtures/pq/0915.pk")[..], &include_bytes!("../../tests/fixtures/pq/0915.sig")[..]),
-        (0x0916, &include_bytes!("../../tests/fixtures/pq/0916.pk")[..], &include_bytes!("../../tests/fixtures/pq/0916.sig")[..]),
-        (0x0917, &include_bytes!("../../tests/fixtures/pq/0917.pk")[..], &include_bytes!("../../tests/fixtures/pq/0917.sig")[..]),
-        (0x0918, &include_bytes!("../../tests/fixtures/pq/0918.pk")[..], &include_bytes!("../../tests/fixtures/pq/0918.sig")[..]),
-        (0x0919, &include_bytes!("../../tests/fixtures/pq/0919.pk")[..], &include_bytes!("../../tests/fixtures/pq/0919.sig")[..]),
-        (0x091a, &include_bytes!("../../tests/fixtures/pq/091a.pk")[..], &include_bytes!("../../tests/fixtures/pq/091a.sig")[..]),
-        (0x091b, &include_bytes!("../../tests/fixtures/pq/091b.pk")[..], &include_bytes!("../../tests/fixtures/pq/091b.sig")[..]),
-        (0x091c, &include_bytes!("../../tests/fixtures/pq/091c.pk")[..], &include_bytes!("../../tests/fixtures/pq/091c.sig")[..]),
-]
+        (
+            0x0904,
+            &include_bytes!("../../tests/fixtures/pq/0904.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0904.sig")[..],
+        ),
+        (
+            0x0905,
+            &include_bytes!("../../tests/fixtures/pq/0905.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0905.sig")[..],
+        ),
+        (
+            0x0906,
+            &include_bytes!("../../tests/fixtures/pq/0906.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0906.sig")[..],
+        ),
+        (
+            0x0911,
+            &include_bytes!("../../tests/fixtures/pq/0911.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0911.sig")[..],
+        ),
+        (
+            0x0912,
+            &include_bytes!("../../tests/fixtures/pq/0912.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0912.sig")[..],
+        ),
+        (
+            0x0913,
+            &include_bytes!("../../tests/fixtures/pq/0913.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0913.sig")[..],
+        ),
+        (
+            0x0914,
+            &include_bytes!("../../tests/fixtures/pq/0914.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0914.sig")[..],
+        ),
+        (
+            0x0915,
+            &include_bytes!("../../tests/fixtures/pq/0915.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0915.sig")[..],
+        ),
+        (
+            0x0916,
+            &include_bytes!("../../tests/fixtures/pq/0916.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0916.sig")[..],
+        ),
+        (
+            0x0917,
+            &include_bytes!("../../tests/fixtures/pq/0917.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0917.sig")[..],
+        ),
+        (
+            0x0918,
+            &include_bytes!("../../tests/fixtures/pq/0918.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0918.sig")[..],
+        ),
+        (
+            0x0919,
+            &include_bytes!("../../tests/fixtures/pq/0919.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/0919.sig")[..],
+        ),
+        (
+            0x091a,
+            &include_bytes!("../../tests/fixtures/pq/091a.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/091a.sig")[..],
+        ),
+        (
+            0x091b,
+            &include_bytes!("../../tests/fixtures/pq/091b.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/091b.sig")[..],
+        ),
+        (
+            0x091c,
+            &include_bytes!("../../tests/fixtures/pq/091c.pk")[..],
+            &include_bytes!("../../tests/fixtures/pq/091c.sig")[..],
+        ),
+    ]
 }
 
 const PQ_MSG: &[u8] = include_bytes!("../../tests/fixtures/pq/msg.bin");
 
 #[test]
 fn pq_signature_verification_matches_openssl_for_all_fifteen_schemes() {
-    assert_eq!(PQ_MSG.len(), 130, "fixture message must be the TLS 1.3 VerifyMessage shape");
+    assert_eq!(
+        PQ_MSG.len(),
+        130,
+        "fixture message must be the TLS 1.3 VerifyMessage shape"
+    );
     let fixtures = pq_fixtures();
     assert_eq!(fixtures.len(), 15);
     for (scheme, pk, sig) in &fixtures {
@@ -1411,7 +1580,6 @@ fn pq_signature_verification_rejects_tampering_and_mismatched_schemes() {
     assert!(verify_pq_signature(0x0999, PQ_MSG, first.1, first.2).is_err());
 }
 
-
 /// Key schedule vector computed independently with Python's hmac/hashlib from a live
 /// cloudflare.com TLS 1.2 handshake. Guards the P_hash label handling used by the
 /// client-initiated renegotiation probe.
@@ -1443,11 +1611,18 @@ fn client_renegotiation_reply_classification() {
     assert_eq!(vulnerable.vulnerable, Some(true));
     assert!(vulnerable.detail.contains("VULNERABLE"));
 
-    for reply in [RenegoReply::Alert, RenegoReply::Closed, RenegoReply::Timeout] {
+    for reply in [
+        RenegoReply::Alert,
+        RenegoReply::Closed,
+        RenegoReply::Timeout,
+    ] {
         let probe = classify_renegotiation_reply(reply);
         assert_eq!(probe.outcome, "not_vulnerable", "{reply:?}");
         assert_eq!(probe.vulnerable, Some(false), "{reply:?}");
-        assert!(probe.evidence.iter().any(|e| e.contains("control record accepted")));
+        assert!(probe
+            .evidence
+            .iter()
+            .any(|e| e.contains("control record accepted")));
     }
 
     let unexpected = classify_renegotiation_reply(RenegoReply::Other(0x17));

@@ -1,6 +1,3 @@
-use std::marker::PhantomData;
-use std::net::{IpAddr, SocketAddr};
-use std::time::Duration;
 use ml_kem::kem::Decapsulate;
 use ml_kem::{Ciphertext, EncodedSizeUser, KemCore, MlKem1024, MlKem768, SharedKey};
 use ring::agreement::{
@@ -10,6 +7,9 @@ use ring::agreement::{
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::crypto::{ActiveKeyExchange, CryptoProvider, SharedSecret, SupportedKxGroup};
 use rustls::{Error as RustlsError, NamedGroup, PeerMisbehaved, ProtocolVersion};
+use std::marker::PhantomData;
+use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
@@ -35,9 +35,11 @@ impl rand_core::RngCore for RingCryptoRng {
     }
 
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
-        self.0
-            .fill(dest)
-            .map_err(|_| rand_core::Error::from(std::num::NonZeroU32::new(rand_core::Error::CUSTOM_START).unwrap()))
+        self.0.fill(dest).map_err(|_| {
+            rand_core::Error::from(
+                std::num::NonZeroU32::new(rand_core::Error::CUSTOM_START).unwrap(),
+            )
+        })
     }
 }
 
@@ -128,7 +130,7 @@ struct ActiveEcdhMlKem<K: KemCore> {
     pub_key: Vec<u8>,
 }
 
-fn start_ecdh_mlkem<K: KemCore>(
+fn start_ecdh_mlkem<K: KemCore + 'static>(
     group_id: u16,
     ecdh_alg: &'static Algorithm,
     ecdh_pub_len: usize,
@@ -137,7 +139,6 @@ fn start_ecdh_mlkem<K: KemCore>(
 ) -> Result<Box<dyn ActiveKeyExchange>, RustlsError>
 where
     K::DecapsulationKey: Decapsulate<Ciphertext<K>, SharedKey<K>> + Send + Sync + 'static,
-    K: 'static,
 {
     let sys_rng = SystemRandom::new();
     let mut rng = RingCryptoRng(sys_rng.clone());
@@ -207,13 +208,12 @@ struct ActivePureMlKem<K: KemCore> {
     _marker: PhantomData<fn() -> K>,
 }
 
-fn start_pure_mlkem<K: KemCore>(
+fn start_pure_mlkem<K: KemCore + 'static>(
     group_id: u16,
     ct_len: usize,
 ) -> Result<Box<dyn ActiveKeyExchange>, RustlsError>
 where
     K::DecapsulationKey: Decapsulate<Ciphertext<K>, SharedKey<K>> + Send + Sync + 'static,
-    K: 'static,
 {
     let mut rng = RingCryptoRng(SystemRandom::new());
     let (dk, ek) = K::generate(&mut rng);
@@ -402,32 +402,22 @@ pub const PQC_GROUPS: &[PqcGroupSpec] = &[
 
 // Valid NIST P-256 uncompressed generator point G (65 bytes)
 const P256_G: [u8; 65] = [
-    0x04,
-    0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47,
-    0xf8, 0xbc, 0xe6, 0xe5, 0x63, 0xa4, 0x40, 0xf2,
-    0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0,
-    0xf4, 0xa1, 0x39, 0x45, 0xd8, 0x98, 0xc2, 0x96,
-    0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b,
-    0x8e, 0xe7, 0xeb, 0x4a, 0x7c, 0x0f, 0x9e, 0x16,
-    0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce,
-    0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51, 0xf5,
+    0x04, 0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47, 0xf8, 0xbc, 0xe6, 0xe5, 0x63, 0xa4, 0x40,
+    0xf2, 0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0, 0xf4, 0xa1, 0x39, 0x45, 0xd8, 0x98, 0xc2,
+    0x96, 0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b, 0x8e, 0xe7, 0xeb, 0x4a, 0x7c, 0x0f, 0x9e,
+    0x16, 0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce, 0xcb, 0xb6, 0x40, 0x68, 0x37, 0xbf, 0x51,
+    0xf5,
 ];
 
 // Valid NIST P-384 uncompressed generator point G (97 bytes)
 const P384_G: [u8; 97] = [
-    0x04,
-    0xaa, 0x87, 0xca, 0x22, 0xbe, 0x8b, 0x05, 0x37,
-    0x8e, 0xb1, 0xc7, 0x1e, 0xf3, 0x20, 0xad, 0x74,
-    0x6e, 0x1d, 0x3b, 0x62, 0x8b, 0xa7, 0x9b, 0x98,
-    0x59, 0xf7, 0x41, 0xe0, 0x82, 0x54, 0x2a, 0x38,
-    0x55, 0x02, 0xf2, 0x5d, 0xbf, 0x55, 0x29, 0x6c,
-    0x3a, 0x54, 0x5e, 0x38, 0x72, 0x76, 0x0a, 0xb7,
-    0x36, 0x17, 0xde, 0x4a, 0x96, 0x26, 0x2c, 0x6f,
-    0x5d, 0x9e, 0x98, 0xbf, 0x92, 0x92, 0xdc, 0x29,
-    0xf8, 0xf4, 0x1d, 0xbd, 0x28, 0x9a, 0x14, 0x7c,
-    0xe9, 0xda, 0x31, 0x13, 0xb5, 0xf0, 0xb8, 0xc0,
-    0x0a, 0x60, 0xb1, 0xce, 0x1d, 0x7e, 0x81, 0x9d,
-    0x7a, 0x43, 0x1d, 0x7c, 0x90, 0xea, 0x0e, 0x5f,
+    0x04, 0xaa, 0x87, 0xca, 0x22, 0xbe, 0x8b, 0x05, 0x37, 0x8e, 0xb1, 0xc7, 0x1e, 0xf3, 0x20, 0xad,
+    0x74, 0x6e, 0x1d, 0x3b, 0x62, 0x8b, 0xa7, 0x9b, 0x98, 0x59, 0xf7, 0x41, 0xe0, 0x82, 0x54, 0x2a,
+    0x38, 0x55, 0x02, 0xf2, 0x5d, 0xbf, 0x55, 0x29, 0x6c, 0x3a, 0x54, 0x5e, 0x38, 0x72, 0x76, 0x0a,
+    0xb7, 0x36, 0x17, 0xde, 0x4a, 0x96, 0x26, 0x2c, 0x6f, 0x5d, 0x9e, 0x98, 0xbf, 0x92, 0x92, 0xdc,
+    0x29, 0xf8, 0xf4, 0x1d, 0xbd, 0x28, 0x9a, 0x14, 0x7c, 0xe9, 0xda, 0x31, 0x13, 0xb5, 0xf0, 0xb8,
+    0xc0, 0x0a, 0x60, 0xb1, 0xce, 0x1d, 0x7e, 0x81, 0x9d, 0x7a, 0x43, 0x1d, 0x7c, 0x90, 0xea, 0x0e,
+    0x5f,
 ];
 
 /// Build a structurally valid synthetic KeyShare payload for a PQC group.
@@ -462,21 +452,66 @@ pub struct PqcSigSpec {
 }
 
 pub const PQC_SIG_ALGS: &[PqcSigSpec] = &[
-    PqcSigSpec { id: 0x0904, name: "mldsa44" },
-    PqcSigSpec { id: 0x0905, name: "mldsa65" },
-    PqcSigSpec { id: 0x0906, name: "mldsa87" },
-    PqcSigSpec { id: 0x0911, name: "slhdsa_sha2_128s" },
-    PqcSigSpec { id: 0x0912, name: "slhdsa_sha2_128f" },
-    PqcSigSpec { id: 0x0913, name: "slhdsa_sha2_192s" },
-    PqcSigSpec { id: 0x0914, name: "slhdsa_sha2_192f" },
-    PqcSigSpec { id: 0x0915, name: "slhdsa_sha2_256s" },
-    PqcSigSpec { id: 0x0916, name: "slhdsa_sha2_256f" },
-    PqcSigSpec { id: 0x0917, name: "slhdsa_shake_128s" },
-    PqcSigSpec { id: 0x0918, name: "slhdsa_shake_128f" },
-    PqcSigSpec { id: 0x0919, name: "slhdsa_shake_192s" },
-    PqcSigSpec { id: 0x091a, name: "slhdsa_shake_192f" },
-    PqcSigSpec { id: 0x091b, name: "slhdsa_shake_256s" },
-    PqcSigSpec { id: 0x091c, name: "slhdsa_shake_256f" },
+    PqcSigSpec {
+        id: 0x0904,
+        name: "mldsa44",
+    },
+    PqcSigSpec {
+        id: 0x0905,
+        name: "mldsa65",
+    },
+    PqcSigSpec {
+        id: 0x0906,
+        name: "mldsa87",
+    },
+    PqcSigSpec {
+        id: 0x0911,
+        name: "slhdsa_sha2_128s",
+    },
+    PqcSigSpec {
+        id: 0x0912,
+        name: "slhdsa_sha2_128f",
+    },
+    PqcSigSpec {
+        id: 0x0913,
+        name: "slhdsa_sha2_192s",
+    },
+    PqcSigSpec {
+        id: 0x0914,
+        name: "slhdsa_sha2_192f",
+    },
+    PqcSigSpec {
+        id: 0x0915,
+        name: "slhdsa_sha2_256s",
+    },
+    PqcSigSpec {
+        id: 0x0916,
+        name: "slhdsa_sha2_256f",
+    },
+    PqcSigSpec {
+        id: 0x0917,
+        name: "slhdsa_shake_128s",
+    },
+    PqcSigSpec {
+        id: 0x0918,
+        name: "slhdsa_shake_128f",
+    },
+    PqcSigSpec {
+        id: 0x0919,
+        name: "slhdsa_shake_192s",
+    },
+    PqcSigSpec {
+        id: 0x091a,
+        name: "slhdsa_shake_192f",
+    },
+    PqcSigSpec {
+        id: 0x091b,
+        name: "slhdsa_shake_256s",
+    },
+    PqcSigSpec {
+        id: 0x091c,
+        name: "slhdsa_shake_256f",
+    },
 ];
 
 /// Map NIST FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA), and FN-DSA / FALCON X.509 signature
@@ -561,10 +596,9 @@ fn build_tls13_client_hello(
     let mut body = Vec::with_capacity(64 + extensions.len());
     body.extend_from_slice(&0x0303u16.to_be_bytes());
     let random: [u8; 32] = [
-        0x70, 0x71, 0x63, 0x2d, 0x68, 0x65, 0x61, 0x64,
-        0x65, 0x72, 0x6c, 0x65, 0x6e, 0x73, 0x31, 0x33,
-        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
-        0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+        0x70, 0x71, 0x63, 0x2d, 0x68, 0x65, 0x61, 0x64, 0x65, 0x72, 0x6c, 0x65, 0x6e, 0x73, 0x31,
+        0x33, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+        0x0f, 0x10,
     ];
     body.extend_from_slice(&random);
     body.push(0x00); // session_id len
@@ -595,7 +629,9 @@ fn build_tls13_client_hello(
 
 fn build_pqc_client_hello(host: &str, spec: PqcGroupSpec, include_key_share: bool) -> Vec<u8> {
     let groups = [spec.id, 0x001d, 0x0017];
-    let sigs: [u16; 9] = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0807];
+    let sigs: [u16; 9] = [
+        0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0807,
+    ];
     if include_key_share {
         let ks = build_synthetic_pqc_key_share(spec);
         build_tls13_client_hello(host, &groups, &sigs, Some((spec.id, &ks)))
@@ -647,7 +683,7 @@ async fn send_client_hello_probe(addr: SocketAddr, packet: Vec<u8>) -> RawHelloR
             return RawHelloReply::RejectedOrFallback;
         }
         let rec_len = u16::from_be_bytes([hdr[3], hdr[4]]) as usize;
-        if rec_len < 42 || rec_len > 16384 {
+        if !(42..=16384).contains(&rec_len) {
             return RawHelloReply::RejectedOrFallback;
         }
         let mut payload = vec![0u8; rec_len];
@@ -687,7 +723,11 @@ async fn send_pqc_probe(addr: SocketAddr, packet: Vec<u8>, target_group_id: u16)
     }
 }
 
-async fn probe_single_pqc_sig(addr: SocketAddr, host: &str, spec: PqcSigSpec) -> crate::tls_scanner::SignatureProbe {
+async fn probe_single_pqc_sig(
+    addr: SocketAddr,
+    host: &str,
+    spec: PqcSigSpec,
+) -> crate::tls_scanner::SignatureProbe {
     crate::tls_scanner::probe_verified_signature(addr, host, spec.id).await
 }
 
@@ -711,10 +751,17 @@ pub struct PqcAuditReport {
     pub checks: Vec<TlsCheckItem>,
 }
 
-async fn probe_single_pqc_group(addr: SocketAddr, host: &str, spec: PqcGroupSpec) -> PqcGroupProbeResult {
+async fn probe_single_pqc_group(
+    addr: SocketAddr,
+    host: &str,
+    spec: PqcGroupSpec,
+) -> PqcGroupProbeResult {
     let hrr_pkt = build_pqc_client_hello(host, spec, false);
     let hrr_res = send_pqc_probe(addr, hrr_pkt, spec.id).await;
-    let hrr_supported = matches!(hrr_res, ProbeOutcome::SelectedHrr | ProbeOutcome::Selected1Rtt);
+    let hrr_supported = matches!(
+        hrr_res,
+        ProbeOutcome::SelectedHrr | ProbeOutcome::Selected1Rtt
+    );
 
     if !hrr_supported {
         return PqcGroupProbeResult {
@@ -744,7 +791,10 @@ fn build_pqc_readiness_check(
     hrr_only_groups: &[String],
 ) -> TlsCheckItem {
     let (value, status) = if !one_rtt_groups.is_empty() {
-        ("Hybrid key exchange selected (1-RTT); PQ authentication unverified", "secure")
+        (
+            "Hybrid key exchange selected (1-RTT); PQ authentication unverified",
+            "secure",
+        )
     } else if !hrr_only_groups.is_empty() {
         ("Partial (HRR-only PQC)", "info")
     } else if tls13_ok {
@@ -824,7 +874,12 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
     let accepted_sigs: Vec<_> = signature_probes
         .iter()
         .filter(|p| p.outcome == "verified" || p.outcome == "accepted_unverified")
-        .filter_map(|p| PQC_SIG_ALGS.iter().find(|s| s.id == p.offered).map(|s| s.name))
+        .filter_map(|p| {
+            PQC_SIG_ALGS
+                .iter()
+                .find(|s| s.id == p.offered)
+                .map(|s| s.name)
+        })
         .collect();
     let rejected_sigs = signature_probes
         .iter()
@@ -914,7 +969,11 @@ pub async fn run_pqc_audit(addr: SocketAddr, host: &str, tls13_ok: bool) -> PqcA
         });
     }
 
-    checks.push(build_pqc_readiness_check(true, &one_rtt_groups, &hrr_only_groups));
+    checks.push(build_pqc_readiness_check(
+        true,
+        &one_rtt_groups,
+        &hrr_only_groups,
+    ));
 
     PqcAuditReport {
         signature_probes,
@@ -935,7 +994,12 @@ mod tests {
     fn test_synthetic_pqc_key_share_lengths_and_encoding() {
         for &spec in PQC_GROUPS {
             let ks = build_synthetic_pqc_key_share(spec);
-            assert_eq!(ks.len(), spec.key_share_len, "length mismatch for {}", spec.name);
+            assert_eq!(
+                ks.len(),
+                spec.key_share_len,
+                "length mismatch for {}",
+                spec.name
+            );
         }
         let x_mlkem = build_synthetic_pqc_key_share(PQC_GROUPS[0]);
         assert_eq!(x_mlkem[1184], 9);
@@ -959,7 +1023,11 @@ mod tests {
         let hrr_pkt = build_pqc_client_hello("example.com", PQC_GROUPS[0], false);
         assert_eq!(hrr_pkt[0], 0x16);
         let rtt1_pkt = build_pqc_client_hello("example.com", PQC_GROUPS[0], true);
-        assert!(rtt1_pkt.len() > 1300, "1-RTT ClientHello should exceed 1300 bytes, got {}", rtt1_pkt.len());
+        assert!(
+            rtt1_pkt.len() > 1300,
+            "1-RTT ClientHello should exceed 1300 bytes, got {}",
+            rtt1_pkt.len()
+        );
     }
 
     #[test]
@@ -972,15 +1040,19 @@ mod tests {
         assert_eq!(kx.pub_key().len(), 1216);
 
         // Simulate peer (server) encapsulating against client's ML-KEM-768 ek + X25519 pubkey
-        let ek_enc = Encoded::<<MlKem768 as KemCore>::EncapsulationKey>::try_from(&kx.pub_key()[..1184]).unwrap();
+        let ek_enc =
+            Encoded::<<MlKem768 as KemCore>::EncapsulationKey>::try_from(&kx.pub_key()[..1184])
+                .unwrap();
         let peer_ek = <MlKem768 as KemCore>::EncapsulationKey::from_bytes(&ek_enc);
         let mut rng = RingCryptoRng(SystemRandom::new());
         let (mlkem_ct, peer_mlkem_ss) = peer_ek.encapsulate(&mut rng).unwrap();
 
-        let peer_x25519_priv = EphemeralPrivateKey::generate(&X25519, &SystemRandom::new()).unwrap();
+        let peer_x25519_priv =
+            EphemeralPrivateKey::generate(&X25519, &SystemRandom::new()).unwrap();
         let peer_x25519_pub = peer_x25519_priv.compute_public_key().unwrap();
         let client_x25519_pub = UnparsedPublicKey::new(&X25519, &kx.pub_key()[1184..1216]);
-        let peer_x25519_ss = agree_ephemeral(peer_x25519_priv, &client_x25519_pub, |k| k.to_vec()).unwrap();
+        let peer_x25519_ss =
+            agree_ephemeral(peer_x25519_priv, &client_x25519_pub, |k| k.to_vec()).unwrap();
 
         let mut peer_share = Vec::with_capacity(1120);
         peer_share.extend_from_slice(mlkem_ct.as_slice());
@@ -1013,10 +1085,12 @@ mod tests {
         let peer_ecdh_priv = EphemeralPrivateKey::generate(ecdh_alg, &SystemRandom::new()).unwrap();
         let peer_ecdh_pub = peer_ecdh_priv.compute_public_key().unwrap();
         let client_ecdh_pub = UnparsedPublicKey::new(ecdh_alg, &kx.pub_key()[..ecdh_pub_len]);
-        let peer_ecdh_ss = agree_ephemeral(peer_ecdh_priv, &client_ecdh_pub, |k| k.to_vec()).unwrap();
+        let peer_ecdh_ss =
+            agree_ephemeral(peer_ecdh_priv, &client_ecdh_pub, |k| k.to_vec()).unwrap();
         assert_eq!(peer_ecdh_ss.len(), ecdh_ss_len);
 
-        let ek_enc = Encoded::<K::EncapsulationKey>::try_from(&kx.pub_key()[ecdh_pub_len..]).unwrap();
+        let ek_enc =
+            Encoded::<K::EncapsulationKey>::try_from(&kx.pub_key()[ecdh_pub_len..]).unwrap();
         let peer_ek = K::EncapsulationKey::from_bytes(&ek_enc);
         let mut rng = RingCryptoRng(SystemRandom::new());
         let (mlkem_ct, peer_mlkem_ss) = peer_ek.encapsulate(&mut rng).unwrap();
@@ -1028,8 +1102,14 @@ mod tests {
 
         let client_ss = kx.complete(&peer_share).expect("KxGroup complete");
         assert_eq!(client_ss.secret_bytes().len(), ecdh_ss_len + 32);
-        assert_eq!(&client_ss.secret_bytes()[..ecdh_ss_len], peer_ecdh_ss.as_slice());
-        assert_eq!(&client_ss.secret_bytes()[ecdh_ss_len..], peer_mlkem_ss.as_slice());
+        assert_eq!(
+            &client_ss.secret_bytes()[..ecdh_ss_len],
+            peer_ecdh_ss.as_slice()
+        );
+        assert_eq!(
+            &client_ss.secret_bytes()[ecdh_ss_len..],
+            peer_mlkem_ss.as_slice()
+        );
     }
 
     fn run_pure_mlkem_round_trip<K: KemCore>(
@@ -1053,19 +1133,37 @@ mod tests {
         let (mlkem_ct, peer_mlkem_ss) = peer_ek.encapsulate(&mut rng).unwrap();
         assert_eq!(mlkem_ct.as_slice().len(), ct_len);
 
-        let client_ss = kx.complete(mlkem_ct.as_slice()).expect("PureMlKem complete");
+        let client_ss = kx
+            .complete(mlkem_ct.as_slice())
+            .expect("PureMlKem complete");
         assert_eq!(client_ss.secret_bytes().len(), 32);
         assert_eq!(client_ss.secret_bytes(), peer_mlkem_ss.as_slice());
     }
 
     #[test]
     fn test_secp256r1_mlkem768_round_trip() {
-        run_ecdh_mlkem_round_trip::<MlKem768>(&SecP256r1MlKem768, 0x11eb, &ECDH_P256, 65, 1184, 1088, 32);
+        run_ecdh_mlkem_round_trip::<MlKem768>(
+            &SecP256r1MlKem768,
+            0x11eb,
+            &ECDH_P256,
+            65,
+            1184,
+            1088,
+            32,
+        );
     }
 
     #[test]
     fn test_secp384r1_mlkem1024_round_trip() {
-        run_ecdh_mlkem_round_trip::<MlKem1024>(&SecP384r1MlKem1024, 0x11ed, &ECDH_P384, 97, 1568, 1568, 48);
+        run_ecdh_mlkem_round_trip::<MlKem1024>(
+            &SecP384r1MlKem1024,
+            0x11ed,
+            &ECDH_P384,
+            97,
+            1568,
+            1568,
+            48,
+        );
     }
 
     #[test]
@@ -1081,19 +1179,45 @@ mod tests {
     #[test]
     fn test_pqc_rustls_provider_kx_groups_order() {
         let provider = pqc_rustls_provider();
-        let ids: Vec<u16> = provider.kx_groups.iter().take(5).map(|g| u16::from(g.name())).collect();
+        let ids: Vec<u16> = provider
+            .kx_groups
+            .iter()
+            .take(5)
+            .map(|g| u16::from(g.name()))
+            .collect();
         assert_eq!(ids, vec![0x11ec, 0x11eb, 0x11ed, 0x0201, 0x0202]);
     }
 
     #[test]
     fn test_detect_pqc_cert_sig_alg_fips_204_205() {
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.17"), Some("ML-DSA-44"));
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.18"), Some("ML-DSA-65"));
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.19"), Some("ML-DSA-87"));
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.20"), Some("SLH-DSA-SHA2-128s"));
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.25"), Some("SLH-DSA-SHA2-256f"));
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.26"), Some("SLH-DSA-SHAKE-128s"));
-        assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.31"), Some("SLH-DSA-SHAKE-256f"));
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.17"),
+            Some("ML-DSA-44")
+        );
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.18"),
+            Some("ML-DSA-65")
+        );
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.19"),
+            Some("ML-DSA-87")
+        );
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.20"),
+            Some("SLH-DSA-SHA2-128s")
+        );
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.25"),
+            Some("SLH-DSA-SHA2-256f")
+        );
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.26"),
+            Some("SLH-DSA-SHAKE-128s")
+        );
+        assert_eq!(
+            detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.31"),
+            Some("SLH-DSA-SHAKE-256f")
+        );
         assert_eq!(detect_pqc_cert_sig_alg("1.2.840.113549.1.1.11"), None);
         assert_eq!(detect_pqc_cert_sig_alg("2.16.840.1.101.3.4.3.32"), None);
     }
@@ -1102,14 +1226,20 @@ mod tests {
     fn test_detect_pqc_cert_sig_alg_falcon() {
         assert_eq!(detect_pqc_cert_sig_alg("1.3.9999.3.1"), Some("FALCON-512"));
         assert_eq!(detect_pqc_cert_sig_alg("1.3.9999.3.6"), Some("FALCON-1024"));
-        assert_eq!(detect_pqc_cert_sig_alg(" 1.3.9999.3.1 "), Some("FALCON-512"));
+        assert_eq!(
+            detect_pqc_cert_sig_alg(" 1.3.9999.3.1 "),
+            Some("FALCON-512")
+        );
     }
 
     #[test]
     fn test_pqc_readiness_assessment() {
         let ready = build_pqc_readiness_check(true, &["X25519MLKEM768".into()], &[]);
         assert_eq!(ready.label, "PQC Readiness Assessment");
-        assert_eq!(ready.value, "Hybrid key exchange selected (1-RTT); PQ authentication unverified");
+        assert_eq!(
+            ready.value,
+            "Hybrid key exchange selected (1-RTT); PQ authentication unverified"
+        );
         assert_eq!(ready.status, "secure");
 
         let partial = build_pqc_readiness_check(true, &[], &["X25519MLKEM768".into()]);
@@ -1117,7 +1247,10 @@ mod tests {
         assert_eq!(partial.status, "info");
 
         let classical = build_pqc_readiness_check(true, &[], &[]);
-        assert_eq!(classical.value, "No PQ key exchange confirmed in tested profiles");
+        assert_eq!(
+            classical.value,
+            "No PQ key exchange confirmed in tested profiles"
+        );
         assert_eq!(classical.status, "warning");
     }
 
@@ -1137,10 +1270,17 @@ mod tests {
         for host in ["google.com", "cloudflare.com"] {
             let res = crate::tls_scanner::scan_tls(host).await;
             assert!(res.error.is_none(), "{} error: {:?}", host, res.error);
-            println!("=== {} (negotiated_kx_group={:?}) ===", host, res.negotiated_kx_group);
+            println!(
+                "=== {} (negotiated_kx_group={:?}) ===",
+                host, res.negotiated_kx_group
+            );
             assert_eq!(res.negotiated_kx_group.as_deref(), Some("X25519MLKEM768"));
             for item in &res.fs_details {
-                if item.label.contains("Negotiated Key Exchange") || item.label.contains("Post-Quantum") || item.label.contains("ML-KEM") || item.label.contains("PQC") {
+                if item.label.contains("Negotiated Key Exchange")
+                    || item.label.contains("Post-Quantum")
+                    || item.label.contains("ML-KEM")
+                    || item.label.contains("PQC")
+                {
                     println!("  {}: {} [{}]", item.label, item.value, item.status);
                 }
             }

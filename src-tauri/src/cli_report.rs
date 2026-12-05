@@ -244,7 +244,9 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
     let mut body = String::new();
 
     // Executive Summary
-    body.push_str("<section class=\"card\">\n<h2>Executive Summary</h2>\n<div class=\"summary-grid\">\n");
+    body.push_str(
+        "<section class=\"card\">\n<h2>Executive Summary</h2>\n<div class=\"summary-grid\">\n",
+    );
     body.push_str(&format!(
         "<div class=\"metric\"><div class=\"metric-label\">Target</div><div class=\"metric-value mono\">{}</div></div>\n",
         html_escape(target_label)
@@ -320,7 +322,11 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
     body.push_str("</section>\n");
 
     if let Some(t) = tls {
-        let uncertain = t.vulnerabilities.iter().filter(|v| !matches!(v.status.as_str(), "vulnerable" | "not_vulnerable")).count();
+        let uncertain = t
+            .vulnerabilities
+            .iter()
+            .filter(|v| !matches!(v.status.as_str(), "vulnerable" | "not_vulnerable"))
+            .count();
         body.push_str(&format!("<p class=\"muted\">Verdict coverage: {} potential/inconclusive/not-tested checks. Rating measures protocol/key/cipher policy; it does not establish that all vulnerability checks are safe.</p>", uncertain));
     }
     // HTTP Headers Section
@@ -404,12 +410,20 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
 
     // TLS / PQC / X.509 / Vulnerabilities Sections
     if let Some(t) = tls {
-        body.push_str("<section class=\"card\">\n<h2>TLS &amp; Post-Quantum Cryptography (PQC)</h2>\n");
+        body.push_str(
+            "<section class=\"card\">\n<h2>TLS &amp; Post-Quantum Cryptography (PQC)</h2>\n",
+        );
         body.push_str("<table class=\"kv-table\"><tbody>\n");
         body.push_str(&render_kv_row("Target", &t.target));
-        body.push_str(&render_kv_row("Host / Port", &format!("{}:{}", t.host, t.port)));
+        body.push_str(&render_kv_row(
+            "Host / Port",
+            &format!("{}:{}", t.host, t.port),
+        ));
         body.push_str(&render_kv_row("IP Address", &t.ip_address));
-        body.push_str(&render_kv_row("Negotiated Protocol", &t.negotiated_protocol));
+        body.push_str(&render_kv_row(
+            "Negotiated Protocol",
+            &t.negotiated_protocol,
+        ));
         body.push_str(&render_kv_row("Negotiated Cipher", &t.negotiated_cipher));
         body.push_str(&render_kv_row("ALPN", &t.alpn));
         if let Some(kx) = &t.negotiated_kx_group {
@@ -504,8 +518,14 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
                     "Key",
                     &format!("{} ({} bits)", cert.key_algorithm, cert.key_bits),
                 ));
-                body.push_str(&render_kv_row("Signature Algorithm", &cert.signature_algorithm));
-                body.push_str(&render_kv_row("SHA-256 Fingerprint", &cert.sha256_fingerprint));
+                body.push_str(&render_kv_row(
+                    "Signature Algorithm",
+                    &cert.signature_algorithm,
+                ));
+                body.push_str(&render_kv_row(
+                    "SHA-256 Fingerprint",
+                    &cert.sha256_fingerprint,
+                ));
                 body.push_str(&render_kv_row(
                     "Trust / Hostname Match",
                     &format!(
@@ -562,13 +582,17 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
             body.push_str("<section class=\"card\">\n<h2>TLS Vulnerabilities</h2>\n<table><thead><tr><th>Vulnerability</th><th>Status</th><th>CVE / CWE</th><th>Summary</th></tr></thead><tbody>\n");
             for v in &t.vulnerabilities {
                 let status_badge = match v.status.as_str() {
-                    "vulnerable" => render_badge(&format!("Vulnerable ({})", v.severity), &v.severity),
+                    "vulnerable" => {
+                        render_badge(&format!("Vulnerable ({})", v.severity), &v.severity)
+                    }
                     "potentially_vulnerable" => render_badge("Potentially Vulnerable", "warning"),
                     "inconclusive" => render_badge("Inconclusive", "info"),
                     "not_tested" => render_badge("Not Tested", "info"),
                     "not_vulnerable" => render_badge("Not Vulnerable", "secure"),
                     _ => match v.vulnerable {
-                        Some(true) => render_badge(&format!("Vulnerable ({})", v.severity), &v.severity),
+                        Some(true) => {
+                            render_badge(&format!("Vulnerable ({})", v.severity), &v.severity)
+                        }
                         Some(false) => render_badge("Not Vulnerable", "secure"),
                         None => render_badge("Inconclusive", "info"),
                     },
@@ -951,10 +975,7 @@ mod tests {
         let parsed: Value = serde_json::from_str(&sarif_str).expect("SARIF must be valid JSON");
 
         assert_eq!(parsed["version"], "2.1.0");
-        assert!(parsed["$schema"]
-            .as_str()
-            .unwrap()
-            .contains("sarif-2.1.0"));
+        assert!(parsed["$schema"].as_str().unwrap().contains("sarif-2.1.0"));
         assert_eq!(parsed["runs"][0]["tool"]["driver"]["name"], "HeaderLens");
 
         let results = parsed["runs"][0]["results"].as_array().unwrap();
@@ -974,7 +995,10 @@ mod tests {
         for status in ["potentially_vulnerable", "inconclusive", "not_tested"] {
             let mut report = sample_tls();
             let v = &mut report.vulnerabilities[0];
-            v.status = status.into(); v.vulnerable = None; v.severity = "info".into(); v.summary = "Unverified probe".into();
+            v.status = status.into();
+            v.vulnerable = None;
+            v.severity = "info".into();
+            v.summary = "Unverified probe".into();
             let json = serde_json::to_value(&report).unwrap();
             assert_eq!(json["schema_version"], 2);
             assert!(json["vulnerabilities"][0]["vulnerable"].is_null());
@@ -982,10 +1006,18 @@ mod tests {
             assert!(markdown.contains(&format!("[{}] Unverified probe", status)));
             let html = generate_html_report(None, Some(&report));
             assert!(html.contains("1 potential/inconclusive/not-tested checks"));
-            let sarif: Value = serde_json::from_str(&generate_sarif_report(None, Some(&report))).unwrap();
-            assert_eq!(sarif["runs"][0]["properties"]["tls_verdicts"][0]["status"], status);
+            let sarif: Value =
+                serde_json::from_str(&generate_sarif_report(None, Some(&report))).unwrap();
+            assert_eq!(
+                sarif["runs"][0]["properties"]["tls_verdicts"][0]["status"],
+                status
+            );
             assert!(sarif["runs"][0]["properties"]["tls_verdicts"][0]["vulnerable"].is_null());
-            assert!(!sarif["runs"][0]["results"].as_array().unwrap().iter().any(|r|r["ruleId"]=="HL-TLS-VULN-HEARTBLEED"));
+            assert!(!sarif["runs"][0]["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["ruleId"] == "HL-TLS-VULN-HEARTBLEED"));
         }
     }
 
