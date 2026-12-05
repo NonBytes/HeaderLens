@@ -1644,7 +1644,8 @@ input[type="checkbox"] {
   color: var(--text-muted);
 }
 .file-select-wrap { position: relative; }
-#file-format {
+.tls-starttls-wrap { flex: 0 0 auto; min-width: 190px; }
+.file-select-wrap select {
   appearance: none;
   -webkit-appearance: none;
   display: block;
@@ -1660,7 +1661,7 @@ input[type="checkbox"] {
   cursor: pointer;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
-#file-format:focus-visible {
+.file-select-wrap select:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18);
@@ -2207,3 +2208,34 @@ dialog::backdrop {
 
 .import-report-note { color: var(--text-muted); font-size: 0.82rem; margin: 12px 0 18px; }
 .csp-mini-chip.import-finding { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+
+.tls-rating-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-soft);
+}
+.tls-rating-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+.tls-pem-pre {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-inset);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}

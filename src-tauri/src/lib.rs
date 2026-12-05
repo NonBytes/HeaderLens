@@ -1,4 +1,5 @@
 mod history;
+mod pqc_engine;
 mod scanner;
 mod tls_scanner;
 mod testssl_import;
@@ -191,8 +192,8 @@ fn generate_markdown_report(result: &ScanResult) -> String {
 }
 
 #[tauri::command]
-async fn scan_tls(target: String) -> TlsScanResult {
-    tls_scanner::scan_tls(&target).await
+async fn scan_tls(target: String, starttls: Option<String>) -> TlsScanResult {
+    tls_scanner::scan_tls_with_starttls(&target, starttls.as_deref()).await
 }
 
 #[tauri::command]

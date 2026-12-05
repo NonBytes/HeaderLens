@@ -94,7 +94,20 @@
       <!-- TLS / SSL Security Scanner (Native Cross-Platform testssl Engine) -->
       <section id="tab-tls" class="tab-content" role="tabpanel" aria-labelledby="tab-btn-tls" hidden>
         <div class="input-group">
-          <input type="text" id="tls-input" class="mono" placeholder="Enter domain, URL, or host:port (e.g., google.com or example.com:8443)" spellcheck="false" />
+          <input type="text" id="tls-input" class="mono" placeholder="Enter domain, URL, or host:port (e.g., google.com, smtp://mail.example.com:587)" spellcheck="false" />
+          <div class="file-select-wrap tls-starttls-wrap">
+            <select id="tls-starttls" aria-label="TLS / STARTTLS mode">
+              <option value="auto">Direct TLS / Auto</option>
+              <option value="smtp">STARTTLS: SMTP</option>
+              <option value="imap">STARTTLS: IMAP</option>
+              <option value="pop3">STARTTLS: POP3</option>
+              <option value="ftp">STARTTLS: FTP</option>
+              <option value="ldap">STARTTLS: LDAP</option>
+              <option value="mysql">STARTTLS: MySQL</option>
+              <option value="postgres">STARTTLS: PostgreSQL</option>
+            </select>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </div>
           <button id="tls-scan-btn" class="btn-primary" type="button">Audit TLS</button>
         </div>
         <div id="tls-empty" class="empty-state" style="margin-top: 24px">
