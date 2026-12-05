@@ -149,7 +149,9 @@ async fn session_id_cache_positive_negative_and_protocol_error() {
     let p = probe_tls12_session_id_resumption(addr, "localhost", &[]).await;
     assert_eq!(p.id_assigned, Some(false), "server must not assign a session ID");
     assert_ne!(p.resumed, Some(true), "must not claim resumption without an assigned ID");
-    assert!(p.error.is_none(), "probe must not error: {:?}", p.error);
+    // The probe result carries TLS session IDs; even a single field of it must not reach a log
+    // line (rust/cleartext-logging taints the whole struct).
+    assert!(p.error.is_none(), "probe must not error");
     server.abort();
     let (addr, server) = controlled_tls_server(&rustls::version::TLS13, true).await;
     let p = probe_tls12_session_id_resumption(addr, "localhost", &[]).await;
