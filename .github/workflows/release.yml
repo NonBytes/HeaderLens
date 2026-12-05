@@ -17,76 +17,28 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            label: macOS
-          - platform: ubuntu-22.04
-            targets: x86_64-unknown-linux-gnu
-            label: Linux-x64
-          - platform: windows-latest
-            targets: x86_64-pc-windows-msvc
-            label: Windows-x64
-
-    runs-on: ${{ matrix.platform }}
+    # macOS only, Apple Silicon (aarch64). Windows and Linux builds were dropped:
+    # HeaderLens ships exclusively as a macOS arm64 .dmg.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.targets }}
-
-      - name: Install Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+          targets: aarch64-apple-darwin
 
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2"
 
-      - name: Build (macOS arm64 + x64)
-        if: startsWith(matrix.platform, 'macos')
-        run: |
-          cargo tauri build --target aarch64-apple-darwin --bundles dmg
-          cargo tauri build --target x86_64-apple-darwin --bundles dmg
-
-      - name: Build (Linux / Windows)
-        if: "!startsWith(matrix.platform, 'macos')"
-        run: cargo tauri build --target ${{ matrix.targets }}
+      - name: Build (macOS arm64)
+        run: cargo tauri build --target aarch64-apple-darwin --bundles dmg
 
       - name: Upload macOS artifacts
-        if: startsWith(matrix.platform, 'macos')
         uses: actions/upload-artifact@v4
         with:
-          name: HeaderLens-${{ matrix.label }}
-          path: |
-            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
-            src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
-          if-no-files-found: error
-
-      - name: Upload Linux artifacts
-        if: matrix.platform == 'ubuntu-22.04'
-        uses: actions/upload-artifact@v4
-        with:
-          name: HeaderLens-${{ matrix.label }}
-          path: |
-            src-tauri/target/${{ matrix.targets }}/release/bundle/deb/*.deb
-            src-tauri/target/${{ matrix.targets }}/release/bundle/appimage/*.AppImage
-          if-no-files-found: error
-
-      - name: Upload Windows artifacts
-        if: matrix.platform == 'windows-latest'
-        uses: actions/upload-artifact@v4
-        with:
-          name: HeaderLens-${{ matrix.label }}
-          path: |
-            src-tauri/target/${{ matrix.targets }}/release/bundle/msi/*.msi
-            src-tauri/target/${{ matrix.targets }}/release/bundle/nsis/*.exe
+          name: HeaderLens-macOS-arm64
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
   release:
@@ -95,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download all artifacts
+      - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -103,7 +55,7 @@ jobs:
       - name: Collect release files
         run: |
           mkdir -p release-files
-          find artifacts -type f \( -name "*.dmg" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.msi" -o -name "*.exe" \) -exec cp {} release-files/ \;
+          find artifacts -type f -name "*.dmg" -exec cp {} release-files/ \;
           ls -la release-files/
 
       - name: Create GitHub Release

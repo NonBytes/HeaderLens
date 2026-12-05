@@ -5,7 +5,7 @@
 <h1 align="center">HeaderLens</h1>
 
 <p align="center">
-  A lightweight, cross-platform desktop app &amp; CLI (v1.3.6) for auditing and comparing <strong>HTTP security headers</strong>, <strong>TLS/SSL</strong>, and <strong>Post-Quantum Cryptography (PQC)</strong>.<br />
+  A lightweight macOS (Apple Silicon) desktop app &amp; CLI (v1.3.6) for auditing and comparing <strong>HTTP security headers</strong>, <strong>TLS/SSL</strong>, and <strong>Post-Quantum Cryptography (PQC)</strong>.<br />
   Built with <strong>Tauri v2</strong> &amp; pure <strong>Rust</strong> on the backend and a zero-dependency <strong>HTML5 / CSS3 / JavaScript</strong> frontend.
 </p>
 
@@ -37,6 +37,8 @@
 
 ## Quick Start
 
+**Platform:** macOS on Apple Silicon (arm64). Release builds are published only for that target.
+
 **Prerequisites:** Stable [Rust](https://rustup.rs/), [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/), and Node.js (for frontend tests).
 
 ```bash
@@ -59,7 +61,7 @@ for f in tests/*.test.cjs; do node "$f"; done
 
 - **Backend:** Rust, Tauri v2, `reqwest` (`rustls-tls`), `tokio-rustls`, `rustls`, `ring`, `ml-kem`, `ml-dsa`, `slh-dsa`, `webpki-roots`, `x509-parser`, `tokio`, `serde`
 - **Frontend:** Vanilla HTML5, CSS3, ES6+ JavaScript (100% offline, zero external runtime dependencies)
-- **CI/CD:** GitHub Actions producing `.dmg` (macOS arm64/x64), `.deb` / `.AppImage` (Linux), and `.msi` / `.exe` (Windows)
+- **CI/CD:** GitHub Actions producing a single macOS Apple Silicon (arm64) `.dmg` — Windows and Linux installers are not built or published
 
 ```text
 ├── src/                  # Frontend UI (index.html, app.js, style.css, testssl-import.js)
