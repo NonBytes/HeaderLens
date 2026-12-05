@@ -353,7 +353,34 @@ document.getElementById('export-tls-md-btn').addEventListener('click', async () 
   } catch (err) { console.error(err); }
 });
 
+async function exportFormattedReport(format, http, tls, baseName) {
+  if (!http && !tls) return;
+  const isSarif = format === 'sarif';
+  const command = isSarif ? 'export_sarif_report' : 'export_html_report';
+  const ext = isSarif ? 'sarif.json' : 'html';
+  const mime = isSarif ? 'application/sarif+json' : 'text/html';
+  const report = await invoke(command, { http: http || null, tls: tls || null });
+  downloadText(report, `${baseName}.${ext}`, mime);
+}
+
+document.getElementById('export-tls-html-btn').addEventListener('click', async () => {
+  if (!tlsResult) return;
+  try {
+    await exportFormattedReport('html', null, tlsResult, `headerlens-tls-${tlsResult.host || 'report'}`);
+  } catch (err) { console.error(err); }
+});
+
+document.getElementById('export-tls-sarif-btn').addEventListener('click', async () => {
+  if (!tlsResult) return;
+  try {
+    await exportFormattedReport('sarif', null, tlsResult, `headerlens-tls-${tlsResult.host || 'report'}`);
+  } catch (err) { console.error(err); }
+});
+
 // --- Batch Scan (Target file import + Dual HTTP/HTTPS for bare domains + Block UI) ---
+
+const BATCH_STARTTLS_SCHEME_RE = /^(smtp|imap|pop3|ftp|ldap|mysql|postgres|postgresql|xmpp|nntp|lmtp|irc|sieve):\/\//i;
+const BATCH_ANY_SCHEME_RE = /^(https?|smtp|imap|pop3|ftp|ldap|mysql|postgres|postgresql|xmpp|nntp|lmtp|irc|sieve):\/\//i;
 
 function parseBatchTargets(rawText) {
   if (!rawText) return [];
@@ -366,7 +393,7 @@ function parseBatchTargets(rawText) {
     // Handle simple CSV lines (e.g., "example.com,prod" or "1,https://example.com")
     if (line.includes(',')) {
       const cols = line.split(',').map(c => c.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
-      const candidate = cols.find(c => /^https?:\/\//i.test(c) || /^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(c) || /^localhost(:\d+)?/i.test(c));
+      const candidate = cols.find(c => BATCH_ANY_SCHEME_RE.test(c) || /^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(c) || /^localhost(:\d+)?/i.test(c));
       if (candidate) line = candidate;
       else if (idx === 0 && /^(url|domain|host|target|site)s?$/i.test(cols[0])) continue;
       else line = cols[0] || '';
@@ -374,10 +401,11 @@ function parseBatchTargets(rawText) {
       continue;
     }
     if (!line) continue;
-    const normKey = /^https?:\/\//i.test(line) ? line : line.replace(/^:\/\/+/, '').replace(/^\/+/, '').toLowerCase();
+    const hasScheme = BATCH_ANY_SCHEME_RE.test(line);
+    const normKey = hasScheme ? line : line.replace(/^:\/\/+/, '').replace(/^\/+/, '').toLowerCase();
     if (!normKey || seen.has(normKey)) continue;
     seen.add(normKey);
-    out.push(/^https?:\/\//i.test(line) ? line : line.replace(/^:\/\/+/, '').replace(/^\/+/, ''));
+    out.push(hasScheme ? line : line.replace(/^:\/\/+/, '').replace(/^\/+/, ''));
   }
   return out;
 }
@@ -388,7 +416,7 @@ function updateBatchTargetCount() {
   const clearBtn = document.getElementById('batch-clear-btn');
   if (!ta || !badge) return;
   const targets = parseBatchTargets(ta.value);
-  const dualCount = targets.filter(t => !/^https?:\/\//i.test(t)).length;
+  const dualCount = targets.filter(t => !BATCH_ANY_SCHEME_RE.test(t)).length;
   badge.textContent = dualCount > 0
     ? `${targets.length} target${targets.length === 1 ? '' : 's'} (${dualCount} HTTP+HTTPS)`
     : `${targets.length} target${targets.length === 1 ? '' : 's'}`;
@@ -449,6 +477,8 @@ document.getElementById('batch-scan-btn').addEventListener('click', async () => 
   const targets = parseBatchTargets(document.getElementById('batch-urls').value);
   if (!targets.length) return;
   const includeTls = document.getElementById('batch-include-tls').checked;
+  const batchPqcModeVal = document.getElementById('batch-pqc-mode')?.value || 'auto';
+  const pqcMode = batchPqcModeVal === 'auto' ? null : batchPqcModeVal;
   const followRedirects = document.getElementById('batch-follow-redirects').checked;
   const headersText = document.getElementById('batch-custom-headers').value.trim();
   const customHeaders = headersText ? headersText.split('\n').filter(h => h.trim()) : [];
@@ -463,16 +493,26 @@ document.getElementById('batch-scan-btn').addEventListener('click', async () => 
   const entries = [];
   for (let i = 0; i < targets.length; i++) {
     const target = targets[i];
+    const isStarttls = BATCH_STARTTLS_SCHEME_RE.test(target);
     const hasScheme = /^https?:\/\//i.test(target);
+    progressFill.style.width = `${(i / targets.length) * 100}%`;
+
+    if (isStarttls) {
+      progressText.textContent = `Scanning ${i + 1} / ${targets.length} — ${target} (STARTTLS)…`;
+      const tls = await invoke('scan_tls', { target, pqcMode }).catch(err => ({ target, error: err.toString() }));
+      entries.push({ kind: 'tls', target, tls });
+      await saveTlsHistory(tls);
+      continue;
+    }
+
     progressText.textContent = hasScheme
       ? `Scanning ${i + 1} / ${targets.length} — ${target}…`
       : `Scanning ${i + 1} / ${targets.length} — ${target} (HTTP & HTTPS)…`;
-    progressFill.style.width = `${(i / targets.length) * 100}%`;
 
     if (includeTls) progressText.textContent += ' + TLS / SSL';
     const tlsTarget = target.replace(/^http:\/\/([^/:]+):80(\/|$)/i, 'https://$1$2');
     const tlsPending = includeTls
-      ? invoke('scan_tls', { target: tlsTarget }).catch(err => ({ target: tlsTarget, error: err.toString() }))
+      ? invoke('scan_tls', { target: tlsTarget, pqcMode }).catch(err => ({ target: tlsTarget, error: err.toString() }))
       : Promise.resolve(null);
 
     if (hasScheme) {
@@ -520,6 +560,15 @@ document.getElementById('export-batch-md-btn').addEventListener('click', async (
   if (!batchResults) return;
   let md = '# HeaderLens — Batch Security Audit Report\n\n';
   for (const item of batchResults) {
+    if (item.kind === 'tls') {
+      md += `## ${item.target} (TLS / STARTTLS)\n\n`;
+      if (item.tls?.error) {
+        md += `Error: ${item.tls.error}\n\n`;
+      } else if (item.tls) {
+        try { md += (await invoke('export_tls_report', { result: item.tls, format: 'markdown' })) + '\n\n'; } catch {}
+      }
+      continue;
+    }
     if (item.kind === 'dual') {
       md += `## ${item.target} (HTTP vs HTTPS)\n\n`;
       md += `### HTTP (${item.httpUrl})\n\n`;
@@ -823,6 +872,23 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const structuredExportBtn = e.target.closest('.export-html-btn, .export-sarif-btn');
+  if (structuredExportBtn) {
+    const inScanTab = Boolean(structuredExportBtn.closest('#tab-scan'));
+    if (!inScanTab) return;
+    const format = structuredExportBtn.classList.contains('export-sarif-btn') ? 'sarif' : 'html';
+    const http = scanDualResult
+      ? (scanDualResult.https && !scanDualResult.https.error ? scanDualResult.https : scanDualResult.http)
+      : scanResult;
+    const tls = scanTlsResult && !scanTlsResult.error ? scanTlsResult : null;
+    if (!http && !tls) return;
+    const baseName = tls ? 'headerlens-full-audit' : 'headerlens-report';
+    try {
+      await exportFormattedReport(format, http, tls, baseName);
+    } catch (err) { console.error(err); }
+    return;
+  }
+
   const toggleRawBtn = e.target.closest('.toggle-raw-headers-btn');
   if (toggleRawBtn) {
     const section = toggleRawBtn.closest('.result-section');
@@ -1117,17 +1183,115 @@ function buildCompareProtoTabsHTML(sideKey, side) {
     </div>`;
 }
 
+function extractCompareTlsMetrics(side) {
+  const tls = side?.tls;
+  if (!tls) {
+    return {
+      scoreGrade: 'Not Scanned',
+      protocol: '—',
+      cipher: '—',
+      kx: '—',
+      pqcReadiness: '—',
+      pqcStatus: 'info',
+      isPqcKx: false,
+    };
+  }
+  if (tls.error) {
+    return {
+      scoreGrade: 'Error',
+      protocol: '—',
+      cipher: '—',
+      kx: '—',
+      pqcReadiness: '—',
+      pqcStatus: 'insecure',
+      isPqcKx: false,
+    };
+  }
+  const fsDetails = Array.isArray(tls.fs_details) ? tls.fs_details : [];
+  const kxEntry = fsDetails.find(item => /Negotiated Key Exchange Group/i.test(item.label || ''));
+  const kx = tls.negotiated_kx_group || kxEntry?.value || '—';
+  const pqcEntry = fsDetails.find(item => /PQC Readiness/i.test(item.label || ''));
+  const pqcReadiness = pqcEntry?.value || '—';
+  const isPqcKx = /ML-?KEM|KYBER|SNTRUP/i.test(kx);
+  return {
+    scoreGrade: tls.score != null ? `${tls.score}/100 · ${tls.grade || '—'}` : '—',
+    protocol: tls.negotiated_protocol || '—',
+    cipher: tls.negotiated_cipher || '—',
+    kx,
+    pqcReadiness,
+    pqcStatus: pqcEntry?.status || (isPqcKx ? 'secure' : 'info'),
+    isPqcKx,
+  };
+}
+
+function renderCompareTlsDiffCard(sideA, sideB, labelA, labelB) {
+  const a = extractCompareTlsMetrics(sideA);
+  const b = extractCompareTlsMetrics(sideB);
+  const rows = [
+    { label: 'Score / Grade', valA: a.scoreGrade, valB: b.scoreGrade },
+    { label: 'Protocol', valA: a.protocol, valB: b.protocol },
+    { label: 'Cipher', valA: a.cipher, valB: b.cipher },
+    {
+      label: 'Key Exchange (PQC)',
+      valA: a.kx,
+      valB: b.kx,
+      chipA: a.isPqcKx ? 'is-good' : '',
+      chipB: b.isPqcKx ? 'is-good' : '',
+    },
+    {
+      label: 'PQC Readiness',
+      valA: a.pqcReadiness,
+      valB: b.pqcReadiness,
+      chipA: a.pqcStatus === 'secure' ? 'is-good' : a.pqcStatus === 'warning' ? 'is-risk' : a.pqcStatus === 'insecure' ? 'is-danger' : '',
+      chipB: b.pqcStatus === 'secure' ? 'is-good' : b.pqcStatus === 'warning' ? 'is-risk' : b.pqcStatus === 'insecure' ? 'is-danger' : '',
+    },
+  ];
+  const body = rows.map(row => {
+    const same = row.valA === row.valB && row.valA !== '—';
+    const diffBadge = row.valA === '—' && row.valB === '—'
+      ? '<span class="csp-mini-chip is-more">—</span>'
+      : same
+        ? '<span class="csp-mini-chip is-good">Match</span>'
+        : '<span class="csp-mini-chip is-risk">Diff</span>';
+    const cellA = row.chipA ? `<span class="csp-mini-chip ${row.chipA}">${esc(row.valA)}</span>` : esc(row.valA);
+    const cellB = row.chipB ? `<span class="csp-mini-chip ${row.chipB}">${esc(row.valB)}</span>` : esc(row.valB);
+    return `<tr>
+      <td class="compare-tls-diff-metric">${esc(row.label)}</td>
+      <td class="compare-tls-diff-val">${cellA}</td>
+      <td class="compare-tls-diff-val">${cellB}</td>
+      <td>${diffBadge}</td>
+    </tr>`;
+  }).join('');
+  return `
+    <div class="compare-tls-diff-card">
+      <div class="compare-tls-diff-title">TLS &amp; PQC Comparison</div>
+      <table class="compare-tls-diff-table">
+        <thead>
+          <tr>
+            <th>Metric</th>
+            <th>Side A (${esc(labelA)})</th>
+            <th>Side B (${esc(labelB)})</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>`;
+}
+
 function renderCompareTlsState(sideA, sideB) {
   const sides = [sideA, sideB];
+  const labels = sides.map(side => side.tls?.target || resolveCompareSide(side).label);
   const scores = sides.map(side => side.tls?.error ? null : side.tls?.score ?? null);
   const diff = scores.every(score => score !== null) ? scores[0] - scores[1] : null;
   const summary = sides.map((side, i) => `<div class="vs-side">
-    <div class="score-label">${esc(side.tls?.target || resolveCompareSide(side).label)}</div>
+    <div class="score-label">${esc(labels[i])}</div>
     <div class="vs-score-row"><span class="score-value">${scores[i] === null ? 'ERR' : scores[i]}</span>
     ${scores[i] === null ? '' : `<span class="grade-badge grade-sm">${esc(side.tls.grade)}</span>`}</div>
     </div>`);
   document.getElementById('compare-summary').innerHTML = summary[0]
-    + `<div class="compare-arrow"><div class="vs-badge">VS</div><div class="vs-diff">${diff === null ? 'TLS / SSL Error' : diff === 0 ? 'Equal' : diff > 0 ? `A +${diff}` : `B +${Math.abs(diff)}`}</div></div>` + summary[1];
+    + `<div class="compare-arrow"><div class="vs-badge">VS</div><div class="vs-diff">${diff === null ? 'TLS / SSL Error' : diff === 0 ? 'Equal' : diff > 0 ? `A +${diff}` : `B +${Math.abs(diff)}`}</div></div>` + summary[1]
+    + renderCompareTlsDiffCard(sideA, sideB, labels[0], labels[1]);
   sides.forEach((side, i) => {
     document.getElementById(`compare-panel-${i === 0 ? 'a' : 'b'}`).innerHTML = renderBatchTls(side.tls || { error: 'TLS / SSL was not scanned.' });
   });
@@ -3124,6 +3288,7 @@ function renderBatchHTML(entries) {
   const primaryScores = [];
 
   entries.forEach(item => {
+    if (item.kind === 'tls') return;
     if (item.kind === 'dual') {
       dualCount++;
       if (item.http.error && item.https.error) errorCount++;
@@ -3154,7 +3319,34 @@ function renderBatchHTML(entries) {
     </div>`;
 
   entries.forEach((item, i) => {
-    if (item.kind === 'dual') {
+    if (item.kind === 'tls') {
+      const tls = item.tls || {};
+      const scheme = (item.target.match(/^([a-z0-9]+):\/\//i)?.[1] || 'TLS').toUpperCase();
+      const chips = tls.error
+        ? `<span class="csp-mini-chip is-danger">${esc(String(tls.error).slice(0, 80))}</span>`
+        : [
+            tls.negotiated_protocol ? `<span class="csp-mini-chip">${esc(tls.negotiated_protocol)}</span>` : '',
+            tls.negotiated_cipher ? `<span class="csp-mini-chip">${esc(tls.negotiated_cipher)}</span>` : '',
+            tls.negotiated_kx_group ? `<span class="csp-mini-chip">${esc(tls.negotiated_kx_group)}</span>` : '',
+          ].filter(Boolean).join('');
+      html += `
+        <div class="batch-result-header" data-batch-idx="${i}">
+          <div class="batch-head-top">
+            <div class="batch-head-left">
+              <span class="proto-badge proto-https">${esc(scheme)}</span>
+              <span class="batch-url">${esc(item.target)}</span>
+            </div>
+            <div class="batch-head-right">
+              ${renderBatchTlsBadge(tls)}
+              <span class="chevron">${ICONS.chevron}</span>
+            </div>
+          </div>
+          ${chips ? `<div class="batch-head-chips">${chips}</div>` : ''}
+        </div>
+        <div class="batch-result-body" id="batch-${i}">
+          ${renderBatchTls(tls)}
+        </div>`;
+    } else if (item.kind === 'dual') {
       const { target, http: resHttp, https: resHttps } = item;
       const sHttp = resHttp.error ? 0 : calculateScore(resHttp);
       const sHttps = resHttps.error ? 0 : calculateScore(resHttps);
@@ -3843,6 +4035,22 @@ function classifyCspToken(token) {
 let currentCopyPayload = '';
 let currentCopyLabelDefault = 'Copy Header';
 
+function bindDialogBackdropClose(dialog) {
+  if (!dialog || ('closedBy' in HTMLDialogElement.prototype)) return;
+  const isOutside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', (e) => {
+    pressedOutside = e.target === dialog && isOutside(e);
+  });
+  dialog.addEventListener('pointerup', (e) => {
+    if (pressedOutside && e.target === dialog && isOutside(e)) dialog.close();
+    pressedOutside = false;
+  });
+}
+
 (function initCspDialog() {
   const dialog = document.getElementById('csp-dialog');
   if (!dialog) return;
@@ -3850,20 +4058,7 @@ let currentCopyLabelDefault = 'Copy Header';
   const iconSlot = document.getElementById('csp-dialog-icon');
   if (iconSlot) iconSlot.innerHTML = ICONS.shield;
 
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    const isOutside = (e) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    let pressedOutside = false;
-    dialog.addEventListener('pointerdown', (e) => {
-      pressedOutside = e.target === dialog && isOutside(e);
-    });
-    dialog.addEventListener('pointerup', (e) => {
-      if (pressedOutside && e.target === dialog && isOutside(e)) dialog.close();
-      pressedOutside = false;
-    });
-  }
+  bindDialogBackdropClose(dialog);
 
   const copyBtn = document.getElementById('csp-copy-formatted-btn');
   if (copyBtn) {
@@ -4344,3 +4539,22 @@ function openHeaderModal({ kind, name, value, extra }) {
 
   if (!dialog.open) dialog.showModal();
 }
+
+(function initGuideDialog() {
+  const btn = document.getElementById('guide-btn');
+  const dialog = document.getElementById('guide-dialog');
+  if (!btn || !dialog) return;
+
+  bindDialogBackdropClose(dialog);
+
+  btn.addEventListener('click', () => {
+    if (!dialog.open) dialog.showModal();
+  });
+
+  const closeBtn = document.getElementById('guide-close-btn');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      if (dialog.open) dialog.close();
+    });
+  }
+})();

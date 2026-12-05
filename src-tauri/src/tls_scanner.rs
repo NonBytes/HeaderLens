@@ -2376,6 +2376,235 @@ fn parse_dns_caa_response(pkt: &[u8]) -> Vec<String> {
     out
 }
 
+async fn query_dns_udp_first<T, F>(domain: &str, qtype: u16, parse: F) -> Option<T>
+where
+    F: Fn(&[u8]) -> Option<T>,
+{
+    let resolvers = collect_dns_resolvers();
+    let q = build_dns_query_packet(domain, qtype);
+    for &ns in resolvers.iter().take(3) {
+        if let Some(resp) = send_dns_udp_query(ns, &q).await {
+            if let Some(parsed) = parse(&resp) {
+                return Some(parsed);
+            }
+        }
+    }
+    None
+}
+
+/// Pure-Rust DNS TLSA (RFC 6698 TYPE 52) resolver for `_<port>._tcp.<host>`
+async fn probe_dns_tlsa(host: &str, port: u16) -> Vec<String> {
+    if host.parse::<IpAddr>().is_ok() || !host.contains('.') {
+        return Vec::new();
+    }
+    let qname = format!("_{}._tcp.{}", port, host.trim_end_matches('.'));
+    query_dns_udp_first(&qname, 52, |resp| {
+        let records = parse_dns_tlsa_response(resp);
+        if records.is_empty() { None } else { Some(records) }
+    })
+    .await
+    .unwrap_or_default()
+}
+
+fn parse_dns_tlsa_response(pkt: &[u8]) -> Vec<String> {
+    if pkt.len() < 12 {
+        return Vec::new();
+    }
+    let qdcount = u16::from_be_bytes([pkt[4], pkt[5]]) as usize;
+    let ancount = u16::from_be_bytes([pkt[6], pkt[7]]) as usize;
+    let mut pos = 12;
+    for _ in 0..qdcount {
+        pos = match skip_dns_name(pkt, pos) {
+            Some(p) if p + 4 <= pkt.len() => p + 4,
+            _ => return Vec::new(),
+        };
+    }
+    let mut out = Vec::new();
+    for _ in 0..ancount {
+        pos = match skip_dns_name(pkt, pos) {
+            Some(p) if p + 10 <= pkt.len() => p,
+            _ => break,
+        };
+        let rtype = u16::from_be_bytes([pkt[pos], pkt[pos + 1]]);
+        let rdlen = u16::from_be_bytes([pkt[pos + 8], pkt[pos + 9]]) as usize;
+        pos += 10;
+        if pos + rdlen > pkt.len() {
+            break;
+        }
+        if rtype == 52 && rdlen >= 4 {
+            let usage = pkt[pos];
+            let selector = pkt[pos + 1];
+            let matching_type = pkt[pos + 2];
+            let assoc_data = &pkt[pos + 3..pos + rdlen];
+            let usage_label = match usage {
+                0 => "PKIX-TA",
+                1 => "PKIX-EE",
+                2 => "DANE-TA",
+                3 => "DANE-EE",
+                _ => "unknown",
+            };
+            let selector_label = match selector {
+                0 => "Cert",
+                1 => "SPKI",
+                _ => "unknown",
+            };
+            let match_label = match matching_type {
+                0 => "Full",
+                1 => "SHA-256",
+                2 => "SHA-512",
+                _ => "unknown",
+            };
+            let prefix_len = assoc_data.len().min(12);
+            let mut hex_prefix = String::with_capacity(prefix_len * 2 + 3);
+            for b in &assoc_data[..prefix_len] {
+                hex_prefix.push_str(&format!("{:02x}", b));
+            }
+            if assoc_data.len() > prefix_len {
+                hex_prefix.push_str("...");
+            }
+            out.push(format!(
+                "{} {} {} {} ({}/{}/{})",
+                usage, selector, matching_type, hex_prefix, usage_label, selector_label, match_label
+            ));
+        }
+        pos += rdlen;
+    }
+    out
+}
+
+async fn probe_dns_txt(qname: &str) -> Vec<String> {
+    query_dns_udp_first(qname, 16, |resp| {
+        let records = parse_dns_txt_response(resp);
+        if records.is_empty() { None } else { Some(records) }
+    })
+    .await
+    .unwrap_or_default()
+}
+
+fn parse_dns_txt_response(pkt: &[u8]) -> Vec<String> {
+    if pkt.len() < 12 {
+        return Vec::new();
+    }
+    let qdcount = u16::from_be_bytes([pkt[4], pkt[5]]) as usize;
+    let ancount = u16::from_be_bytes([pkt[6], pkt[7]]) as usize;
+    let mut pos = 12;
+    for _ in 0..qdcount {
+        pos = match skip_dns_name(pkt, pos) {
+            Some(p) if p + 4 <= pkt.len() => p + 4,
+            _ => return Vec::new(),
+        };
+    }
+    let mut out = Vec::new();
+    for _ in 0..ancount {
+        pos = match skip_dns_name(pkt, pos) {
+            Some(p) if p + 10 <= pkt.len() => p,
+            _ => break,
+        };
+        let rtype = u16::from_be_bytes([pkt[pos], pkt[pos + 1]]);
+        let rdlen = u16::from_be_bytes([pkt[pos + 8], pkt[pos + 9]]) as usize;
+        pos += 10;
+        if pos + rdlen > pkt.len() {
+            break;
+        }
+        if rtype == 16 && rdlen > 0 {
+            let mut txt = String::new();
+            let mut p = pos;
+            let end = pos + rdlen;
+            while p < end {
+                let l = pkt[p] as usize;
+                p += 1;
+                if p + l > end {
+                    break;
+                }
+                txt.push_str(&String::from_utf8_lossy(&pkt[p..p + l]));
+                p += l;
+            }
+            if !txt.is_empty() {
+                out.push(txt);
+            }
+        }
+        pos += rdlen;
+    }
+    out
+}
+
+fn parse_mta_sts_mode(body: &str) -> Option<String> {
+    for line in body.lines() {
+        let trimmed = line.trim();
+        if let Some((k, v)) = trimmed.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("mode") {
+                let mode = v.trim().to_ascii_lowercase();
+                if matches!(mode.as_str(), "enforce" | "testing" | "none") {
+                    return Some(mode);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Probe MTA-STS (RFC 8461) and SMTP TLS-RPT (RFC 8460) for a mail host.
+async fn probe_mta_sts_and_tlsrpt(host: &str) -> Option<String> {
+    if host.parse::<IpAddr>().is_ok() || !host.contains('.') {
+        return None;
+    }
+    let clean_host = host.trim_end_matches('.');
+    let mta_sts_qname = format!("_mta-sts.{}", clean_host);
+    let tlsrpt_qname = format!("_smtp._tls.{}", clean_host);
+
+    let (mta_sts_txts, tlsrpt_txts) = tokio::join!(
+        probe_dns_txt(&mta_sts_qname),
+        probe_dns_txt(&tlsrpt_qname),
+    );
+
+    let mta_sts_rec = mta_sts_txts
+        .iter()
+        .find(|t| t.to_ascii_lowercase().starts_with("v=stsv1"))
+        .or_else(|| mta_sts_txts.first())
+        .cloned();
+    let tlsrpt_rec = tlsrpt_txts
+        .iter()
+        .find(|t| t.to_ascii_lowercase().starts_with("v=tlsrptv1"))
+        .or_else(|| tlsrpt_txts.first())
+        .cloned();
+
+    if mta_sts_rec.is_none() && tlsrpt_rec.is_none() {
+        return None;
+    }
+
+    let mta_sts_summary = if mta_sts_rec.is_some() {
+        let policy_url = format!("https://mta-sts.{}/.well-known/mta-sts.txt", clean_host);
+        let mode = match reqwest::Client::builder()
+            .timeout(Duration::from_secs(3))
+            .user_agent("HeaderLens/1.0")
+            .build()
+        {
+            Ok(client) => match client.get(&policy_url).send().await {
+                Ok(resp) if resp.status().is_success() => resp
+                    .text()
+                    .await
+                    .ok()
+                    .and_then(|body| parse_mta_sts_mode(&body)),
+                _ => None,
+            },
+            Err(_) => None,
+        };
+        match mode {
+            Some(m) => format!("MTA-STS: mode={}", m),
+            None => "MTA-STS: TXT present (policy fetch/mode unavailable)".to_string(),
+        }
+    } else {
+        "MTA-STS: not configured".to_string()
+    };
+
+    let tlsrpt_summary = match tlsrpt_rec {
+        Some(rec) => format!("TLS-RPT: {}", rec),
+        None => "TLS-RPT: not configured".to_string(),
+    };
+
+    Some(format!("{} | {}", mta_sts_summary, tlsrpt_summary))
+}
+
 fn der_len_bytes(len: usize) -> Vec<u8> {
     if len < 0x80 {
         vec![len as u8]
@@ -2928,6 +3157,30 @@ struct HttpProbeOutcome {
     tested_path: String,
 }
 
+/// Parse `Alt-Svc` header values for HTTP/3 (`h3`, `h3-*`) or `quic` advertisement.
+fn parse_alt_svc_http3(header_values: &[&str]) -> Option<String> {
+    let mut matched = Vec::new();
+    for raw in header_values {
+        for entry in raw.split(',') {
+            let trimmed = entry.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some((proto_part, _)) = trimmed.split_once('=') {
+                let proto = proto_part.trim().to_ascii_lowercase();
+                if proto == "h3" || proto.starts_with("h3-") || proto == "quic" {
+                    matched.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+    if matched.is_empty() {
+        None
+    } else {
+        Some(matched.join(", "))
+    }
+}
+
 /// Probe HTTPS endpoint for HSTS, HTTP Status/Redirects, Clock Skew, Server/App/Proxy Banners, Cookies, Security Headers & BREACH HTTP compression.
 async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpProbeOutcome {
     let host_authority = if host.contains(':') {
@@ -3241,6 +3494,23 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
             });
         }
     }
+
+    let alt_svc_vals: Vec<&str> = final_headers
+        .get_all("alt-svc")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect();
+    let http3_alt_svc = parse_alt_svc_http3(&alt_svc_vals);
+    summary.push(TlsCheckItem {
+        label: "HTTP/3 (Alt-Svc / QUIC)".into(),
+        value: match &http3_alt_svc {
+            Some(matched) => format!("Advertised ({})", matched),
+            None if !alt_svc_vals.is_empty() => format!("Not advertised (Alt-Svc: {})", alt_svc_vals.join(", ")),
+            None => "Not advertised (no Alt-Svc header)".into(),
+        },
+        status: if http3_alt_svc.is_some() { "secure".into() } else { "info".into() },
+        detail: "Inspects the HTTP Alt-Svc response header (RFC 7838 / RFC 9114) for HTTP/3 (h3 / h3-*) or QUIC advertisement.".into(),
+    });
 
     HttpProbeOutcome {
         hsts: hsts_info,
@@ -4252,6 +4522,8 @@ async fn scan_tls_inner(
         cn_wo_sni,
         dns_caa,
         dns_https,
+        dns_tlsa,
+        mta_sts_tlsrpt,
         ok_128ciphers,
         ccs_vuln,
     ) = tokio::join!(
@@ -4275,6 +4547,14 @@ async fn scan_tls_inner(
         probe_common_name_without_sni(addr),
         probe_dns_caa(&host),
         probe_dns_https(&host),
+        probe_dns_tlsa(&host, port),
+        async {
+            if starttls_proto == Some(StartTlsProtocol::Smtp) || matches!(port, 25 | 465 | 587) {
+                probe_mta_sts_and_tlsrpt(&host).await
+            } else {
+                None
+            }
+        },
         probe_128_cipher_limit_ok(addr, &host),
         probe_ccs_injection_vulnerable(addr, &host),
     );
@@ -5007,6 +5287,40 @@ async fn scan_tls_inner(
         status: if dns_https.has_ech { "secure".into() } else { "info".into() },
         detail: "Queries DNS HTTPS (RFC 9460 TYPE 65) for ALPN hints (SvcParamKey 1) and Encrypted Client Hello (ECH, SvcParamKey 5) configuration.".into(),
     });
+
+    server_defaults.push(TlsCheckItem {
+        label: "DANE / TLSA Records".into(),
+        value: if dns_tlsa.is_empty() {
+            format!("No TLSA record at _{}._tcp.{}", port, host)
+        } else {
+            dns_tlsa.join(" | ")
+        },
+        status: if dns_tlsa.is_empty() { "info".into() } else { "secure".into() },
+        detail: "Queries DNS TLSA (RFC 6698 TYPE 52) at _<port>._tcp.<host> for DANE certificate/SPKI pinning.".into(),
+    });
+
+    if let Some(summary) = mta_sts_tlsrpt {
+        let status = if summary.contains("mode=enforce") {
+            "secure"
+        } else if summary.contains("mode=testing") || summary.contains("mode=none") {
+            "warning"
+        } else {
+            "info"
+        };
+        server_defaults.push(TlsCheckItem {
+            label: "MTA-STS & TLS-RPT".into(),
+            value: summary,
+            status: status.into(),
+            detail: "Checks DNS TXT records for _mta-sts.<host> (RFC 8461) and _smtp._tls.<host> (RFC 8460), plus the HTTPS MTA-STS policy mode.".into(),
+        });
+    } else if starttls_proto == Some(StartTlsProtocol::Smtp) || matches!(port, 25 | 465 | 587) {
+        server_defaults.push(TlsCheckItem {
+            label: "MTA-STS & TLS-RPT".into(),
+            value: "Not configured (no _mta-sts or _smtp._tls TXT record)".into(),
+            status: "info".into(),
+            detail: "Checks DNS TXT records for _mta-sts.<host> (RFC 8461) and _smtp._tls.<host> (RFC 8460), plus the HTTPS MTA-STS policy mode.".into(),
+        });
+    }
 
     // 12-Point Security Best Practice / VA Compliance Checklist
     let deprecated_protos: Vec<String> = [
@@ -6411,6 +6725,87 @@ mod tests {
         assert_eq!(PqcMode::from_str_opt(Some("pqc_only")).unwrap(), PqcMode::PqcOnly);
         assert_eq!(PqcMode::from_str_opt(Some("classical_only")).unwrap(), PqcMode::ClassicalOnly);
         assert!(PqcMode::from_str_opt(Some("bogus")).is_err());
+    }
+
+    #[test]
+    fn test_parse_dns_tlsa_response() {
+        let mut pkt = vec![
+            0x48, 0x4c, 0x81, 0x80,
+            0x00, 0x01, // QDCOUNT=1
+            0x00, 0x01, // ANCOUNT=1
+            0x00, 0x00, 0x00, 0x00,
+        ];
+        // Question: _443._tcp.example.com TYPE 52 CLASS 1
+        pkt.extend_from_slice(&[4]);
+        pkt.extend_from_slice(b"_443");
+        pkt.extend_from_slice(&[4]);
+        pkt.extend_from_slice(b"_tcp");
+        pkt.extend_from_slice(&[7]);
+        pkt.extend_from_slice(b"example");
+        pkt.extend_from_slice(&[3]);
+        pkt.extend_from_slice(b"com");
+        pkt.extend_from_slice(&[0x00, 0x00, 52, 0x00, 0x01]);
+        // Answer: pointer 0xc00c, TYPE 52, CLASS 1, TTL 60
+        pkt.extend_from_slice(&[0xc0, 0x0c, 0x00, 52, 0x00, 0x01, 0x00, 0x00, 0x00, 60]);
+        let mut rdata = vec![3u8, 1u8, 1u8]; // DANE-EE, SPKI, SHA-256
+        rdata.extend_from_slice(&[0xab; 32]);
+        pkt.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+        pkt.extend_from_slice(&rdata);
+
+        let parsed = parse_dns_tlsa_response(&pkt);
+        assert_eq!(parsed.len(), 1);
+        assert!(parsed[0].starts_with("3 1 1 abababababababababababab..."));
+        assert!(parsed[0].contains("DANE-EE/SPKI/SHA-256"));
+    }
+
+    #[test]
+    fn test_parse_dns_txt_response_and_mta_sts_mode() {
+        let mut pkt = vec![
+            0x48, 0x4c, 0x81, 0x80,
+            0x00, 0x01, // QDCOUNT=1
+            0x00, 0x01, // ANCOUNT=1
+            0x00, 0x00, 0x00, 0x00,
+        ];
+        pkt.extend_from_slice(&[7]);
+        pkt.extend_from_slice(b"example");
+        pkt.extend_from_slice(&[3]);
+        pkt.extend_from_slice(b"com");
+        pkt.extend_from_slice(&[0x00, 0x00, 16, 0x00, 0x01]);
+        // Answer: pointer 0xc00c, TYPE 16, CLASS 1, TTL 60
+        pkt.extend_from_slice(&[0xc0, 0x0c, 0x00, 16, 0x00, 0x01, 0x00, 0x00, 0x00, 60]);
+        // Multi-chunk TXT RDATA
+        let part1 = b"v=STSv1; ";
+        let part2 = b"id=20261205";
+        let mut rdata = Vec::new();
+        rdata.push(part1.len() as u8);
+        rdata.extend_from_slice(part1);
+        rdata.push(part2.len() as u8);
+        rdata.extend_from_slice(part2);
+        pkt.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+        pkt.extend_from_slice(&rdata);
+
+        let txts = parse_dns_txt_response(&pkt);
+        assert_eq!(txts, vec!["v=STSv1; id=20261205".to_string()]);
+
+        let policy_enforce = "version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: 604800\n";
+        assert_eq!(parse_mta_sts_mode(policy_enforce).as_deref(), Some("enforce"));
+        let policy_testing = "version: STSv1\nmode: Testing\n";
+        assert_eq!(parse_mta_sts_mode(policy_testing).as_deref(), Some("testing"));
+        assert_eq!(parse_mta_sts_mode("version: STSv1\nmax_age: 60\n"), None);
+    }
+
+    #[test]
+    fn test_parse_alt_svc_http3() {
+        assert_eq!(
+            parse_alt_svc_http3(&[r#"h3=":443"; ma=86400, h3-29=":443"; ma=86400"#]).as_deref(),
+            Some(r#"h3=":443"; ma=86400, h3-29=":443"; ma=86400"#)
+        );
+        assert_eq!(
+            parse_alt_svc_http3(&[r#"h2=":443", quic=":443"; ma=2592000"#]).as_deref(),
+            Some(r#"quic=":443"; ma=2592000"#)
+        );
+        assert_eq!(parse_alt_svc_http3(&[r#"h2=":443"; ma=3600"#]), None);
+        assert_eq!(parse_alt_svc_http3(&["clear"]), None);
     }
 
     #[tokio::test]

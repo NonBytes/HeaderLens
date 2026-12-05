@@ -39,9 +39,19 @@
             <p class="brand-sub">HTTP header &amp; TLS/SSL security analyzer <span class="brand-badge">HEADERLENS</span></p>
           </div>
         </div>
-        <button id="theme-toggle" class="btn-icon" type="button" aria-label="Toggle color theme" title="Toggle theme">
-          <span id="theme-icon" aria-hidden="true"></span>
-        </button>
+        <div class="header-actions">
+          <button id="guide-btn" class="btn-small" type="button" title="HeaderLens Docs — Colors &amp; Result Blocks" aria-haspopup="dialog" aria-controls="guide-dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              <path d="M8 7h8M8 11h6"/>
+            </svg>
+            Docs
+          </button>
+          <button id="theme-toggle" class="btn-icon" type="button" aria-label="Toggle color theme" title="Toggle theme">
+            <span id="theme-icon" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="Main navigation">
         <button type="button" class="tab active" role="tab" id="tab-btn-scan" data-tab="scan" aria-selected="true">Scan</button>
@@ -85,6 +95,8 @@
             <div class="export-btns">
               <button class="btn-small export-json-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export JSON</button>
               <button class="btn-small export-md-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export Markdown</button>
+              <button class="btn-small export-html-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export HTML</button>
+              <button class="btn-small export-sarif-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export SARIF</button>
             </div>
           </div>
           <div class="results-content"></div>
@@ -144,6 +156,8 @@
             <div class="export-btns">
               <button class="btn-small" id="export-tls-json-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export JSON</button>
               <button class="btn-small" id="export-tls-md-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export Markdown</button>
+              <button class="btn-small" id="export-tls-html-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export HTML</button>
+              <button class="btn-small" id="export-tls-sarif-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export SARIF</button>
             </div>
           </div>
           <div class="results-content"></div>
@@ -171,6 +185,14 @@
           <div class="options-row">
             <label class="checkbox-label"><input type="checkbox" id="batch-follow-redirects" class="visually-hidden-fallback" /> <span>Follow Redirects</span></label>
             <label class="checkbox-label"><input type="checkbox" id="batch-include-tls" class="visually-hidden-fallback" /> <span>Scan TLS / SSL</span></label>
+            <div class="file-select-wrap batch-pqc-wrap">
+              <select id="batch-pqc-mode" aria-label="Batch key exchange mode">
+                <option value="auto">KX: Auto (PQC + Fallback)</option>
+                <option value="pqc_only">KX: PQC Only</option>
+                <option value="classical_only">KX: Classical Only</option>
+              </select>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </div>
             <button class="btn-text" id="batch-toggle-headers-btn" type="button">+ Custom Headers</button>
             <button id="batch-scan-btn" class="btn-primary push-right" type="button">Scan All</button>
           </div>
@@ -411,6 +433,218 @@
     </div>
     <div class="csp-dialog-summary" id="csp-dialog-summary"></div>
     <div class="csp-dialog-body" id="csp-dialog-body"></div>
+  </dialog>
+
+  <!-- In-App Docs / Color & Block Legend Modal -->
+  <dialog id="guide-dialog" class="guide-dialog" closedby="any" aria-labelledby="guide-dialog-title">
+    <div class="csp-dialog-head">
+      <div class="csp-dialog-title-wrap">
+        <span class="section-icon cyan guide-dialog-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+            <path d="M8 7h8M8 11h6"/>
+          </svg>
+        </span>
+        <div>
+          <h1 id="guide-dialog-title" class="csp-dialog-title">HeaderLens Docs &mdash; Colors &amp; Result Blocks</h1>
+          <p class="csp-dialog-sub">Quick reference for severity badges, TLS/SSL checks, PQC indicators &amp; exports</p>
+        </div>
+      </div>
+      <div class="csp-dialog-actions">
+        <form method="dialog">
+          <button type="submit" id="guide-close-btn" class="btn-icon csp-close-btn" autofocus aria-label="Close Docs" title="Close (Esc)">&times;</button>
+        </form>
+      </div>
+    </div>
+    <div class="guide-dialog-body">
+      <section class="guide-section" aria-labelledby="guide-colors-heading">
+        <h2 id="guide-colors-heading" class="guide-section-title">Color &amp; Severity Meaning</h2>
+        <div class="guide-legend-grid">
+          <div class="guide-legend-card guide-tone-green">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-green" aria-hidden="true"></span>
+              <span class="guide-tone-name">Green</span>
+              <span class="guide-tone-tag">Secure / Pass</span>
+            </div>
+            <p class="guide-legend-desc">Strong header or TLS setting, modern protocol/cipher, valid chain, or no vulnerability detected.</p>
+            <div class="guide-sample guide-sample-green" aria-label="Green status visual example">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Strict-Transport-Security</span>
+                <span class="pill pill-secure">Secure</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-good">HSTS: max-age=31536000</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-amber">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-amber" aria-hidden="true"></span>
+              <span class="guide-tone-name">Amber</span>
+              <span class="guide-tone-tag">Warning / Deprecated / Partial</span>
+            </div>
+            <p class="guide-legend-desc">Suboptimal directive, legacy TLS/cipher fallback, partial PQC readiness (e.g. HRR), or minor hardening gap.</p>
+            <div class="guide-sample guide-sample-amber" aria-label="Amber status visual example">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Legacy Protocol</span>
+                <span class="pill pill-warning">Warning</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-warn">TLSv1.1 Deprecated</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-red">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-red" aria-hidden="true"></span>
+              <span class="guide-tone-name">Red</span>
+              <span class="guide-tone-tag">Critical / Insecure / Fail</span>
+            </div>
+            <p class="guide-legend-desc">Missing critical header, broken/expired certificate, weak cipher/protocol, or active vulnerability.</p>
+            <div class="guide-sample guide-sample-red" aria-label="Red status visual example">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">CA Trust</span>
+                <span class="pill pill-critical">Critical</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-danger">Self-Signed Cert</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-cyan">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-cyan" aria-hidden="true"></span>
+              <span class="guide-tone-name">Cyan</span>
+              <span class="guide-tone-tag">Info / Metadata</span>
+            </div>
+            <p class="guide-legend-desc">Informational telemetry, negotiated parameters, ALPN/SNI details, or clickable inspector guidance.</p>
+            <div class="guide-sample guide-sample-cyan" aria-label="Cyan status visual example">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Negotiated Extension</span>
+                <span class="pill pill-info">Info</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-info">ALPN: h2</span>
+              </div>
+            </div>
+          </div>
+          <div class="guide-legend-card guide-tone-neutral">
+            <div class="guide-legend-head">
+              <span class="guide-swatch swatch-neutral" aria-hidden="true"></span>
+              <span class="guide-tone-name">Neutral</span>
+              <span class="guide-tone-tag">N/A / Unsupported</span>
+            </div>
+            <p class="guide-legend-desc">Check not applicable to the target, not offered by the server, or skipped in the current scan mode.</p>
+            <div class="guide-sample guide-sample-neutral" aria-label="Neutral status visual example">
+              <div class="guide-sample-row">
+                <span class="guide-sample-label">Optional Policy</span>
+                <span class="pill pill-neutral">N/A</span>
+              </div>
+              <div class="guide-sample-chips">
+                <span class="csp-mini-chip is-more">N/A</span>
+                <span class="csp-mini-chip is-rec">Not Offered</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="guide-section" aria-labelledby="guide-blocks-heading">
+        <h2 id="guide-blocks-heading" class="guide-section-title">Result Blocks</h2>
+        <div class="guide-table-wrap">
+          <table class="guide-table">
+            <thead>
+              <tr>
+                <th scope="col">Block</th>
+                <th scope="col">What It Covers</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="guide-block-name">HTTP Headers &amp; Score</td>
+                <td>
+                  Evaluates security headers (CSP, HSTS, XFO, XCTO, Referrer-Policy, Permissions-Policy, COOP/COEP/CORP) and computes a weighted 0&ndash;100 score &amp; grade.
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-good">Score 96/100</span>
+                    <span class="csp-inspect-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> Inspect</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">TLS Rating <span class="mono">(2009r)</span></td>
+                <td>
+                  Overall TLS grade (A+ to F/T) and sub-scores for Protocol Support, Key Exchange, and Cipher Strength with cap reasons.
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-good">Protocol 30%: 100</span>
+                    <span class="csp-mini-chip is-warn">Cap B</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Best Practices <span class="mono">(12)</span></td>
+                <td>12 TLS hygiene checks covering TLS 1.3, modern AEAD ciphers, HSTS, OCSP stapling, SCSV fallback, secure renegotiation, and compression.</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Protocols &amp; Cipher Categories <span class="mono">(8)</span></td>
+                <td>Negotiated SSL/TLS protocol versions (SSLv2/3, TLS 1.0&ndash;1.3) and 8 cipher strength buckets (NULL, Export, Low, Weak, Medium, Strong, AEAD, PFS).</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Post-Quantum Cryptography</td>
+                <td>
+                  PQC key exchange &amp; signature readiness: direct hybrid handshake vs HelloRetryRequest fallback, <span class="mono">ML-KEM</span> key encapsulation, <span class="mono">ML-DSA/SLH-DSA</span> signatures, and overall Readiness.
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-good">1-RTT</span>
+                    <span class="csp-mini-chip is-warn">HRR</span>
+                    <span class="csp-mini-chip is-info">ML-KEM</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Forward Secrecy</td>
+                <td>Verifies ephemeral key exchange (ECDHE / DHE / ML-KEM hybrid) so past traffic stays protected if the server key is compromised.</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Server Defaults</td>
+                <td>Server-side TLS &amp; transport extensions: <span class="mono">OCSP/CRL</span> revocation status, <span class="mono">0-RTT</span> early data, and <span class="mono">DANE/ECH/MTA-STS</span> policy records.</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Vulnerabilities <span class="mono">(18)</span></td>
+                <td>
+                  18 known TLS/SSL attack checks including Heartbleed, CCS Injection, POODLE, BEAST, CRIME, BREACH, ROBOT, DROWN, FREAK, Logjam, and SWEET32.
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-danger">Vulnerable</span>
+                    <span class="csp-mini-chip">CVE-2014-0160</span>
+                    <span class="csp-mini-chip is-rec">CWE-119</span>
+                    <span class="csp-inspect-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> Inspect</span>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Client Simulations <span class="mono">(35)</span></td>
+                <td>Handshake simulations across 35 modern &amp; legacy browsers, OSes, and CLI clients showing negotiated protocol, cipher, and key exchange.</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">X.509 &amp; Chain</td>
+                <td>Leaf &amp; intermediate certificate inspection: SANs, issuer, validity window, signature algorithm, key size, trust chain, and PEM export.</td>
+              </tr>
+              <tr>
+                <td class="guide-block-name">Exports</td>
+                <td>
+                  Download or copy scan results in standalone report, CI/CD security, raw data, and docs/PR formats.
+                  <div class="guide-block-chips">
+                    <span class="csp-mini-chip is-more">HTML</span>
+                    <span class="csp-mini-chip is-more">SARIF</span>
+                    <span class="csp-mini-chip is-more">JSON</span>
+                    <span class="csp-mini-chip is-more">Markdown</span>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </dialog>
 
   <script src="testssl-import.js"></script>

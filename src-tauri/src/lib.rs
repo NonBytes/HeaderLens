@@ -1,8 +1,9 @@
+pub mod cli_report;
 mod history;
-mod pqc_engine;
-mod scanner;
-mod tls_scanner;
+pub mod pqc_engine;
+pub mod scanner;
 mod testssl_import;
+pub mod tls_scanner;
 
 use history::{HistoryEntry, HistoryResult};
 use scanner::{ScanOptions, ScanResult};
@@ -108,7 +109,7 @@ fn export_report(result: ScanResult, format: String) -> Result<String, String> {
     }
 }
 
-fn generate_markdown_report(result: &ScanResult) -> String {
+pub fn generate_markdown_report(result: &ScanResult) -> String {
     let mut md = String::new();
     md.push_str("# HeaderLens — Security Headers Report\n\n");
     md.push_str(&format!("**URL:** {}\n", result.url));
@@ -209,6 +210,16 @@ fn export_tls_report(result: TlsScanResult, format: String) -> Result<String, St
     }
 }
 
+#[tauri::command]
+fn export_html_report(http: Option<ScanResult>, tls: Option<TlsScanResult>) -> String {
+    cli_report::generate_html_report(http.as_ref(), tls.as_ref())
+}
+
+#[tauri::command]
+fn export_sarif_report(http: Option<ScanResult>, tls: Option<TlsScanResult>) -> String {
+    cli_report::generate_sarif_report(http.as_ref(), tls.as_ref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -226,6 +237,8 @@ pub fn run() {
             export_report,
             scan_tls,
             export_tls_report,
+            export_html_report,
+            export_sarif_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

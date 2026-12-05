@@ -9,7 +9,7 @@ const ctx={document:{getElementById:getNode},console,esc:String,requestAnimation
  invoke:async(command,args)=>{calls.push({command,args});if(command==='scan_tls'){if(args.target.includes('tls-fail'))throw Error('TLS failed');return{target:args.target,score:95,grade:'A'};}if(command==='scan_url'){if(args.url.includes('http-fail'))throw Error('HTTP failed');return{url:args.url,final_url:args.url};}return command==='export_tls_report'?'TLS Markdown':'HTTP Markdown';}};
 vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('async function saveCompareHttpHistory('),source.indexOf('function buildCompareProtoTabsHTML(')),ctx);
-vm.runInContext(source.slice(source.indexOf('function renderCompareTlsState('),source.indexOf('function renderCompareState(')),ctx);
+vm.runInContext(source.slice(source.indexOf('function extractCompareTlsMetrics('),source.indexOf('function renderCompareState(')),ctx);
 vm.runInContext(source.slice(source.indexOf("document.getElementById('export-compare-json-btn')"),source.indexOf('// Enter key triggers')),ctx);
 (async()=>{
  const a=await ctx.scanCompareUrlSide('http://example.com:80/path',true,['X-Test: yes'],true);
@@ -30,6 +30,13 @@ vm.runInContext(source.slice(source.indexOf("document.getElementById('export-com
  assert.equal(calls.length,0);
  ctx.renderCompareTlsState(a,failed);
  assert(getNode('compare-panel-a').innerHTML.includes('TLS 95'));assert(getNode('compare-panel-b').innerHTML.includes('TLS failed'));
+ const pqcSideA={isDual:false,label:'pqc-a.test',tls:{target:'pqc-a.test',score:98,grade:'A+',negotiated_protocol:'TLS 1.3',negotiated_cipher:'TLS_AES_256_GCM_SHA384',negotiated_kx_group:'X25519MLKEM768',fs_details:[{label:'PQC Readiness Assessment',value:'Ready (Hybrid ML-KEM-768)',status:'secure'}]}};
+ const pqcSideB={isDual:false,label:'classical-b.test',tls:{target:'classical-b.test',score:85,grade:'A',negotiated_protocol:'TLS 1.3',negotiated_cipher:'TLS_AES_256_GCM_SHA384',negotiated_kx_group:'X25519',fs_details:[{label:'PQC Readiness Assessment',value:'Classical Only',status:'warning'}]}};
+ ctx.renderCompareTlsState(pqcSideA,pqcSideB);
+ const diffHtml=getNode('compare-summary').innerHTML;
+ for(const expected of ['TLS &amp; PQC Comparison','Score / Grade','Protocol','Cipher','Key Exchange (PQC)','PQC Readiness','98/100 · A+','85/100 · A','X25519MLKEM768','X25519','Ready (Hybrid ML-KEM-768)','Classical Only','Match','Diff']){
+  assert(diffHtml.includes(expected),`Missing expected compare diff text: ${expected}`);
+ }
  ctx.state={sideA:a,sideB:failed};vm.runInContext('currentCompareState=state',ctx);
  await listeners['export-compare-json-btn']();assert.equal(JSON.parse(downloads.at(-1).text).sideA.tls.score,95);
  await listeners['export-compare-md-btn']();assert(downloads.at(-1).text.includes('TLS Markdown'));assert(downloads.at(-1).text.includes('TLS failed'));

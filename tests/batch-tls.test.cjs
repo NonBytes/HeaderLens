@@ -6,7 +6,7 @@ function node(id) {
 }
 const ctx = {
   document: { getElementById: node }, console, batchResults: null,
-  parseBatchTargets: value => value.split('\n'), showLoading() {}, showResults(_tab, html) { ctx.html = html; },
+  showLoading() {}, showResults(_tab, html) { ctx.html = html; },
   esc: value => String(value ?? '').replaceAll('<', '&lt;'), ICONS: {}, setTimeout() {},
   calculateScore: () => 80, scoreToChipClass: () => 'is-good', scoreGrade: () => 'A',
   tlsStatusChipClass: status => status === 'insecure' ? 'is-danger' : 'is-good',
@@ -29,30 +29,44 @@ const ctx = {
   },
 };
 vm.createContext(ctx);
+vm.runInContext(source.slice(source.indexOf('const BATCH_STARTTLS_SCHEME_RE'), source.indexOf('function updateBatchTargetCount(')), ctx);
 vm.runInContext(source.slice(source.indexOf('function makeBatchFallbackError('), source.indexOf('// --- File Import ---')), ctx);
 vm.runInContext(source.slice(source.indexOf('function renderBatchTlsBadge('), source.indexOf('// --- Universal Header & Check Inspector')), ctx);
 (async () => {
-  node('batch-urls').value = 'example.com\nhttp://explicit.test:80/path\nhttps://tls-fail.test\nhttp-fail.test';
+  const parsed = ctx.parseBatchTargets('# comment\nexample.com\nsmtp://mail.example.com:587\n1,imap://imap.example.com:143\npostgres://db.example.com:5432');
+  assert.deepEqual(Array.from(parsed), ['example.com', 'smtp://mail.example.com:587', 'imap://imap.example.com:143', 'postgres://db.example.com:5432']);
+  node('batch-urls').value = 'example.com\nhttp://explicit.test:80/path\nhttps://tls-fail.test\nhttp-fail.test\nsmtp://mail.example.com:587';
   node('batch-include-tls').checked = true;
+  node('batch-pqc-mode').value = 'pqc_only';
   await listeners['batch-scan-btn']();
-  assert.equal(ctx.batchResults.length, 4);
-  assert.equal(calls.filter(c => c.command === 'scan_tls').length, 4);
-  assert.equal(history.length, 3);
-  assert(calls.some(c => c.command === 'scan_tls' && c.args.target === 'https://explicit.test/path'));
+  assert.equal(ctx.batchResults.length, 5);
+  assert.equal(calls.filter(c => c.command === 'scan_tls').length, 5);
+  assert.equal(history.length, 4);
+  assert(calls.some(c => c.command === 'scan_tls' && c.args.target === 'https://explicit.test/path' && c.args.pqcMode === 'pqc_only'));
+  assert(calls.some(c => c.command === 'scan_tls' && c.args.target === 'smtp://mail.example.com:587' && c.args.pqcMode === 'pqc_only'));
+  assert(!calls.some(c => c.command === 'scan_url' && c.args.url.startsWith('smtp://')));
+  assert.equal(ctx.batchResults[4].kind, 'tls');
+  assert(ctx.html.includes('SMTP'));
+  assert(ctx.html.includes('smtp://mail.example.com:587'));
   assert(ctx.batchResults[2].tls.error);
   assert(ctx.batchResults[3].http.error && ctx.batchResults[3].tls.score === 95);
   assert(ctx.html.includes('TLS / SSL: Error'));
   assert(ctx.html.includes('TLS detail http-fail.test'));
-  assert(ctx.html.includes('3/4 TLS / SSL completed'));
+  assert(ctx.html.includes('4/5 TLS / SSL completed'));
   await listeners['export-batch-json-btn']();
   assert.equal(JSON.parse(downloads.at(-1).text)[0].tls.score, 95);
   await listeners['export-batch-md-btn']();
   assert(downloads.at(-1).text.includes('TLS Markdown'));
   assert(downloads.at(-1).text.includes('TLS failed'));
+  assert(downloads.at(-1).text.includes('(TLS / STARTTLS)'));
   calls.length = 0;
   node('batch-include-tls').checked = false;
+  node('batch-pqc-mode').value = 'auto';
+  node('batch-urls').value = 'example.com\nsmtp://mail.example.com:587';
   await listeners['batch-scan-btn']();
-  assert(!calls.some(c => c.command === 'scan_tls'));
-  assert(ctx.batchResults.every(item => !item.tls));
-  console.log('Batch TLS: checkbox, single/dual targets, independent failures, history, rendering and exports passed');
+  assert.equal(calls.filter(c => c.command === 'scan_tls').length, 1);
+  assert(calls.some(c => c.command === 'scan_tls' && c.args.target === 'smtp://mail.example.com:587' && c.args.pqcMode === null));
+  assert(!ctx.batchResults[0].tls);
+  assert.equal(ctx.batchResults[1].kind, 'tls');
+  console.log('Batch TLS: checkbox, STARTTLS targets, KX mode, single/dual targets, independent failures, history, rendering and exports passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
