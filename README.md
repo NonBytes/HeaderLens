@@ -19,7 +19,7 @@
 
 - **HTTP Security Headers** — Single-URL or automatic dual `HTTP vs. HTTPS` scans across 11 security headers, CORS, `Set-Cookie` hardening, and server banner leaks, with interactive block chips, raw HTTP syntax view, and remediation guidance.
 - **Native Pure-Rust TLS/SSL Scanner** — Cross-platform `testssl.sh`-parity auditor with zero `bash` or `openssl` dependencies, grading endpoints `A+` to `F`.
-- **Pure-Rust PQC Engine** — Real TLS 1.3 handshakes and probes (`Auto`, `PQC Only`, `Classical Only` KX modes) with a dedicated **PQC Readiness Assessment**.
+- **Pure-Rust PQC Engine** — Real TLS 1.3 handshakes and probes (`Auto`, `PQC Only`, `Classical Only` KX modes) with a dedicated **PQC Readiness Assessment**, including FIPS 204 / FIPS 205 signature verification of the certificate the server actually serves.
 - **Batch, Compare, CLI & History** — Batch `.txt`/`.csv` scanning with STARTTLS &amp; KX mode selection, 4 side-by-side comparison modes (`URL vs. URL`, `URL vs. File / Raw`, `URL vs. History`, `History vs. History`) with Compare PQC Diff, offline `testssl.sh` / raw HTTP import, grouped scan history, `headerlens-cli` headless scanning, JSON/Markdown/HTML/SARIF export, and system-aware dark/light themes.
 
 ---
@@ -28,9 +28,9 @@
 
 | Area | Coverage |
 | :--- | :--- |
-| **HTTP & Transport** | 11 security headers (`HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control`, `COOP`, `COEP`, `CORP`, `X-XSS-Protection`), HTTP/3 (`Alt-Svc`), HTTP→HTTPS redirects, CORS misconfigurations (`*`, `null`, missing `Vary: Origin`), `Set-Cookie` flags (`Secure`, `HttpOnly`, `SameSite`), and verbose banner leaks. |
-| **TLS/SSL & X.509** | Full protocol & cipher enumeration (including SSLv2), weak cipher/algorithm flags (`CBC`, `HMAC-SHA1/MD5`, `Static RSA`, `DHE < 2048-bit`, `3DES`, `RC4`, `< TLS 1.2`), vulnerability checks (`Logjam`, `POODLE`, `DROWN`, `CRIME`, `SWEET32`, `LUCKY13` with `Encrypt-then-MAC` / `RFC 7366`, `RFC 5746`), `NewSessionTicket` lifetimes & TLS 1.3 `0-RTT`, OCSP stapling, live OCSP & CRL (DER/PEM) revocation, DNS `HTTPS` (`TYPE 65`) / ECH, DANE (`TLSA`), MTA-STS/TLS-RPT, X.509 chain & `SAN`/`FQDN` validation (`> 398-day` lifespan), 35 client simulations, and STARTTLS across 12 protocols (`SMTP`, `IMAP`, `POP3`, `FTP`, `LDAP`, `MySQL`, `PostgreSQL`, `XMPP`, `NNTP`, `LMTP`, `IRC`, `Sieve`). |
-| **Post-Quantum (PQC)** | `rustls` TLS 1.3 handshakes (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, pure `MLKEM768`/`MLKEM1024`), draft hybrid probes (`X25519Kyber768Draft00`, `P256Kyber768Draft00`), FIPS 203 `ML-KEM` (`512`/`768`/`1024`), `ML-DSA` (`mldsa44`/`65`/`87`), all 12 FIPS 205 `SLH-DSA` variants (`0x0911`–`0x091c`), `FN-DSA / FALCON` (`FALCON-512`/`1024`) certificate OID detection, 1-RTT & HRR paths, and middlebox / large `ClientHello` tolerance. |
+| **HTTP & Transport** | 11 security headers (`HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control`, `COOP`, `COEP`, `CORP`, `X-XSS-Protection`), HTTP/3 (`Alt-Svc`), HTTP→HTTPS redirects, CORS misconfigurations (`*`, `null`, missing `Vary: Origin`), `Set-Cookie` flags (`Secure`, `HttpOnly`, `SameSite`), and verbose banner leaks. Resolution is IPv4-first and every request carries an identifying `User-Agent`, so the header section and the TLS section of a report describe the same endpoint. |
+| **TLS/SSL & X.509** | Full protocol & cipher enumeration (including SSLv2), weak cipher/algorithm flags (`CBC`, `HMAC-SHA1/MD5`, `Static RSA`, `DHE < 2048-bit`, `3DES`, `RC4`, `< TLS 1.2`), 19 vulnerability checks (`Heartbleed`, `CCS`, `Ticketbleed`, `ROBOT`, `BEAST` plus the separate TLS 1.0 / SSLv3 CBC suite list, `FREAK`, `Logjam`, `POODLE`, `DROWN`, `CRIME`, `BREACH`, `SWEET32`, `LUCKY13` with `Encrypt-then-MAC` / `RFC 7366`, `RFC 5746` renegotiation, `WINSHOCK`, `RC4`), `NewSessionTicket` lifetimes & TLS 1.3 `0-RTT`, OCSP stapling, live OCSP & CRL (DER/PEM) revocation, DNS `HTTPS` (`TYPE 65`) / ECH, DANE (`TLSA`), MTA-STS/TLS-RPT, X.509 chain & `SAN`/`FQDN` validation (`> 398-day` lifespan), 35 client simulations, and STARTTLS across 12 protocols (`SMTP`, `IMAP`, `POP3`, `FTP`, `LDAP`, `MySQL`, `PostgreSQL`, `XMPP`, `NNTP`, `LMTP`, `IRC`, `Sieve`). |
+| **Post-Quantum (PQC)** | `rustls` TLS 1.3 handshakes (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, pure `MLKEM768`/`MLKEM1024`), draft hybrid probes (`X25519Kyber768Draft00`, `P256Kyber768Draft00`), FIPS 203 `ML-KEM` (`512`/`768`/`1024`), FIPS 204 `ML-DSA` (`0x0904`–`0x0906`) and all 12 FIPS 205 `SLH-DSA` variants (`0x0911`–`0x091c`) offered individually in a TLS 1.3 `ClientHello`, with an accepted `CertificateVerify` **cryptographically verified** in-process (cross-validated against OpenSSL-generated signatures for every parameter set), `FN-DSA / FALCON` (`FALCON-512`/`1024`) certificate OID detection, 1-RTT & HRR paths, and middlebox / large `ClientHello` tolerance. |
 | **Offline `testssl.sh` Import** | Auto-detects flat JSON (`-oj`), structured JSON (`-oJ`), CSV (`-oC`), HTML (`-oH`), and console LOG/TXT; retains source severity, CVE/CWE references, and hints for inspection, export, and History. |
 
 ---
@@ -57,7 +57,7 @@ for f in tests/*.test.cjs; do node "$f"; done
 
 ## Tech Stack & Project Structure
 
-- **Backend:** Rust, Tauri v2, `reqwest` (`rustls-tls`), `tokio-rustls`, `rustls`, `ring`, `ml-kem`, `webpki-roots`, `x509-parser`, `tokio`, `serde`
+- **Backend:** Rust, Tauri v2, `reqwest` (`rustls-tls`), `tokio-rustls`, `rustls`, `ring`, `ml-kem`, `ml-dsa`, `slh-dsa`, `webpki-roots`, `x509-parser`, `tokio`, `serde`
 - **Frontend:** Vanilla HTML5, CSS3, ES6+ JavaScript (100% offline, zero external runtime dependencies)
 - **CI/CD:** GitHub Actions producing `.dmg` (macOS arm64/x64), `.deb` / `.AppImage` (Linux), and `.msi` / `.exe` (Windows)
 
