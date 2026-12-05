@@ -34,6 +34,16 @@ The circular **Score Ring** displays a `0–100` score alongside a letter grade 
   - **D** (`35–49`): Poor — severe cryptographic weaknesses.
   - **F** (`0–34` or hard fail): Untrusted/weak-crypto cert (`RSA < 2048` or `SHA-1`/`MD5` signature), `SSLv2`/`SSLv3`, `RC4`/`NULL`/`EXPORT`, `CRIME`, `CCS Injection`, or `DHE < 2048-bit`.
 
+### Inline Value Chips (what the pills mean)
+
+Every row that has data renders it as **chips** — one pill per value (a header directive, a cipher suite, a curve, a signature scheme, an `AIA`/`CRL` URL, a `SAN` entry...). A chip only carries a colour when **that specific value** was judged:
+
+- **Coloured chip** — the value itself was evaluated. `strict-transport-security` chips are graded by `max-age` (`is-good` at `>= 31536000`, `is-risk` below, `is-danger` at `0`), CSP chips by directive risk (`is-danger` for `http:`/`ws:` sources, `is-risk` for wildcards, `is-good` for `'none'`), cookie chips per missing flag.
+- **Neutral (grey) chip** — a bare value from a list: cipher preference order, supported curves/groups, TLS 1.2/1.3 signature schemes, accepted suites, `SAN` entries, DNS records. These lists are not ranked, so every item is neutral and the row verdict lives in the row icon and its **summary chip**.
+- **Summary chip** — when a value is a sentence followed by a list (`Server cipher order enforced — ECDHE-... ECDHE-...`), only the leading sentence takes the row colour; the enumerated values stay neutral.
+- **Evidence chips on a failed best practice** — all evidence chips inherit that practice's severity, because the listed ciphers *are* the offending values (e.g. every suite in a `CBC`/`HMAC-SHA1` failure turns amber).
+- **`+N more`** — the list was truncated at 6–8 chips; the full evidence is always available in the row's **Inspect** drawer and in the JSON export.
+
 ---
 
 ## 2. HTTP Header Blocks
