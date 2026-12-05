@@ -43,8 +43,14 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.28);
   --shadow-pop: 0 4px 20px rgba(0, 0, 0, 0.45);
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+  /* Latin first, then real Thai faces: without them macOS falls back to Thonburi, which reads
+     lumpy at UI sizes. Sukhumvit Set ships with macOS, Leelawadee UI with Windows, Noto Sans
+     Thai on Linux/Android. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    "Sukhumvit Set", "Noto Sans Thai", "Leelawadee UI", "IBM Plex Sans Thai", Thonburi, Tahoma,
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono",
+    "Sukhumvit Set", "Noto Sans Thai", monospace;
 }
 
 @media (prefers-color-scheme: light) {
@@ -2363,6 +2369,45 @@ dialog.guide-dialog[open] {
 /* The body is a flex container, so the hidden attribute needs an explicit rule. */
 .guide-dialog-body[hidden] {
   display: none;
+}
+
+/* Thai typography ----------------------------------------------------------------
+   Thai stacks tone marks above and vowel signs below the baseline, so it needs more
+   leading than Latin, and tracking breaks the visual cluster - drop it on labels. */
+:lang(th) {
+  line-height: 1.72;
+  letter-spacing: 0;
+}
+
+:lang(th) .guide-section-title,
+:lang(th) .guide-table th,
+:lang(th) .guide-tone-name,
+:lang(th) .guide-block-name {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Thai glyphs have a smaller x-height than Latin, so the same rem reads tighter. */
+:lang(th) .guide-section-title {
+  font-size: 0.85rem;
+}
+
+:lang(th) .guide-table th {
+  font-size: 0.76rem;
+}
+
+:lang(th) .guide-legend-desc,
+:lang(th) .guide-table td {
+  line-height: 1.75;
+  font-size: 0.84rem;
+}
+
+/* A Thai label inside the monospace chip face renders with whichever mono font has Thai
+   glyphs - usually a poor match. Use the sans stack for Thai pills. */
+:lang(th) .guide-tone-tag {
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  letter-spacing: 0;
 }
 
 .guide-dialog-body {
