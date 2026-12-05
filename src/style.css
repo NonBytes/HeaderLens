@@ -2518,6 +2518,26 @@ dialog.guide-dialog[open] {
   border-bottom: none;
 }
 
+/* The chip examples need room: a fixed layout gives the example column a real width and the
+   chips keep their tokens on one line instead of breaking "max-age=31536000" mid-value. */
+.guide-table-chips {
+  table-layout: fixed;
+}
+
+.guide-table-chips th:nth-child(1) { width: 13%; }
+.guide-table-chips th:nth-child(2) { width: 49%; }
+.guide-table-chips th:nth-child(3) { width: 38%; }
+
+.guide-table-chips td:last-child {
+  padding-right: 16px;
+}
+
+.guide-table-chips td:last-child .csp-mini-chip {
+  white-space: nowrap;
+  margin: 2px 5px 2px 0;
+  vertical-align: middle;
+}
+
 .guide-table tbody tr:hover td {
   background: rgba(var(--accent-rgb), 0.04);
 }
