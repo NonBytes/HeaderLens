@@ -1645,6 +1645,7 @@ input[type="checkbox"] {
 }
 .file-select-wrap { position: relative; }
 .tls-starttls-wrap { flex: 0 0 auto; min-width: 190px; }
+.tls-pqc-wrap { flex: 0 0 auto; min-width: 210px; }
 .file-select-wrap select {
   appearance: none;
   -webkit-appearance: none;

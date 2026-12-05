@@ -171,9 +171,6 @@ if (scanIncludeTlsEl) {
 }
 
 function renderCombinedScanWithTls(headersHTML, tlsRes, headersTabLabel = 'HTTP Headers') {
-  const tlsBadge = tlsRes.error
-    ? 'ERR'
-    : `${tlsRes.score} · ${tlsRes.grade}`;
   const tlsBody = tlsRes.error
     ? `<div class="error-message">${ICONS.alert}<span>${esc(tlsRes.error)}</span></div>`
     : renderTlsResult(tlsRes);
@@ -184,7 +181,7 @@ function renderCombinedScanWithTls(headersHTML, tlsRes, headersTabLabel = 'HTTP 
       <div class="compare-proto-tabs" role="tablist" aria-label="Combined scan view">
         <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="all" aria-selected="true">All Results</button>
         <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="headers" aria-selected="false">${esc(headersTabLabel)}</button>
-        <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="tls" aria-selected="false">TLS / SSL <span class="proto-tab-score">${esc(tlsBadge)}</span></button>
+        <button type="button" role="tab" class="compare-proto-tab scan-combined-tab" data-scan-view="tls" aria-selected="false">TLS / SSL</button>
       </div>
     </div>
     <div id="scan-combined-headers-pane">${headersHTML}</div>
@@ -313,6 +310,7 @@ async function scanTls() {
   const rawInput = document.getElementById('tls-input').value.trim();
   if (!rawInput) return;
   const starttlsMode = document.getElementById('tls-starttls')?.value || 'auto';
+  const pqcMode = document.getElementById('tls-pqc-mode')?.value || 'auto';
   const titleEl = document.getElementById('tls-results-title');
   if (titleEl) titleEl.textContent = 'Results — TLS / SSL Audit';
   showLoading('tls');
@@ -320,6 +318,7 @@ async function scanTls() {
     const result = await invoke('scan_tls', {
       target: rawInput,
       starttls: starttlsMode === 'auto' ? null : starttlsMode,
+      pqcMode: pqcMode === 'auto' ? null : pqcMode,
     });
     tlsResult = result;
     if (result.error) {
@@ -2507,10 +2506,21 @@ function renderTlsResult(res) {
     html += renderSection(catSecColor, 'key', `Standard Cipher Categories (${cipherCats.length})`, renderTlsGenericChecks(cipherCats, 'Standard Cipher Category (testssl.sh)'));
   }
 
-  // 2c. Forward Secrecy, Curves, Post-Quantum KEMs & Cipher Order
+  // 2c. Post-Quantum Cryptography (PQC) & Forward Secrecy, Curves, Cipher Order
   const fsDetails = res.fs_details || [];
-  if (fsDetails.length > 0) {
-    html += renderSection('cyan', 'lock', `Forward Secrecy, Curves, PQ KEMs & Cipher Order (${fsDetails.length})`, renderTlsGenericChecks(fsDetails, 'Forward Secrecy, Curves & Signature Schemes'));
+  const pqcRe = /Post-Quantum|ML-KEM|ML-DSA|SLH-DSA|^PQC\b|Negotiated Key Exchange Group/i;
+  const pqcDetails = fsDetails.filter(item => pqcRe.test(item.label || ''));
+  const classicalFsDetails = fsDetails.filter(item => !pqcRe.test(item.label || ''));
+  if (pqcDetails.length > 0) {
+    const pqcColor = pqcDetails.some(item => item.status === 'warning')
+      ? 'amber'
+      : pqcDetails.some(item => item.status === 'secure')
+        ? 'green'
+        : 'cyan';
+    html += renderSection(pqcColor, 'shield', `Post-Quantum Cryptography (PQC) (${pqcDetails.length})`, renderTlsGenericChecks(pqcDetails, 'Post-Quantum Cryptography (PQC)'));
+  }
+  if (classicalFsDetails.length > 0) {
+    html += renderSection('cyan', 'lock', `Forward Secrecy, Curves & Cipher Order (${classicalFsDetails.length})`, renderTlsGenericChecks(classicalFsDetails, 'Forward Secrecy, Curves & Signature Schemes'));
   }
 
   // 2d. Server Defaults & TLS Extensions

@@ -84,6 +84,7 @@ const fullHtml = context.renderTlsResult({
   grade: 'A+',
   negotiated_protocol: 'TLS 1.3',
   negotiated_cipher: 'TLS_AES_256_GCM_SHA384',
+  negotiated_kx_group: 'X25519MLKEM768',
   alpn: 'h2',
   rating: {
     spec: 'SSL Labs Server Rating Guide (version 2009r)',
@@ -170,11 +171,15 @@ assert(fullHtml.includes('Protocol 30%: 100 (30)'));
 assert(fullHtml.includes('Key Exchange 30%: 90 (27)'));
 assert(fullHtml.includes('Cipher Strength 40%: 90 (36)'));
 assert([...sections.keys()].some(k => k.startsWith('Standard Cipher Categories')));
-assert([...sections.keys()].some(k => k.startsWith('Forward Secrecy, Curves, PQ KEMs & Cipher Order')));
+assert([...sections.keys()].some(k => k.startsWith('Post-Quantum Cryptography (PQC)')));
+assert([...sections.keys()].some(k => k.startsWith('Forward Secrecy, Curves & Cipher Order')));
 assert([...sections.keys()].some(k => k.startsWith('Server Defaults & TLS Extensions')));
 assert([...sections.keys()].some(k => k.startsWith('HTTP & Application Metadata')));
 assert([...sections.keys()].some(k => k.startsWith('Client Handshake Simulations')));
 assert(fullHtml.includes('SecP256r1MLKEM768'));
+assert(fullHtml.includes('Key Exchange'));
+assert(fullHtml.includes('X25519MLKEM768'));
+assert(fullHtml.includes('KX: X25519MLKEM768'));
 assert(fullHtml.includes('ECDHE-RSA-AES256-GCM-SHA384'));
 assert(fullHtml.includes('CVE-2013-3587'));
 assert(fullHtml.includes('CWE-310'));

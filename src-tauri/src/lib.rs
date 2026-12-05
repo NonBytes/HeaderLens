@@ -192,8 +192,12 @@ fn generate_markdown_report(result: &ScanResult) -> String {
 }
 
 #[tauri::command]
-async fn scan_tls(target: String, starttls: Option<String>) -> TlsScanResult {
-    tls_scanner::scan_tls_with_starttls(&target, starttls.as_deref()).await
+async fn scan_tls(
+    target: String,
+    starttls: Option<String>,
+    pqc_mode: Option<String>,
+) -> TlsScanResult {
+    tls_scanner::scan_tls_with_options(&target, starttls.as_deref(), pqc_mode.as_deref()).await
 }
 
 #[tauri::command]

@@ -159,6 +159,8 @@ pub struct TlsCertDetail {
     #[serde(default)]
     pub ocsp_stapling: bool,
     #[serde(default)]
+    pub ocsp_status: String,
+    #[serde(default)]
     pub must_staple: bool,
     #[serde(default)]
     pub key_usage: Vec<String>,
@@ -166,6 +168,8 @@ pub struct TlsCertDetail {
     pub ext_key_usage: Vec<String>,
     #[serde(default)]
     pub crl_urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crl_status: Option<String>,
     #[serde(default)]
     pub ocsp_urls: Vec<String>,
     #[serde(default)]
@@ -600,7 +604,45 @@ fn tls13_hkdf_expand_label(
     Some(out)
 }
 
-fn parse_ticket_lifetime_from_handshake_stream(buf: &[u8]) -> Option<u32> {
+fn parse_early_data_from_tls13_ticket(body: &[u8]) -> Option<u32> {
+    if body.len() < 9 {
+        return None;
+    }
+    let nonce_len = body[8] as usize;
+    let mut pos = 9 + nonce_len;
+    if pos + 2 > body.len() {
+        return None;
+    }
+    let ticket_len = u16::from_be_bytes([body[pos], body[pos + 1]]) as usize;
+    pos += 2 + ticket_len;
+    if pos + 2 > body.len() {
+        return None;
+    }
+    let exts_len = u16::from_be_bytes([body[pos], body[pos + 1]]) as usize;
+    pos += 2;
+    let exts_end = pos.saturating_add(exts_len).min(body.len());
+    while pos + 4 <= exts_end {
+        let ext_type = u16::from_be_bytes([body[pos], body[pos + 1]]);
+        let ext_len = u16::from_be_bytes([body[pos + 2], body[pos + 3]]) as usize;
+        pos += 4;
+        if pos + ext_len > exts_end {
+            break;
+        }
+        // RFC 8446 Section 4.2.10: early_data (0x002a), 4-byte max_early_data_size
+        if ext_type == 0x002a && ext_len == 4 {
+            return Some(u32::from_be_bytes([
+                body[pos],
+                body[pos + 1],
+                body[pos + 2],
+                body[pos + 3],
+            ]));
+        }
+        pos += ext_len;
+    }
+    None
+}
+
+fn parse_ticket_info_from_handshake_stream(buf: &[u8], is_tls13: bool) -> Option<(u32, Option<u32>)> {
     let mut i = 0usize;
     while i + 4 <= buf.len() {
         let msg_type = buf[i];
@@ -614,24 +656,30 @@ fn parse_ticket_lifetime_from_handshake_stream(buf: &[u8]) -> Option<u32> {
         }
         // HandshakeType::NewSessionTicket = 4 (both RFC 5077 & RFC 8446)
         if msg_type == 0x04 && msg_len >= 4 {
-            return Some(u32::from_be_bytes([
+            let lifetime = u32::from_be_bytes([
                 buf[body_start],
                 buf[body_start + 1],
                 buf[body_start + 2],
                 buf[body_start + 3],
-            ]));
+            ]);
+            let early_data = if is_tls13 {
+                parse_early_data_from_tls13_ticket(&buf[body_start..body_end])
+            } else {
+                None
+            };
+            return Some((lifetime, early_data));
         }
         i = body_end;
     }
     None
 }
 
-fn extract_new_session_ticket_lifetime(
+fn extract_new_session_ticket_info(
     recorded: &[u8],
     protocol: &str,
     cipher: &str,
     server_traffic_secret_0: Option<&[u8]>,
-) -> Option<u32> {
+) -> Option<(u32, Option<u32>)> {
     if protocol == "TLS 1.2" {
         let mut hs_buf = Vec::new();
         let mut i = 0usize;
@@ -649,8 +697,8 @@ fn extract_new_session_ticket_lifetime(
             }
             if ct == 0x16 {
                 hs_buf.extend_from_slice(&recorded[body_start..body_end]);
-                if let Some(life) = parse_ticket_lifetime_from_handshake_stream(&hs_buf) {
-                    return Some(life);
+                if let Some(info) = parse_ticket_info_from_handshake_stream(&hs_buf, false) {
+                    return Some(info);
                 }
             }
             i = body_end;
@@ -703,8 +751,8 @@ fn extract_new_session_ticket_lifetime(
                         let inner_ct = plaintext[pos];
                         if inner_ct == 0x16 {
                             hs_buf.extend_from_slice(&plaintext[..pos]);
-                            if let Some(life) = parse_ticket_lifetime_from_handshake_stream(&hs_buf) {
-                                return Some(life);
+                            if let Some(info) = parse_ticket_info_from_handshake_stream(&hs_buf, true) {
+                                return Some(info);
                             }
                         }
                     }
@@ -715,6 +763,17 @@ fn extract_new_session_ticket_lifetime(
     }
 
     None
+}
+
+#[allow(dead_code)]
+fn extract_new_session_ticket_lifetime(
+    recorded: &[u8],
+    protocol: &str,
+    cipher: &str,
+    server_traffic_secret_0: Option<&[u8]>,
+) -> Option<u32> {
+    extract_new_session_ticket_info(recorded, protocol, cipher, server_traffic_secret_0)
+        .map(|(life, _)| life)
 }
 
 // --- Cipher Metadata & IANA / OpenSSL Catalog ---
@@ -932,6 +991,11 @@ pub enum StartTlsProtocol {
     Ldap,
     Mysql,
     Postgres,
+    Xmpp,
+    Nntp,
+    Lmtp,
+    Irc,
+    Sieve,
 }
 
 impl StartTlsProtocol {
@@ -948,6 +1012,11 @@ impl StartTlsProtocol {
             "ldap" => Ok(Some(Self::Ldap)),
             "mysql" => Ok(Some(Self::Mysql)),
             "postgres" | "postgresql" => Ok(Some(Self::Postgres)),
+            "xmpp" => Ok(Some(Self::Xmpp)),
+            "nntp" => Ok(Some(Self::Nntp)),
+            "lmtp" => Ok(Some(Self::Lmtp)),
+            "irc" => Ok(Some(Self::Irc)),
+            "sieve" | "managesieve" => Ok(Some(Self::Sieve)),
             other => Err(format!("Unsupported STARTTLS protocol: {}", other)),
         }
     }
@@ -961,6 +1030,11 @@ impl StartTlsProtocol {
             Self::Ldap => "ldap",
             Self::Mysql => "mysql",
             Self::Postgres => "postgres",
+            Self::Xmpp => "xmpp",
+            Self::Nntp => "nntp",
+            Self::Lmtp => "lmtp",
+            Self::Irc => "irc",
+            Self::Sieve => "sieve",
         }
     }
 
@@ -973,6 +1047,11 @@ impl StartTlsProtocol {
             Self::Ldap => 389,
             Self::Mysql => 3306,
             Self::Postgres => 5432,
+            Self::Xmpp => 5222,
+            Self::Nntp => 119,
+            Self::Lmtp => 24,
+            Self::Irc => 6667,
+            Self::Sieve => 4190,
         }
     }
 }
@@ -1137,6 +1216,122 @@ async fn perform_starttls_upgrade(stream: &mut TcpStream, proto: StartTlsProtoco
                 other => Err(format!("Unexpected PostgreSQL SSLRequest response: 0x{:02x}", other)),
             }
         }
+        StartTlsProtocol::Xmpp => {
+            stream
+                .write_all(
+                    b"<?xml version='1.0'?><stream:stream to='headerlens.local' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'>",
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            let mut tmp = [0u8; 512];
+            loop {
+                let s = String::from_utf8_lossy(&buf);
+                if s.contains("</stream:features>") {
+                    if !s.contains("<starttls") {
+                        return Err("XMPP server does not advertise STARTTLS".into());
+                    }
+                    break;
+                }
+                if s.contains("<stream:error") || s.contains("</stream:stream>") {
+                    return Err("XMPP server returned stream error before STARTTLS".into());
+                }
+                let n = stream.read(&mut tmp).await.map_err(|e| format!("XMPP read error: {}", e))?;
+                if n == 0 {
+                    return Err("XMPP connection closed before stream:features".into());
+                }
+                buf.extend_from_slice(&tmp[..n]);
+                if buf.len() > 32 * 1024 {
+                    return Err("XMPP stream:features exceeded 32 KiB".into());
+                }
+            }
+            buf.clear();
+            stream
+                .write_all(b"<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>")
+                .await
+                .map_err(|e| e.to_string())?;
+            loop {
+                let s = String::from_utf8_lossy(&buf);
+                if s.contains("<proceed") && s.contains('>') {
+                    return Ok(());
+                }
+                if s.contains("<failure") {
+                    return Err("XMPP STARTTLS rejected with <failure/>".into());
+                }
+                let n = stream.read(&mut tmp).await.map_err(|e| format!("XMPP proceed read error: {}", e))?;
+                if n == 0 {
+                    return Err("XMPP connection closed before <proceed/>".into());
+                }
+                buf.extend_from_slice(&tmp[..n]);
+                if buf.len() > 32 * 1024 {
+                    return Err("XMPP proceed response exceeded 32 KiB".into());
+                }
+            }
+        }
+        StartTlsProtocol::Nntp => {
+            let greeting = read_line_crlf(stream, &mut buf).await?;
+            if !greeting.starts_with("200") && !greeting.starts_with("201") {
+                return Err(format!("Unexpected NNTP greeting: {}", greeting));
+            }
+            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            let resp = read_line_crlf(stream, &mut buf).await?;
+            if !resp.starts_with("382") {
+                return Err(format!("NNTP STARTTLS rejected: {}", resp));
+            }
+            Ok(())
+        }
+        StartTlsProtocol::Lmtp => {
+            read_multiline_code(stream, &mut buf, "220").await?;
+            stream.write_all(b"LHLO headerlens.local\r\n").await.map_err(|e| e.to_string())?;
+            read_multiline_code(stream, &mut buf, "250").await?;
+            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            read_multiline_code(stream, &mut buf, "220").await?;
+            Ok(())
+        }
+        StartTlsProtocol::Irc => {
+            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            for _ in 0..32 {
+                let line = read_line_crlf(stream, &mut buf).await?;
+                let mut parts = line.split_whitespace();
+                let first = parts.next().unwrap_or("");
+                let cmd = if first.starts_with(':') {
+                    parts.next().unwrap_or("")
+                } else {
+                    first
+                };
+                match cmd {
+                    "670" => return Ok(()),
+                    "691" | "421" | "451" => {
+                        return Err(format!("IRC STARTTLS rejected: {}", line));
+                    }
+                    _ => {}
+                }
+            }
+            Err("IRC STARTTLS did not receive 670 RPL_STARTTLS".into())
+        }
+        StartTlsProtocol::Sieve => {
+            for _ in 0..64 {
+                let line = read_line_crlf(stream, &mut buf).await?;
+                let upper = line.trim().to_ascii_uppercase();
+                if upper == "OK" || upper.starts_with("OK ") {
+                    break;
+                }
+                if upper == "NO" || upper.starts_with("NO ") || upper == "BYE" || upper.starts_with("BYE ") {
+                    return Err(format!("Unexpected Sieve greeting: {}", line));
+                }
+            }
+            stream.write_all(b"STARTTLS\r\n").await.map_err(|e| e.to_string())?;
+            for _ in 0..32 {
+                let line = read_line_crlf(stream, &mut buf).await?;
+                let upper = line.trim().to_ascii_uppercase();
+                if upper == "OK" || upper.starts_with("OK ") {
+                    return Ok(());
+                }
+                if upper == "NO" || upper.starts_with("NO ") || upper == "BYE" || upper.starts_with("BYE ") {
+                    return Err(format!("Sieve STARTTLS rejected: {}", line));
+                }
+            }
+            Err("Sieve STARTTLS did not receive OK".into())
+        }
     }
 }
 
@@ -1182,6 +1377,16 @@ fn parse_target_host_port_with_starttls(
         (Some(StartTlsProtocol::Postgres), rest)
     } else if let Some(rest) = lower.strip_prefix("postgres://").map(|_| &trimmed[11..]) {
         (Some(StartTlsProtocol::Postgres), rest)
+    } else if let Some(rest) = lower.strip_prefix("xmpp://").map(|_| &trimmed[7..]) {
+        (Some(StartTlsProtocol::Xmpp), rest)
+    } else if let Some(rest) = lower.strip_prefix("nntp://").map(|_| &trimmed[7..]) {
+        (Some(StartTlsProtocol::Nntp), rest)
+    } else if let Some(rest) = lower.strip_prefix("lmtp://").map(|_| &trimmed[7..]) {
+        (Some(StartTlsProtocol::Lmtp), rest)
+    } else if let Some(rest) = lower.strip_prefix("irc://").map(|_| &trimmed[6..]) {
+        (Some(StartTlsProtocol::Irc), rest)
+    } else if let Some(rest) = lower.strip_prefix("sieve://").map(|_| &trimmed[8..]) {
+        (Some(StartTlsProtocol::Sieve), rest)
     } else if let Some(rest) = lower.strip_prefix("https://").map(|_| &trimmed[8..]) {
         (None, rest)
     } else if let Some(rest) = lower.strip_prefix("http://").map(|_| &trimmed[7..]) {
@@ -1943,11 +2148,7 @@ async fn probe_common_name_without_sni(addr: SocketAddr) -> String {
     res.ok().flatten().unwrap_or_default()
 }
 
-/// Pure-Rust DNS CAA (RFC 8659 TYPE 257) resolver across host & parent domain
-async fn probe_dns_caa(host: &str) -> Vec<String> {
-    if host.parse::<IpAddr>().is_ok() || !host.contains('.') {
-        return Vec::new();
-    }
+fn collect_dns_resolvers() -> Vec<SocketAddr> {
     let mut resolvers: Vec<SocketAddr> = Vec::new();
     if let Ok(resolv_txt) = std::fs::read_to_string("/etc/resolv.conf") {
         for line in resolv_txt.lines() {
@@ -1963,6 +2164,48 @@ async fn probe_dns_caa(host: &str) -> Vec<String> {
     }
     resolvers.push("1.1.1.1:53".parse().unwrap());
     resolvers.push("8.8.8.8:53".parse().unwrap());
+    resolvers
+}
+
+fn build_dns_query_packet(domain: &str, qtype: u16) -> Vec<u8> {
+    let mut q = vec![
+        0x48, 0x4c, // ID
+        0x01, 0x00, // RD=1
+        0x00, 0x01, // QDCOUNT=1
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+    for label in domain.split('.') {
+        let b = label.as_bytes();
+        if b.is_empty() || b.len() > 63 {
+            continue;
+        }
+        q.push(b.len() as u8);
+        q.extend_from_slice(b);
+    }
+    q.push(0x00);
+    q.extend_from_slice(&qtype.to_be_bytes());
+    q.extend_from_slice(&1u16.to_be_bytes()); // QCLASS = IN (1)
+    q
+}
+
+async fn send_dns_udp_query(ns: SocketAddr, query: &[u8]) -> Option<Vec<u8>> {
+    let bind_addr = if ns.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
+    let fut = async {
+        let sock = UdpSocket::bind(bind_addr).await.ok()?;
+        sock.send_to(query, ns).await.ok()?;
+        let mut buf = [0u8; 2048];
+        let (n, _) = sock.recv_from(&mut buf).await.ok()?;
+        Some(buf[..n].to_vec())
+    };
+    timeout(Duration::from_millis(1400), fut).await.ok().flatten()
+}
+
+/// Pure-Rust DNS CAA (RFC 8659 TYPE 257) resolver across host & parent domain
+async fn probe_dns_caa(host: &str) -> Vec<String> {
+    if host.parse::<IpAddr>().is_ok() || !host.contains('.') {
+        return Vec::new();
+    }
+    let resolvers = collect_dns_resolvers();
 
     let mut candidate_domains = vec![host.trim_end_matches('.').to_string()];
     if let Some((_, parent)) = candidate_domains[0].split_once('.') {
@@ -1972,34 +2215,10 @@ async fn probe_dns_caa(host: &str) -> Vec<String> {
     }
 
     for domain in candidate_domains {
-        let mut q = vec![
-            0x48, 0x4c, // ID
-            0x01, 0x00, // RD=1
-            0x00, 0x01, // QDCOUNT=1
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        ];
-        for label in domain.split('.') {
-            let b = label.as_bytes();
-            if b.is_empty() || b.len() > 63 {
-                continue;
-            }
-            q.push(b.len() as u8);
-            q.extend_from_slice(b);
-        }
-        q.push(0x00);
-        q.extend_from_slice(&257u16.to_be_bytes()); // QTYPE = CAA (257)
-        q.extend_from_slice(&1u16.to_be_bytes());   // QCLASS = IN (1)
-
+        let q = build_dns_query_packet(&domain, 257);
         for &ns in resolvers.iter().take(3) {
-            let bind_addr = if ns.is_ipv6() { "[::]:0" } else { "0.0.0.0:0" };
-            let fut = async {
-                let sock = UdpSocket::bind(bind_addr).await.ok()?;
-                sock.send_to(&q, ns).await.ok()?;
-                let mut buf = [0u8; 1024];
-                let (n, _) = sock.recv_from(&mut buf).await.ok()?;
-                Some(parse_dns_caa_response(&buf[..n]))
-            };
-            if let Ok(Some(records)) = timeout(Duration::from_millis(1400), fut).await {
+            if let Some(resp) = send_dns_udp_query(ns, &q).await {
+                let records = parse_dns_caa_response(&resp);
                 if !records.is_empty() {
                     return records;
                 }
@@ -2007,6 +2226,101 @@ async fn probe_dns_caa(host: &str) -> Vec<String> {
         }
     }
     Vec::new()
+}
+
+#[derive(Debug, Clone, Default)]
+struct DnsHttpsInfo {
+    found: bool,
+    alpns: Vec<String>,
+    has_ech: bool,
+    ech_bytes: usize,
+}
+
+/// Pure-Rust DNS HTTPS (RFC 9460 TYPE 65) resolver to detect ALPN and ECH (SvcParamKey 5)
+async fn probe_dns_https(host: &str) -> DnsHttpsInfo {
+    if host.parse::<IpAddr>().is_ok() || !host.contains('.') {
+        return DnsHttpsInfo::default();
+    }
+    let resolvers = collect_dns_resolvers();
+    let domain = host.trim_end_matches('.');
+    let q = build_dns_query_packet(domain, 65);
+    for &ns in resolvers.iter().take(3) {
+        if let Some(resp) = send_dns_udp_query(ns, &q).await {
+            let info = parse_dns_https_response(&resp);
+            if info.found {
+                return info;
+            }
+        }
+    }
+    DnsHttpsInfo::default()
+}
+
+fn parse_dns_https_response(pkt: &[u8]) -> DnsHttpsInfo {
+    let mut info = DnsHttpsInfo::default();
+    if pkt.len() < 12 {
+        return info;
+    }
+    let qdcount = u16::from_be_bytes([pkt[4], pkt[5]]) as usize;
+    let ancount = u16::from_be_bytes([pkt[6], pkt[7]]) as usize;
+    let mut pos = 12;
+    for _ in 0..qdcount {
+        pos = match skip_dns_name(pkt, pos) {
+            Some(p) if p + 4 <= pkt.len() => p + 4,
+            _ => return info,
+        };
+    }
+    for _ in 0..ancount {
+        pos = match skip_dns_name(pkt, pos) {
+            Some(p) if p + 10 <= pkt.len() => p,
+            _ => break,
+        };
+        let rtype = u16::from_be_bytes([pkt[pos], pkt[pos + 1]]);
+        let rdlen = u16::from_be_bytes([pkt[pos + 8], pkt[pos + 9]]) as usize;
+        pos += 10;
+        if pos + rdlen > pkt.len() {
+            break;
+        }
+        let rdata_end = pos + rdlen;
+        if rtype == 65 && rdlen >= 3 {
+            info.found = true;
+            // SvcPriority (2 bytes) + TargetName
+            let svc_params_start = skip_dns_name(pkt, pos + 2);
+            if let Some(mut p) = svc_params_start {
+                while p + 4 <= rdata_end {
+                    let key = u16::from_be_bytes([pkt[p], pkt[p + 1]]);
+                    let val_len = u16::from_be_bytes([pkt[p + 2], pkt[p + 3]]) as usize;
+                    p += 4;
+                    if p + val_len > rdata_end {
+                        break;
+                    }
+                    if key == 1 {
+                        // SvcParamKey 1: alpn (sequence of 1-byte length-prefixed strings)
+                        let mut ap = p;
+                        let alpn_end = p + val_len;
+                        while ap < alpn_end {
+                            let l = pkt[ap] as usize;
+                            ap += 1;
+                            if ap + l > alpn_end {
+                                break;
+                            }
+                            let proto = String::from_utf8_lossy(&pkt[ap..ap + l]).to_string();
+                            if !info.alpns.contains(&proto) {
+                                info.alpns.push(proto);
+                            }
+                            ap += l;
+                        }
+                    } else if key == 5 && val_len > 0 {
+                        // SvcParamKey 5: ech (ECHConfigList)
+                        info.has_ech = true;
+                        info.ech_bytes = info.ech_bytes.max(val_len);
+                    }
+                    p += val_len;
+                }
+            }
+        }
+        pos = rdata_end;
+    }
+    info
 }
 
 fn skip_dns_name(pkt: &[u8], mut pos: usize) -> Option<usize> {
@@ -2060,6 +2374,301 @@ fn parse_dns_caa_response(pkt: &[u8]) -> Vec<String> {
         pos += rdlen;
     }
     out
+}
+
+fn der_len_bytes(len: usize) -> Vec<u8> {
+    if len < 0x80 {
+        vec![len as u8]
+    } else if len <= 0xff {
+        vec![0x81, len as u8]
+    } else if len <= 0xffff {
+        vec![0x82, (len >> 8) as u8, (len & 0xff) as u8]
+    } else {
+        vec![0x83, (len >> 16) as u8, ((len >> 8) & 0xff) as u8, (len & 0xff) as u8]
+    }
+}
+
+fn der_wrap(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + 4 + content.len());
+    out.push(tag);
+    out.extend_from_slice(&der_len_bytes(content.len()));
+    out.extend_from_slice(content);
+    out
+}
+
+fn der_integer(raw_be: &[u8]) -> Vec<u8> {
+    let mut s = raw_be;
+    while s.len() > 1 && s[0] == 0x00 && (s[1] & 0x80) == 0 {
+        s = &s[1..];
+    }
+    if s.is_empty() {
+        return der_wrap(0x02, &[0x00]);
+    }
+    if s[0] & 0x80 != 0 {
+        let mut buf = Vec::with_capacity(s.len() + 1);
+        buf.push(0x00);
+        buf.extend_from_slice(s);
+        der_wrap(0x02, &buf)
+    } else {
+        der_wrap(0x02, s)
+    }
+}
+
+fn read_der_tlv(data: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let tag = *data.first()?;
+    let len_byte = *data.get(1)?;
+    let (len, hdr) = if len_byte < 0x80 {
+        (len_byte as usize, 2usize)
+    } else {
+        let n = (len_byte & 0x7f) as usize;
+        if n == 0 || n > 4 || data.len() < 2 + n {
+            return None;
+        }
+        let mut l = 0usize;
+        for &b in &data[2..2 + n] {
+            l = (l << 8) | (b as usize);
+        }
+        (l, 2 + n)
+    };
+    let end = hdr.checked_add(len)?;
+    if end > data.len() {
+        return None;
+    }
+    Some((tag, &data[hdr..end], &data[end..]))
+}
+
+/// Build a DER-encoded RFC 6960 OCSPRequest using SHA-1 CertID.
+fn build_ocsp_request_der(leaf_der: &[u8], issuer_der: &[u8]) -> Result<Vec<u8>, String> {
+    let (_, leaf) = X509Certificate::from_der(leaf_der)
+        .map_err(|e| format!("Failed to parse leaf cert for OCSP: {}", e))?;
+    let (_, issuer) = X509Certificate::from_der(issuer_der)
+        .map_err(|e| format!("Failed to parse issuer cert for OCSP: {}", e))?;
+
+    let issuer_name_hash = sha1_digest(issuer.subject().as_raw());
+    let issuer_key_hash = sha1_digest(issuer.public_key().subject_public_key.data.as_ref());
+
+    // SHA-1 AlgorithmIdentifier (OID 1.3.14.3.2.26 + NULL)
+    let sha1_alg_id: [u8; 11] = [0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00];
+    let mut cert_id_body = Vec::new();
+    cert_id_body.extend_from_slice(&sha1_alg_id);
+    cert_id_body.extend_from_slice(&der_wrap(0x04, &issuer_name_hash));
+    cert_id_body.extend_from_slice(&der_wrap(0x04, &issuer_key_hash));
+    cert_id_body.extend_from_slice(&der_integer(leaf.raw_serial()));
+
+    let cert_id = der_wrap(0x30, &cert_id_body);
+    let request = der_wrap(0x30, &cert_id);
+    let request_list = der_wrap(0x30, &request);
+    let tbs_request = der_wrap(0x30, &request_list);
+    Ok(der_wrap(0x30, &tbs_request))
+}
+
+/// Parse a DER-encoded RFC 6960 OCSPResponse and return `Good`, `Revoked`, or `Unknown`.
+fn parse_ocsp_response_der(der: &[u8]) -> Result<String, String> {
+    let (tag, ocsp_resp, _) = read_der_tlv(der).ok_or("Invalid OCSPResponse DER")?;
+    if tag != 0x30 {
+        return Err("OCSPResponse is not a SEQUENCE".into());
+    }
+    let (st_tag, st_val, rest) = read_der_tlv(ocsp_resp).ok_or("Missing OCSPResponseStatus")?;
+    if st_tag != 0x0a || st_val.is_empty() {
+        return Err("Invalid OCSPResponseStatus".into());
+    }
+    match st_val[0] {
+        0 => {}
+        1 => return Err("Responder error: malformedRequest".into()),
+        2 => return Err("Responder error: internalError".into()),
+        3 => return Err("Responder error: tryLater".into()),
+        5 => return Err("Responder error: sigRequired".into()),
+        6 => return Err("Responder error: unauthorized".into()),
+        other => return Err(format!("Responder error: status {}", other)),
+    }
+
+    let (rb_wrap_tag, rb_wrap, _) = read_der_tlv(rest).ok_or("Missing responseBytes")?;
+    if rb_wrap_tag != 0xa0 {
+        return Err("Invalid responseBytes tag".into());
+    }
+    let (rb_tag, rb_seq, _) = read_der_tlv(rb_wrap).ok_or("Invalid ResponseBytes SEQUENCE")?;
+    if rb_tag != 0x30 {
+        return Err("ResponseBytes is not a SEQUENCE".into());
+    }
+    let (oid_tag, _, rb_rest) = read_der_tlv(rb_seq).ok_or("Missing responseType OID")?;
+    if oid_tag != 0x06 {
+        return Err("Invalid responseType OID".into());
+    }
+    let (oct_tag, basic_der, _) = read_der_tlv(rb_rest).ok_or("Missing BasicOCSPResponse OCTET STRING")?;
+    if oct_tag != 0x04 {
+        return Err("Invalid BasicOCSPResponse OCTET STRING".into());
+    }
+    let (b_tag, basic_seq, _) = read_der_tlv(basic_der).ok_or("Invalid BasicOCSPResponse")?;
+    if b_tag != 0x30 {
+        return Err("BasicOCSPResponse is not a SEQUENCE".into());
+    }
+    let (tbs_tag, tbs_data, _) = read_der_tlv(basic_seq).ok_or("Missing tbsResponseData")?;
+    if tbs_tag != 0x30 {
+        return Err("tbsResponseData is not a SEQUENCE".into());
+    }
+
+    let (mut cur_tag, _, mut cur_rest) = read_der_tlv(tbs_data).ok_or("Empty tbsResponseData")?;
+    if cur_tag == 0xa0 {
+        // Optional version [0] EXPLICIT
+        let next = read_der_tlv(cur_rest).ok_or("Missing responderID")?;
+        cur_tag = next.0;
+        cur_rest = next.2;
+    }
+    // responderID ([1] or [2])
+    let _ = cur_tag;
+    // producedAt (GeneralizedTime)
+    let (_, _, after_produced) = read_der_tlv(cur_rest).ok_or("Missing producedAt")?;
+    // responses (SEQUENCE OF SingleResponse)
+    let (resps_tag, resps_seq, _) = read_der_tlv(after_produced).ok_or("Missing responses SEQUENCE")?;
+    if resps_tag != 0x30 {
+        return Err("responses is not a SEQUENCE".into());
+    }
+    let (sr_tag, sr_seq, _) = read_der_tlv(resps_seq).ok_or("Missing SingleResponse")?;
+    if sr_tag != 0x30 {
+        return Err("SingleResponse is not a SEQUENCE".into());
+    }
+    // Skip certID
+    let (cid_tag, _, after_cid) = read_der_tlv(sr_seq).ok_or("Missing CertID in SingleResponse")?;
+    if cid_tag != 0x30 {
+        return Err("CertID in SingleResponse is not a SEQUENCE".into());
+    }
+    let (cs_tag, _, _) = read_der_tlv(after_cid).ok_or("Missing CertStatus in SingleResponse")?;
+    match cs_tag {
+        0x80 => Ok("Good".into()),
+        0xa1 => Ok("Revoked".into()),
+        0x82 => Ok("Unknown".into()),
+        other => Err(format!("Unexpected CertStatus tag 0x{:02x}", other)),
+    }
+}
+
+/// Live OCSP revocation check over HTTP POST (4s timeout) using leaf + issuer DER certificates.
+async fn probe_live_ocsp(certs_der: &[Vec<u8>], ocsp_urls: &[String]) -> (String, Option<String>) {
+    let url = match ocsp_urls.iter().find(|u| u.starts_with("http://") || u.starts_with("https://")) {
+        Some(u) => u.clone(),
+        None => return ("Not available (no OCSP URI in cert)".into(), None),
+    };
+    if certs_der.len() < 2 {
+        return ("Skipped (issuer certificate not in chain)".into(), Some(url));
+    }
+    let req_der = match build_ocsp_request_der(&certs_der[0], &certs_der[1]) {
+        Ok(b) => b,
+        Err(e) => return (format!("Error ({})", e), Some(url)),
+    };
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => return (format!("Error ({})", e), Some(url)),
+    };
+    let resp = match client
+        .post(&url)
+        .header("Content-Type", "application/ocsp-request")
+        .body(req_der)
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return (format!("Query failed ({})", e), Some(url)),
+    };
+    if !resp.status().is_success() {
+        return (format!("HTTP {}", resp.status().as_u16()), Some(url));
+    }
+    match resp.bytes().await {
+        Ok(bytes) => match parse_ocsp_response_der(&bytes) {
+            Ok(status) => (status, Some(url)),
+            Err(e) => (format!("Parse error ({})", e), Some(url)),
+        },
+        Err(e) => (format!("Read error ({})", e), Some(url)),
+    }
+}
+
+fn trim_leading_zero_bytes(bytes: &[u8]) -> &[u8] {
+    let idx = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len());
+    &bytes[idx..]
+}
+
+fn parse_crl_and_check_revoked(bytes: &[u8], leaf_serial_bytes: &[u8]) -> Result<bool, String> {
+    let owned_der;
+    let crl = match x509_parser::revocation_list::CertificateRevocationList::from_der(bytes) {
+        Ok((_, crl)) => crl,
+        Err(der_err) => {
+            if let Ok((_, pem)) = x509_parser::pem::parse_x509_pem(bytes) {
+                owned_der = pem.contents;
+                x509_parser::revocation_list::CertificateRevocationList::from_der(&owned_der)
+                    .map(|(_, crl)| crl)
+                    .map_err(|e| format!("PEM CRL parse error: {}", e))?
+            } else {
+                return Err(format!("DER CRL parse error: {}", der_err));
+            }
+        }
+    };
+    let target = trim_leading_zero_bytes(leaf_serial_bytes);
+    let revoked = crl
+        .iter_revoked_certificates()
+        .any(|entry| trim_leading_zero_bytes(entry.raw_serial()) == target);
+    Ok(revoked)
+}
+
+/// Live CRL revocation check over HTTP GET (4s timeout, max 2 MiB body) supporting DER and PEM CRLs.
+async fn probe_crl_revocation(crl_urls: &[String], leaf_serial_bytes: &[u8]) -> Option<String> {
+    const MAX_CRL_BYTES: usize = 2 * 1024 * 1024;
+    if leaf_serial_bytes.is_empty() {
+        return None;
+    }
+    let http_urls: Vec<&String> = crl_urls
+        .iter()
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+        .collect();
+    if http_urls.is_empty() {
+        return None;
+    }
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return Some("Unavailable".into()),
+    };
+
+    for url in http_urls {
+        let mut resp = match client.get(url.as_str()).send().await {
+            Ok(r) if r.status().is_success() => r,
+            _ => continue,
+        };
+        if resp.content_length().is_some_and(|len| len as usize > MAX_CRL_BYTES) {
+            continue;
+        }
+        let mut body = Vec::new();
+        let mut oversized = false;
+        let mut read_err = false;
+        loop {
+            match resp.chunk().await {
+                Ok(Some(chunk)) => {
+                    if body.len() + chunk.len() > MAX_CRL_BYTES {
+                        oversized = true;
+                        break;
+                    }
+                    body.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(_) => {
+                    read_err = true;
+                    break;
+                }
+            }
+        }
+        if oversized || read_err || body.is_empty() {
+            continue;
+        }
+        match parse_crl_and_check_revoked(&body, leaf_serial_bytes) {
+            Ok(true) => return Some("Revoked".into()),
+            Ok(false) => return Some("Good".into()),
+            Err(_) => continue,
+        }
+    }
+
+    Some("Unavailable".into())
 }
 
 /// Enumerate every accepted cipher suite for a given TLS protocol version by iteratively peeling
@@ -2212,28 +2821,103 @@ async fn probe_dhe_prime_bits(addr: SocketAddr, host: &str) -> Option<(String, u
     timeout(Duration::from_millis(6000), fut).await.ok().flatten()
 }
 
-/// Probe SSLv2 (legacy 2-byte record header ClientHello)
-async fn probe_sslv2(addr: SocketAddr) -> bool {
-    let pkt: [u8; 33] = [
-        0x80, 0x1f, // SSLv2 record length = 31
+fn sslv2_cipher_name(id: [u8; 3]) -> String {
+    match id {
+        [0x01, 0x00, 0x80] => "SSL2_RC4_128_WITH_MD5".into(),
+        [0x02, 0x00, 0x80] => "SSL2_RC4_128_EXPORT40_WITH_MD5".into(),
+        [0x03, 0x00, 0x80] => "SSL2_RC2_128_CBC_WITH_MD5".into(),
+        [0x04, 0x00, 0x80] => "SSL2_RC2_128_CBC_EXPORT40_WITH_MD5".into(),
+        [0x05, 0x00, 0x80] => "SSL2_IDEA_128_CBC_WITH_MD5".into(),
+        [0x06, 0x00, 0x40] => "SSL2_DES_64_CBC_WITH_MD5".into(),
+        [0x07, 0x00, 0xc0] => "SSL2_DES_192_EDE3_CBC_WITH_MD5".into(),
+        [0x08, 0x00, 0x80] => "SSL2_RC4_64_WITH_MD5".into(),
+        _ => format!("SSL2_0x{:02X}{:02X}{:02X}", id[0], id[1], id[2]),
+    }
+}
+
+/// Parse an SSLv2 SERVER-HELLO record (2-byte or 3-byte record header) and return enumerated cipher names.
+fn parse_sslv2_server_hello(record: &[u8]) -> Option<Vec<String>> {
+    if record.len() < 3 {
+        return None;
+    }
+    let (hdr_len, rec_len) = if (record[0] & 0x80) != 0 {
+        (2usize, (((record[0] & 0x7f) as usize) << 8) | (record[1] as usize))
+    } else {
+        (3usize, (((record[0] & 0x3f) as usize) << 8) | (record[1] as usize))
+    };
+    if record.len() < hdr_len + 1 {
+        return None;
+    }
+    let payload_end = hdr_len.saturating_add(rec_len).min(record.len());
+    let payload = &record[hdr_len..payload_end];
+    // SSLv2 SERVER-HELLO: msg_type(1)=0x04, session_id_hit(1), cert_type(1), server_version(2),
+    // cert_len(2), cipher_specs_len(2), conn_id_len(2) => 11 bytes header
+    if payload.len() < 11 || payload[0] != 0x04 {
+        return None;
+    }
+    let cert_len = u16::from_be_bytes([payload[5], payload[6]]) as usize;
+    let cipher_specs_len = u16::from_be_bytes([payload[7], payload[8]]) as usize;
+    let specs_start = 11usize.saturating_add(cert_len);
+    let specs_end = specs_start.saturating_add(cipher_specs_len);
+    let mut ciphers = Vec::new();
+    if specs_start <= payload.len() {
+        let avail_end = specs_end.min(payload.len());
+        let mut pos = specs_start;
+        while pos + 3 <= avail_end {
+            ciphers.push(sslv2_cipher_name([payload[pos], payload[pos + 1], payload[pos + 2]]));
+            pos += 3;
+        }
+    }
+    Some(ciphers)
+}
+
+/// Probe SSLv2 (legacy 2-byte record header ClientHello) and enumerate accepted cipher_specs.
+async fn probe_sslv2(addr: SocketAddr) -> (bool, Vec<String>) {
+    let pkt: [u8; 48] = [
+        0x80, 0x2e, // SSLv2 record length = 46
         0x01,       // CLIENT-HELLO
         0x00, 0x02, // SSL 2.0
-        0x00, 0x06, // cipher_specs_length = 6
+        0x00, 0x15, // cipher_specs_length = 21 (7 * 3B)
         0x00, 0x00, // session_id_length = 0
         0x00, 0x10, // challenge_length = 16
-        0x01, 0x00, 0x80,
-        0x07, 0x00, 0xc0,
+        0x01, 0x00, 0x80, // SSL2_RC4_128_WITH_MD5
+        0x02, 0x00, 0x80, // SSL2_RC4_128_EXPORT40_WITH_MD5
+        0x03, 0x00, 0x80, // SSL2_RC2_128_CBC_WITH_MD5
+        0x04, 0x00, 0x80, // SSL2_RC2_128_CBC_EXPORT40_WITH_MD5
+        0x05, 0x00, 0x80, // SSL2_IDEA_128_CBC_WITH_MD5
+        0x06, 0x00, 0x40, // SSL2_DES_64_CBC_WITH_MD5
+        0x07, 0x00, 0xc0, // SSL2_DES_192_EDE3_CBC_WITH_MD5
         0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
         0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00,
     ];
     let fut = async {
         let mut stream = connect_tls_transport(addr).await.ok()?;
         stream.write_all(&pkt).await.ok()?;
-        let mut resp = [0u8; 5];
-        stream.read_exact(&mut resp).await.ok()?;
-        Some((resp[0] & 0x80 != 0) && (resp[2] == 0x04 || resp[3] == 0x04))
+        let mut hdr = [0u8; 3];
+        stream.read_exact(&mut hdr).await.ok()?;
+        let (hdr_len, rec_len) = if (hdr[0] & 0x80) != 0 {
+            (2usize, (((hdr[0] & 0x7f) as usize) << 8) | (hdr[1] as usize))
+        } else {
+            (3usize, (((hdr[0] & 0x3f) as usize) << 8) | (hdr[1] as usize))
+        };
+        if rec_len == 0 || rec_len > 16384 {
+            return None;
+        }
+        let already = 3 - hdr_len;
+        let to_read = rec_len.saturating_sub(already);
+        let mut record = hdr.to_vec();
+        if to_read > 0 {
+            let mut rest = vec![0u8; to_read];
+            let _ = stream.read(&mut rest).await.ok()?;
+            record.extend_from_slice(&rest);
+        }
+        parse_sslv2_server_hello(&record).map(|c| (true, c))
     };
-    timeout(Duration::from_millis(4500), fut).await.ok().flatten().unwrap_or(false)
+    timeout(Duration::from_millis(4500), fut)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or((false, Vec::new()))
 }
 
 #[derive(Default)]
@@ -2566,6 +3250,27 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PqcMode {
+    Auto,
+    PqcOnly,
+    ClassicalOnly,
+}
+
+impl PqcMode {
+    pub fn from_str_opt(raw: Option<&str>) -> Result<Self, String> {
+        match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+            None | Some("") | Some("auto") => Ok(Self::Auto),
+            Some("pqc_only") => Ok(Self::PqcOnly),
+            Some("classical_only") => Ok(Self::ClassicalOnly),
+            Some(other) => Err(format!(
+                "Unsupported pqc_mode '{}'. Supported values: auto, pqc_only, classical_only.",
+                other
+            )),
+        }
+    }
+}
+
 struct RustlsHandshakeInfo {
     trusted: bool,
     trust_error: String,
@@ -2577,9 +3282,14 @@ struct RustlsHandshakeInfo {
     ocsp_stapled: bool,
     ticket_supported: bool,
     ticket_lifetime_secs: u32,
+    early_data_max_size: Option<u32>,
 }
 
-async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHandshakeInfo, String> {
+async fn run_rustls_inspection(
+    addr: SocketAddr,
+    host: &str,
+    pqc_mode: PqcMode,
+) -> Result<RustlsHandshakeInfo, String> {
     let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
         .map_err(|_| format!("Invalid TLS server name: {}", host))?;
 
@@ -2620,38 +3330,55 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
         Ok(tokio_rustls::TlsConnector::from(Arc::new(cfg)))
     };
 
-    let pqc_connector = build_strict_connector(pqc_provider)?;
     let starttls_active = CURRENT_STARTTLS.try_with(|s| *s).unwrap_or(None).is_some();
 
-    let pqc_attempt = timeout(Duration::from_secs(8), async {
-        let tcp = connect_tls_transport(addr).await?;
-        let rec = RecordingStream::new(tcp, strict_recorded.clone());
-        pqc_connector
-            .connect(server_name.clone(), rec)
-            .await
-            .map_err(|e| e.to_string())
-    })
-    .await;
+    let strict_attempt = if pqc_mode == PqcMode::ClassicalOnly {
+        let classical_connector = build_strict_connector(classical_provider.clone())?;
+        timeout(Duration::from_secs(6), async {
+            let tcp = connect_tls_transport(addr).await?;
+            let rec = RecordingStream::new(tcp, strict_recorded.clone());
+            classical_connector
+                .connect(server_name.clone(), rec)
+                .await
+                .map_err(|e| e.to_string())
+        })
+        .await
+    } else {
+        let pqc_connector = build_strict_connector(pqc_provider.clone())?;
+        let pqc_attempt = timeout(Duration::from_secs(8), async {
+            let tcp = connect_tls_transport(addr).await?;
+            let rec = RecordingStream::new(tcp, strict_recorded.clone());
+            pqc_connector
+                .connect(server_name.clone(), rec)
+                .await
+                .map_err(|e| e.to_string())
+        })
+        .await;
 
-    // If PQC ClientHello failed/timed out for a non-certificate reason (e.g., middlebox intolerance),
-    // automatically retry once with the classical ring provider.
-    let strict_attempt = match pqc_attempt {
-        Ok(Ok(stream)) => Ok(Ok(stream)),
-        Ok(Err(ref e)) if e.contains("certificate") || e.contains("Certificate") => pqc_attempt,
-        _ => {
-            if let Ok(mut guard) = strict_recorded.lock() {
-                guard.clear();
-            }
-            let classical_connector = build_strict_connector(classical_provider.clone())?;
-            timeout(Duration::from_secs(6), async {
-                let tcp = connect_tls_transport(addr).await?;
-                let rec = RecordingStream::new(tcp, strict_recorded.clone());
-                classical_connector
-                    .connect(server_name.clone(), rec)
+        if pqc_mode == PqcMode::PqcOnly {
+            pqc_attempt
+        } else {
+            // If PQC ClientHello failed/timed out for a non-certificate reason (e.g., middlebox intolerance),
+            // automatically retry once with the classical ring provider.
+            match pqc_attempt {
+                Ok(Ok(stream)) => Ok(Ok(stream)),
+                Ok(Err(ref e)) if e.contains("certificate") || e.contains("Certificate") => pqc_attempt,
+                _ => {
+                    if let Ok(mut guard) = strict_recorded.lock() {
+                        guard.clear();
+                    }
+                    let classical_connector = build_strict_connector(classical_provider.clone())?;
+                    timeout(Duration::from_secs(6), async {
+                        let tcp = connect_tls_transport(addr).await?;
+                        let rec = RecordingStream::new(tcp, strict_recorded.clone());
+                        classical_connector
+                            .connect(server_name.clone(), rec)
+                            .await
+                            .map_err(|e| e.to_string())
+                    })
                     .await
-                    .map_err(|e| e.to_string())
-            })
-            .await
+                }
+            }
         }
     };
 
@@ -2706,18 +3433,18 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
                 .map(|list| list.iter().map(|c| c.as_ref().to_vec()).collect())
                 .unwrap_or_default();
             let secret_0 = key_log.take_server_traffic_secret_0();
-            let ticket_lifetime_secs = strict_recorded
+            let (ticket_lifetime_secs, early_data_max_size) = strict_recorded
                 .lock()
                 .ok()
                 .and_then(|bytes| {
-                    extract_new_session_ticket_lifetime(
+                    extract_new_session_ticket_info(
                         &bytes,
                         &protocol,
                         &cipher,
                         secret_0.as_deref(),
                     )
                 })
-                .unwrap_or(0);
+                .unwrap_or((0, None));
 
             Ok(RustlsHandshakeInfo {
                 trusted: true,
@@ -2731,10 +3458,22 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
                 ticket_supported: ticket_store.got_ticket.load(Ordering::Relaxed)
                     || ticket_lifetime_secs > 0,
                 ticket_lifetime_secs,
+                early_data_max_size,
             })
         }
         Ok(Err(strict_err)) => {
-            let mut insecure_cfg = rustls::ClientConfig::builder_with_provider(classical_provider)
+            if pqc_mode == PqcMode::PqcOnly
+                && !strict_err.contains("certificate")
+                && !strict_err.contains("Certificate")
+            {
+                return Err(strict_err);
+            }
+            let fallback_provider = if pqc_mode == PqcMode::PqcOnly {
+                pqc_provider
+            } else {
+                classical_provider
+            };
+            let mut insecure_cfg = rustls::ClientConfig::builder_with_provider(fallback_provider)
                 .with_safe_default_protocol_versions()
                 .map_err(|e| e.to_string())?
                 .dangerous()
@@ -2800,18 +3539,18 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
                 .map(|list| list.iter().map(|c| c.as_ref().to_vec()).collect())
                 .unwrap_or_default();
             let secret_0 = fallback_key_log.take_server_traffic_secret_0();
-            let ticket_lifetime_secs = fallback_recorded
+            let (ticket_lifetime_secs, early_data_max_size) = fallback_recorded
                 .lock()
                 .ok()
                 .and_then(|bytes| {
-                    extract_new_session_ticket_lifetime(
+                    extract_new_session_ticket_info(
                         &bytes,
                         &protocol,
                         &cipher,
                         secret_0.as_deref(),
                     )
                 })
-                .unwrap_or(0);
+                .unwrap_or((0, None));
 
             Ok(RustlsHandshakeInfo {
                 trusted: false,
@@ -2825,6 +3564,7 @@ async fn run_rustls_inspection(addr: SocketAddr, host: &str) -> Result<RustlsHan
                 ticket_supported: ticket_store.got_ticket.load(Ordering::Relaxed)
                     || ticket_lifetime_secs > 0,
                 ticket_lifetime_secs,
+                early_data_max_size,
             })
         }
         Err(_) => Err("TLS connection timed out".into()),
@@ -3220,10 +3960,12 @@ fn parse_certificate_chain(
                 has_sct,
                 sct_count,
                 ocsp_stapling,
+                ocsp_status: String::new(),
                 must_staple,
                 key_usage,
                 ext_key_usage,
                 crl_urls,
+                crl_status: None,
                 ocsp_urls,
                 ca_issuers_urls,
                 dns_caa: dns_caa.clone(),
@@ -3400,10 +4142,23 @@ async fn connect_reachable_addr(
 // --- Main TLS / SSL Comprehensive Scanner ---
 
 pub async fn scan_tls(raw_target: &str) -> TlsScanResult {
-    scan_tls_with_starttls(raw_target, None).await
+    scan_tls_with_options(raw_target, None, None).await
 }
 
+#[allow(dead_code)]
 pub async fn scan_tls_with_starttls(raw_target: &str, starttls: Option<&str>) -> TlsScanResult {
+    scan_tls_with_options(raw_target, starttls, None).await
+}
+
+pub async fn scan_tls_with_options(
+    raw_target: &str,
+    starttls: Option<&str>,
+    pqc_mode: Option<&str>,
+) -> TlsScanResult {
+    let pqc_mode_parsed = match PqcMode::from_str_opt(pqc_mode) {
+        Ok(m) => m,
+        Err(e) => return error_tls_result(raw_target, "", 443, e),
+    };
     let (host, port, starttls_proto) = match parse_target_host_port_with_starttls(raw_target, starttls) {
         Ok(parsed) => parsed,
         Err(e) => return error_tls_result(raw_target, "", 443, e),
@@ -3443,7 +4198,7 @@ pub async fn scan_tls_with_starttls(raw_target: &str, starttls: Option<&str>) ->
 
     CURRENT_STARTTLS
         .scope(starttls_proto, async move {
-            scan_tls_inner(raw_target, host, port, addr, starttls_proto).await
+            scan_tls_inner(raw_target, host, port, addr, starttls_proto, pqc_mode_parsed).await
         })
         .await
 }
@@ -3454,6 +4209,7 @@ async fn scan_tls_inner(
     port: u16,
     addr: SocketAddr,
     starttls_proto: Option<StartTlsProtocol>,
+    pqc_mode: PqcMode,
 ) -> TlsScanResult {
     let ip_str = addr.ip().to_string();
 
@@ -3489,12 +4245,13 @@ async fn scan_tls_inner(
         ciphers_tls11,
         ciphers_tls10,
         ciphers_sslv3,
-        sslv2_ok,
+        (sslv2_ok, sslv2_ciphers),
         dhe_info,
         http_outcome,
         r_rustls,
         cn_wo_sni,
         dns_caa,
+        dns_https,
         ok_128ciphers,
         ccs_vuln,
     ) = tokio::join!(
@@ -3514,9 +4271,10 @@ async fn scan_tls_inner(
                 probe_http_and_hsts(addr, &host, port).await
             }
         },
-        run_rustls_inspection(addr, &host),
+        run_rustls_inspection(addr, &host, pqc_mode),
         probe_common_name_without_sni(addr),
         probe_dns_caa(&host),
+        probe_dns_https(&host),
         probe_128_cipher_limit_ok(addr, &host),
         probe_ccs_injection_vulnerable(addr, &host),
     );
@@ -3763,10 +4521,25 @@ async fn scan_tls_inner(
         TlsProtocolItem {
             protocol: "SSLv2".into(),
             supported: sslv2_ok,
-            cipher: if sslv2_ok { "SSLv2 Legacy Cipher".into() } else { String::new() },
+            cipher: if sslv2_ok {
+                if sslv2_ciphers.is_empty() {
+                    "SSLv2 Legacy Cipher".into()
+                } else {
+                    sslv2_ciphers.join(", ")
+                }
+            } else {
+                String::new()
+            },
             status: if sslv2_ok { "insecure".into() } else { "secure".into() },
             note: if sslv2_ok {
-                "CRITICAL: Ancient SSL 2.0 enabled — vulnerable to DROWN (CVE-2016-0800).".into()
+                if sslv2_ciphers.is_empty() {
+                    "CRITICAL: Ancient SSL 2.0 enabled — vulnerable to DROWN (CVE-2016-0800).".into()
+                } else {
+                    format!(
+                        "CRITICAL: Ancient SSL 2.0 enabled ({}) — vulnerable to DROWN (CVE-2016-0800).",
+                        sslv2_ciphers.join(", ")
+                    )
+                }
             } else {
                 "Not offered — protected against DROWN.".into()
             },
@@ -3968,6 +4741,7 @@ async fn scan_tls_inner(
     let ticket_supported = rustls_ok.as_ref().map(|r| r.ticket_supported).unwrap_or(false)
         || observed_exts.contains(&35);
     let ticket_lifetime = rustls_ok.as_ref().map(|r| r.ticket_lifetime_secs).unwrap_or(0);
+    let early_data_max_size = rustls_ok.as_ref().and_then(|r| r.early_data_max_size);
     let session_id_supported = r_tls12_ext.as_ref().map(|e| !e.hello.session_id.is_empty()).unwrap_or(false);
     let session_id_resumed = r_tls12_ext.as_ref().map(|e| e.session_id_resumed).unwrap_or(false);
     let tls_ts_random = r_tls12_ext
@@ -4133,7 +4907,7 @@ async fn scan_tls_inner(
         },
     ];
 
-    let (cert_detail, cert_chain) = if let Some(ref info) = rustls_ok {
+    let (mut cert_detail, cert_chain) = if let Some(ref info) = rustls_ok {
         parse_certificate_chain(
             &info.certs_der,
             &host,
@@ -4146,6 +4920,93 @@ async fn scan_tls_inner(
     } else {
         (None, Vec::new())
     };
+
+    if let (Some(ref info), Some(ref mut c)) = (&rustls_ok, &mut cert_detail) {
+        let leaf_serial_bytes = info
+            .certs_der
+            .first()
+            .and_then(|der| X509Certificate::from_der(der).ok().map(|(_, cert)| cert.raw_serial().to_vec()))
+            .unwrap_or_default();
+        let ((ocsp_status, ocsp_url_used), crl_status) = tokio::join!(
+            probe_live_ocsp(&info.certs_der, &c.ocsp_urls),
+            async {
+                if c.crl_urls.is_empty() {
+                    None
+                } else {
+                    probe_crl_revocation(&c.crl_urls, &leaf_serial_bytes).await
+                }
+            }
+        );
+        c.ocsp_status = ocsp_status.clone();
+        let ocsp_badge = match ocsp_status.as_str() {
+            "Good" => "secure",
+            "Revoked" => "insecure",
+            _ if ocsp_url_used.is_some() => "warning",
+            _ => "info",
+        };
+        let ocsp_val = if let Some(u) = ocsp_url_used {
+            format!("{} ({})", ocsp_status, u)
+        } else {
+            ocsp_status
+        };
+        server_defaults.push(TlsCheckItem {
+            label: "OCSP Revocation Check (Live)".into(),
+            value: ocsp_val,
+            status: ocsp_badge.into(),
+            detail: "Queries the certificate's AIA OCSP responder directly using a SHA-1 CertID request (RFC 6960).".into(),
+        });
+
+        if !c.crl_urls.is_empty() {
+            let crl_val = crl_status.unwrap_or_else(|| "Unavailable".into());
+            c.crl_status = Some(crl_val.clone());
+            let crl_badge = match crl_val.as_str() {
+                "Good" => "secure",
+                "Revoked" => "insecure",
+                _ => "warning",
+            };
+            server_defaults.push(TlsCheckItem {
+                label: "CRL Revocation".into(),
+                value: crl_val,
+                status: crl_badge.into(),
+                detail: "Downloads the certificate's CRL Distribution Point (max 2 MiB, 4s timeout) and checks if the leaf serial number is revoked.".into(),
+            });
+        }
+    }
+
+    server_defaults.push(TlsCheckItem {
+        label: "TLS 1.3 0-RTT (Early Data)".into(),
+        value: match early_data_max_size {
+            Some(sz) if sz > 0 => format!("Enabled (max_early_data_size = {} bytes — replay surface)", sz),
+            Some(_) => "Advertised (max_early_data_size = 0 bytes)".into(),
+            None if tls13_ok => "Disabled (no early_data extension in NewSessionTicket)".into(),
+            None => "Not applicable (TLS 1.3 not offered)".into(),
+        },
+        status: match early_data_max_size {
+            Some(sz) if sz > 0 => "warning".into(),
+            None if tls13_ok => "secure".into(),
+            _ => "info".into(),
+        },
+        detail: "TLS 1.3 0-RTT early data lacks replay protection across connections unless the application enforces single-use anti-replay tokens (RFC 8446 §8).".into(),
+    });
+
+    server_defaults.push(TlsCheckItem {
+        label: "DNS HTTPS / ECH (TYPE 65)".into(),
+        value: if dns_https.found {
+            format!(
+                "HTTPS RR present (ALPN: {}; ECH: {})",
+                if dns_https.alpns.is_empty() { "none".to_string() } else { dns_https.alpns.join(", ") },
+                if dns_https.has_ech {
+                    format!("advertised ({}B ECHConfig)", dns_https.ech_bytes)
+                } else {
+                    "not advertised".to_string()
+                }
+            )
+        } else {
+            "No DNS HTTPS (TYPE 65) / ECH record".into()
+        },
+        status: if dns_https.has_ech { "secure".into() } else { "info".into() },
+        detail: "Queries DNS HTTPS (RFC 9460 TYPE 65) for ALPN hints (SvcParamKey 1) and Encrypted Client Hello (ECH, SvcParamKey 5) configuration.".into(),
+    });
 
     // 12-Point Security Best Practice / VA Compliance Checklist
     let deprecated_protos: Vec<String> = [
@@ -4494,14 +5355,16 @@ async fn scan_tls_inner(
         TlsVulnItem {
             id: "LUCKY13".into(),
             name: "LUCKY13 (CBC MAC-then-Encrypt Timing, CVE-2013-0169)".into(),
-            vulnerable: lucky13_cbc,
+            vulnerable: lucky13_cbc && !observed_exts.contains(&22),
             severity: if lucky13_cbc { "info".into() } else { "secure".into() },
-            summary: if lucky13_cbc {
+            summary: if lucky13_cbc && observed_exts.contains(&22) {
+                format!("Mitigated on supporting clients via Encrypt-then-MAC (RFC 7366) — {} CBC suite(s) offered", cbc_names.len())
+            } else if lucky13_cbc {
                 format!("Potentially vulnerable (cipher indicator) — {} obsolete TLS CBC suite(s) offered", cbc_names.len())
             } else {
                 "Not vulnerable (no CBC cipher suites offered)".into()
             },
-            description: "Cipher indicator check: legacy TLS CBC MAC-then-Encrypt cipher suites have historically suffered subtle padding timing oracles; prefer AEAD.".into(),
+            description: "Cipher indicator check: legacy TLS CBC MAC-then-Encrypt cipher suites have historically suffered subtle padding timing oracles; Encrypt-then-MAC (RFC 7366) mitigates LUCKY13 on supporting clients, though AEAD is preferred.".into(),
             cve: "CVE-2013-0169".into(),
             cwe: "CWE-310".into(),
         },
@@ -4837,6 +5700,9 @@ fn build_raw_tls_summary(
         out.push_str(&format!("Trust Validation: {}{}\n", if c.trusted { "TRUSTED (WebPKI)" } else { &c.trust_error }, if c.wildcard_trust { " [via wildcard]" } else { "" }));
         out.push_str(&format!("Extended Validation (EV): {}\n", c.is_ev));
         out.push_str(&format!("OCSP Stapling: {} | OCSP Must-Staple: {}\n", if c.ocsp_stapling { "offered" } else { "not offered" }, if c.must_staple { "present" } else { "not present" }));
+        if !c.ocsp_status.is_empty() {
+            out.push_str(&format!("OCSP Live Status: {}\n", c.ocsp_status));
+        }
         out.push_str(&format!("DNS CAA Record: {}\n", if c.dns_caa.is_empty() { "-- (none)".to_string() } else { c.dns_caa.join("; ") }));
         out.push_str(&format!("Certificate Transparency (SCT): {}\n", if c.has_sct { format!("yes ({} embedded SCTs)", c.sct_count) } else { "absent".into() }));
         if !c.ocsp_urls.is_empty() {
@@ -4844,6 +5710,9 @@ fn build_raw_tls_summary(
         }
         if !c.crl_urls.is_empty() {
             out.push_str(&format!("CRL Distribution Points: {}\n", c.crl_urls.join(", ")));
+        }
+        if let Some(ref crl_st) = c.crl_status {
+            out.push_str(&format!("CRL Revocation: {}\n", crl_st));
         }
         out.push_str(&format!("Serial ({} bytes): {}\n", c.serial_bytes, c.serial_hex));
         out.push_str(&format!("SHA-1 Fingerprint: {}\n", c.sha1_fingerprint));
@@ -5125,6 +5994,32 @@ mod tests {
             parse_target_host_port_with_starttls("postgresql://pg.example.com:5433", None).unwrap(),
             ("pg.example.com".into(), 5433, Some(StartTlsProtocol::Postgres))
         );
+        assert_eq!(
+            parse_target_host_port_with_starttls("xmpp://chat.example.com", None).unwrap(),
+            ("chat.example.com".into(), 5222, Some(StartTlsProtocol::Xmpp))
+        );
+        assert_eq!(
+            parse_target_host_port_with_starttls("nntp://news.example.com", None).unwrap(),
+            ("news.example.com".into(), 119, Some(StartTlsProtocol::Nntp))
+        );
+        assert_eq!(
+            parse_target_host_port_with_starttls("lmtp://lmtp.example.com", None).unwrap(),
+            ("lmtp.example.com".into(), 24, Some(StartTlsProtocol::Lmtp))
+        );
+        assert_eq!(
+            parse_target_host_port_with_starttls("irc://irc.example.com", None).unwrap(),
+            ("irc.example.com".into(), 6667, Some(StartTlsProtocol::Irc))
+        );
+        assert_eq!(
+            parse_target_host_port_with_starttls("sieve://mail.example.com", None).unwrap(),
+            ("mail.example.com".into(), 4190, Some(StartTlsProtocol::Sieve))
+        );
+        assert_eq!(StartTlsProtocol::Xmpp.as_str(), "xmpp");
+        assert_eq!(StartTlsProtocol::Nntp.as_str(), "nntp");
+        assert_eq!(StartTlsProtocol::Lmtp.as_str(), "lmtp");
+        assert_eq!(StartTlsProtocol::Irc.as_str(), "irc");
+        assert_eq!(StartTlsProtocol::Sieve.as_str(), "sieve");
+        assert_eq!(StartTlsProtocol::from_str_opt(Some("managesieve")).unwrap(), Some(StartTlsProtocol::Sieve));
     }
 
     #[test]
@@ -5275,6 +6170,247 @@ mod tests {
             assert_eq!(req, [0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f]);
             s.write_all(b"S").await.unwrap();
         })).await;
+
+        // XMPP
+        run_mock_starttls(StartTlsProtocol::Xmpp, |mut s| Box::pin(async move {
+            let mut buf = [0u8; 512];
+            let n = s.read(&mut buf).await.unwrap();
+            assert!(String::from_utf8_lossy(&buf[..n]).contains("<stream:stream"));
+            s.write_all(b"<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' version='1.0'><stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:features>").await.unwrap();
+            let n = s.read(&mut buf).await.unwrap();
+            assert!(String::from_utf8_lossy(&buf[..n]).contains("<starttls"));
+            s.write_all(b"<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>").await.unwrap();
+        })).await;
+
+        // NNTP
+        run_mock_starttls(StartTlsProtocol::Nntp, |mut s| Box::pin(async move {
+            s.write_all(b"200 news.test NNTP ready\r\n").await.unwrap();
+            let mut buf = [0u8; 64];
+            let n = s.read(&mut buf).await.unwrap();
+            assert_eq!(&buf[..n], b"STARTTLS\r\n");
+            s.write_all(b"382 Continue with TLS negotiation\r\n").await.unwrap();
+        })).await;
+
+        // LMTP
+        run_mock_starttls(StartTlsProtocol::Lmtp, |mut s| Box::pin(async move {
+            s.write_all(b"220 lmtp.test LMTP ready\r\n").await.unwrap();
+            let mut buf = [0u8; 128];
+            let n = s.read(&mut buf).await.unwrap();
+            assert!(String::from_utf8_lossy(&buf[..n]).starts_with("LHLO "));
+            s.write_all(b"250-lmtp.test\r\n250 STARTTLS\r\n").await.unwrap();
+            let n = s.read(&mut buf).await.unwrap();
+            assert_eq!(&buf[..n], b"STARTTLS\r\n");
+            s.write_all(b"220 Ready to start TLS\r\n").await.unwrap();
+        })).await;
+
+        // IRC
+        run_mock_starttls(StartTlsProtocol::Irc, |mut s| Box::pin(async move {
+            let mut buf = [0u8; 64];
+            let n = s.read(&mut buf).await.unwrap();
+            assert_eq!(&buf[..n], b"STARTTLS\r\n");
+            s.write_all(b":irc.test NOTICE * :Checking ident\r\n").await.unwrap();
+            s.write_all(b":irc.test 670 * :STARTTLS successful, proceed with TLS handshake\r\n").await.unwrap();
+        })).await;
+
+        // Sieve (ManageSieve)
+        run_mock_starttls(StartTlsProtocol::Sieve, |mut s| Box::pin(async move {
+            s.write_all(b"\"IMPLEMENTATION\" \"Dovecot Pigeonhole\"\r\n\"STARTTLS\"\r\nOK \"Dovecot ready.\"\r\n").await.unwrap();
+            let mut buf = [0u8; 64];
+            let n = s.read(&mut buf).await.unwrap();
+            assert_eq!(&buf[..n], b"STARTTLS\r\n");
+            s.write_all(b"OK \"Begin TLS negotiation now.\"\r\n").await.unwrap();
+        })).await;
+    }
+
+    #[test]
+    fn test_crl_parsing_and_revocation_detection() {
+        // Minimal AlgorithmIdentifier: sha256WithRSAEncryption (1.2.840.113549.1.1.11) + NULL
+        let alg_id = der_wrap(
+            0x30,
+            &[
+                0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b, 0x05, 0x00,
+            ],
+        );
+        // Empty Name (SEQUENCE {})
+        let issuer = der_wrap(0x30, &[]);
+        // UTCTime: "260101000000Z" (0x17, len=13)
+        let mut utc_time = vec![0x17, 0x0d];
+        utc_time.extend_from_slice(b"260101000000Z");
+
+        // Revoked entry for serial 0x123456
+        let mut revoked_entry_body = der_integer(&[0x12, 0x34, 0x56]);
+        revoked_entry_body.extend_from_slice(&utc_time);
+        let revoked_entry = der_wrap(0x30, &revoked_entry_body);
+        let revoked_list = der_wrap(0x30, &revoked_entry);
+
+        let mut tbs_body = Vec::new();
+        tbs_body.extend_from_slice(&der_integer(&[0x01])); // v2
+        tbs_body.extend_from_slice(&alg_id);
+        tbs_body.extend_from_slice(&issuer);
+        tbs_body.extend_from_slice(&utc_time); // thisUpdate
+        tbs_body.extend_from_slice(&revoked_list);
+        let tbs_crl = der_wrap(0x30, &tbs_body);
+
+        let mut crl_body = Vec::new();
+        crl_body.extend_from_slice(&tbs_crl);
+        crl_body.extend_from_slice(&alg_id);
+        crl_body.extend_from_slice(&[0x03, 0x02, 0x00, 0x00]); // BIT STRING signatureValue
+        let crl_der = der_wrap(0x30, &crl_body);
+
+        // DER CRL checks
+        assert_eq!(parse_crl_and_check_revoked(&crl_der, &[0x12, 0x34, 0x56]), Ok(true));
+        assert_eq!(parse_crl_and_check_revoked(&crl_der, &[0x00, 0x12, 0x34, 0x56]), Ok(true));
+        assert_eq!(parse_crl_and_check_revoked(&crl_der, &[0x65, 0x43, 0x21]), Ok(false));
+
+        // PEM-wrapped CRL fallback check
+        let crl_pem = der_to_pem(&crl_der).replace("CERTIFICATE", "X509 CRL");
+        assert_eq!(parse_crl_and_check_revoked(crl_pem.as_bytes(), &[0x12, 0x34, 0x56]), Ok(true));
+        assert_eq!(parse_crl_and_check_revoked(crl_pem.as_bytes(), &[0xde, 0xad, 0xbe, 0xef]), Ok(false));
+
+        // Invalid CRL bytes
+        assert!(parse_crl_and_check_revoked(b"not a crl", &[0x01]).is_err());
+    }
+
+    #[test]
+    fn test_ocsp_response_parser_and_der_helpers() {
+        assert_eq!(der_integer(&[0x80]), vec![0x02, 0x02, 0x00, 0x80]);
+        assert_eq!(der_integer(&[0x00, 0x01]), vec![0x02, 0x01, 0x01]);
+
+        let make_ocsp_resp = |cert_status: &[u8]| -> Vec<u8> {
+            let cert_id = der_wrap(0x30, &[0x05, 0x00]);
+            let mut sr_body = Vec::new();
+            sr_body.extend_from_slice(&cert_id);
+            sr_body.extend_from_slice(cert_status);
+            let single_resp = der_wrap(0x30, &sr_body);
+            let responses = der_wrap(0x30, &single_resp);
+            let mut tbs_body = Vec::new();
+            tbs_body.extend_from_slice(&der_wrap(0xa1, &[0x05, 0x00])); // responderID
+            tbs_body.extend_from_slice(&der_wrap(0x18, b"20260101000000Z")); // producedAt
+            tbs_body.extend_from_slice(&responses);
+            let tbs = der_wrap(0x30, &tbs_body);
+            let basic = der_wrap(0x30, &tbs);
+            let mut rb_body = Vec::new();
+            rb_body.extend_from_slice(&[0x06, 0x09, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01]);
+            rb_body.extend_from_slice(&der_wrap(0x04, &basic));
+            let rb = der_wrap(0x30, &rb_body);
+            let mut ocsp_body = vec![0x0a, 0x01, 0x00]; // successful
+            ocsp_body.extend_from_slice(&der_wrap(0xa0, &rb));
+            der_wrap(0x30, &ocsp_body)
+        };
+
+        assert_eq!(parse_ocsp_response_der(&make_ocsp_resp(&[0x80, 0x00])).unwrap(), "Good");
+        assert_eq!(parse_ocsp_response_der(&make_ocsp_resp(&[0xa1, 0x00])).unwrap(), "Revoked");
+        assert_eq!(parse_ocsp_response_der(&make_ocsp_resp(&[0x82, 0x00])).unwrap(), "Unknown");
+        assert!(parse_ocsp_response_der(&der_wrap(0x30, &[0x0a, 0x01, 0x03])).is_err());
+    }
+
+    #[test]
+    fn test_extract_new_session_ticket_info_with_early_data() {
+        let secret = [0x55u8; 32];
+        let prk = ring::hkdf::Prk::new_less_safe(ring::hkdf::HKDF_SHA256, &secret);
+        let key_bytes = tls13_hkdf_expand_label(&prk, b"key", 16).unwrap();
+        let iv_bytes = tls13_hkdf_expand_label(&prk, b"iv", 12).unwrap();
+        let sealing_key = ring::aead::LessSafeKey::new(
+            ring::aead::UnboundKey::new(&ring::aead::AES_128_GCM, &key_bytes).unwrap(),
+        );
+
+        // NewSessionTicket with early_data (0x002a) max_early_data_size = 16384 (0x00004000)
+        let mut inner_plain = vec![
+            0x04, 0x00, 0x00, 0x15, // Handshake NewSessionTicket, len 21
+            0x00, 0x01, 0x51, 0x80, // ticket_lifetime = 86400s
+            0x00, 0x00, 0x00, 0x01, // ticket_age_add
+            0x00,                   // ticket_nonce len = 0
+            0x00, 0x00,             // ticket len = 0
+            0x00, 0x08,             // extensions len = 8
+            0x00, 0x2a, 0x00, 0x04, // ext_type = early_data (0x002a), ext_len = 4
+            0x00, 0x00, 0x40, 0x00, // max_early_data_size = 16384
+            0x16,                   // inner content_type = Handshake
+        ];
+        let ct_len = inner_plain.len() + ring::aead::AES_128_GCM.tag_len();
+        let rec_hdr = [0x17, 0x03, 0x03, ((ct_len >> 8) & 0xff) as u8, (ct_len & 0xff) as u8];
+        let mut nonce_bytes = [0u8; 12];
+        nonce_bytes.copy_from_slice(&iv_bytes);
+        sealing_key
+            .seal_in_place_append_tag(
+                ring::aead::Nonce::assume_unique_for_key(nonce_bytes),
+                ring::aead::Aad::from(&rec_hdr),
+                &mut inner_plain,
+            )
+            .unwrap();
+        let mut stream = Vec::new();
+        stream.extend_from_slice(&rec_hdr);
+        stream.extend_from_slice(&inner_plain);
+
+        assert_eq!(
+            extract_new_session_ticket_info(&stream, "TLS 1.3", "TLS_AES_128_GCM_SHA256", Some(&secret)),
+            Some((86400, Some(16384)))
+        );
+    }
+
+    #[test]
+    fn test_parse_dns_https_response_alpn_and_ech() {
+        let mut pkt = vec![
+            0x48, 0x4c, 0x81, 0x80,
+            0x00, 0x01, // QDCOUNT=1
+            0x00, 0x01, // ANCOUNT=1
+            0x00, 0x00, 0x00, 0x00,
+        ];
+        // Question: example.com TYPE 65 CLASS 1
+        pkt.extend_from_slice(&[7]);
+        pkt.extend_from_slice(b"example");
+        pkt.extend_from_slice(&[3]);
+        pkt.extend_from_slice(b"com");
+        pkt.extend_from_slice(&[0x00, 0x00, 65, 0x00, 0x01]);
+        // Answer: pointer 0xc00c, TYPE 65, CLASS 1, TTL 60
+        pkt.extend_from_slice(&[0xc0, 0x0c, 0x00, 65, 0x00, 0x01, 0x00, 0x00, 0x00, 60]);
+        let rdata: Vec<u8> = vec![
+            0x00, 0x01, // SvcPriority = 1
+            0x00,       // TargetName = "."
+            0x00, 0x01, 0x00, 0x06, 2, b'h', b'2', 2, b'h', b'3', // alpn = h2, h3
+            0x00, 0x05, 0x00, 0x08, 1, 2, 3, 4, 5, 6, 7, 8,       // ech = 8 bytes
+        ];
+        pkt.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+        pkt.extend_from_slice(&rdata);
+
+        let info = parse_dns_https_response(&pkt);
+        assert!(info.found);
+        assert_eq!(info.alpns, vec!["h2", "h3"]);
+        assert!(info.has_ech);
+        assert_eq!(info.ech_bytes, 8);
+    }
+
+    #[test]
+    fn test_parse_sslv2_server_hello_ciphers() {
+        let rec: Vec<u8> = vec![
+            0x80, 0x11, // 2-byte header, len = 17
+            0x04,       // SERVER-HELLO
+            0x00,       // session_id_hit
+            0x01,       // cert_type
+            0x00, 0x02, // SSL 2.0
+            0x00, 0x00, // cert_len = 0
+            0x00, 0x06, // cipher_specs_len = 6
+            0x00, 0x00, // conn_id_len = 0
+            0x01, 0x00, 0x80, // SSL2_RC4_128_WITH_MD5
+            0x07, 0x00, 0xc0, // SSL2_DES_192_EDE3_CBC_WITH_MD5
+        ];
+        let ciphers = parse_sslv2_server_hello(&rec).unwrap();
+        assert_eq!(
+            ciphers,
+            vec![
+                "SSL2_RC4_128_WITH_MD5".to_string(),
+                "SSL2_DES_192_EDE3_CBC_WITH_MD5".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn test_pqc_mode_parsing() {
+        assert_eq!(PqcMode::from_str_opt(None).unwrap(), PqcMode::Auto);
+        assert_eq!(PqcMode::from_str_opt(Some("")).unwrap(), PqcMode::Auto);
+        assert_eq!(PqcMode::from_str_opt(Some("auto")).unwrap(), PqcMode::Auto);
+        assert_eq!(PqcMode::from_str_opt(Some("pqc_only")).unwrap(), PqcMode::PqcOnly);
+        assert_eq!(PqcMode::from_str_opt(Some("classical_only")).unwrap(), PqcMode::ClassicalOnly);
+        assert!(PqcMode::from_str_opt(Some("bogus")).is_err());
     }
 
     #[tokio::test]
