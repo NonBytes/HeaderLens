@@ -33,7 +33,7 @@ Instead, please report it privately through **GitHub Private Vulnerability Repor
 - **Report URL:** [https://github.com/NonBytes/HeaderLens/security/advisories/new](https://github.com/NonBytes/HeaderLens/security/advisories/new)
 
 ### What to Include
-1. **Affected Version & OS** (e.g., `v1.3.6` on macOS 15 arm64)
+1. **Affected Version & OS** (e.g., `v1.3.7` on macOS 15 arm64)
 2. **Component** (e.g., `scanner.rs`, `tls_scanner.rs`, `app.js` UI renderer, Tauri IPC)
 3. **Reproduction Steps / Proof of Concept** (such as a raw `.headers` file, mock TLS server snippet, or crafted certificate)
 4. **Potential Impact**
