@@ -1553,31 +1553,34 @@ function showCompareError(msg) {
   document.getElementById('compare-panel-b').innerHTML = '';
 }
 
-function showCompareResults(resultA, resultB, labelA, labelB) {
-  currentCompareState = {
-    sideA: makeSingleCompareSide(resultA, labelA),
-    sideB: makeSingleCompareSide(resultB, labelB),
-  };
-  renderCompareState();
+// Measure every paired element first, then write the shared height back. Interleaving
+// offsetHeight reads with style writes forces a synchronous layout per element, so a compare
+// panel with N sections used to cost O(N) reflows; batching keeps it at one per selector.
+function measurePairHeights(listA, listB) {
+  const count = Math.min(listA.length, listB.length);
+  const heights = new Array(count);
+  for (let i = 0; i < count; i++) heights[i] = [listA[i].offsetHeight, listB[i].offsetHeight];
+  return heights;
 }
 
 function alignPanelElements(panelA, panelB) {
   if (!panelA || !panelB) return;
   const stacked = window.innerWidth <= 880;
+
   // Always align top summary blocks (.score-hero and .meta-info)
-  ['.score-hero', '.meta-info'].forEach(selector => {
+  for (const selector of ['.score-hero', '.meta-info']) {
     const listA = panelA.querySelectorAll(selector);
     const listB = panelB.querySelectorAll(selector);
     listA.forEach(el => { el.style.minHeight = ''; });
     listB.forEach(el => { el.style.minHeight = ''; });
-    if (stacked) return;
-    const count = Math.min(listA.length, listB.length);
-    for (let i = 0; i < count; i++) {
-      const h = Math.max(listA[i].offsetHeight, listB[i].offsetHeight) + 'px';
+    if (stacked) continue;
+    const heights = measurePairHeights(listA, listB);
+    for (let i = 0; i < heights.length; i++) {
+      const h = Math.max(heights[i][0], heights[i][1]) + 'px';
       listA[i].style.minHeight = h;
       listB[i].style.minHeight = h;
     }
-  });
+  }
 
   // Only align paired .result-section heights when neither creates a large empty void (<= 110px diff)
   const secA = panelA.querySelectorAll('.result-section');
@@ -1585,10 +1588,9 @@ function alignPanelElements(panelA, panelB) {
   secA.forEach(el => { el.style.minHeight = ''; });
   secB.forEach(el => { el.style.minHeight = ''; });
   if (stacked) return;
-  const secCount = Math.min(secA.length, secB.length);
-  for (let i = 0; i < secCount; i++) {
-    const hA = secA[i].offsetHeight;
-    const hB = secB[i].offsetHeight;
+  const secHeights = measurePairHeights(secA, secB);
+  for (let i = 0; i < secHeights.length; i++) {
+    const [hA, hB] = secHeights[i];
     if (Math.abs(hA - hB) <= 110) {
       const h = Math.max(hA, hB) + 'px';
       secA[i].style.minHeight = h;
@@ -1604,17 +1606,26 @@ function alignComparePanels() {
   );
 }
 
-window.addEventListener('resize', () => {
-  alignComparePanels();
-  alignPanelElements(
-    document.getElementById('scan-split-http'),
-    document.getElementById('scan-split-https')
-  );
-  document.querySelectorAll('.batch-result-body.open .compare-grid').forEach(grid => {
-    const panels = grid.querySelectorAll('.compare-panel');
-    if (panels.length === 2) alignPanelElements(panels[0], panels[1]);
+let alignPanelsScheduled = false;
+function scheduleAlignPanels() {
+  if (alignPanelsScheduled) return;
+  alignPanelsScheduled = true;
+  requestAnimationFrame(() => {
+    alignPanelsScheduled = false;
+    alignComparePanels();
+    alignPanelElements(
+      document.getElementById('scan-split-http'),
+      document.getElementById('scan-split-https')
+    );
+    document.querySelectorAll('.batch-result-body.open .compare-grid').forEach(grid => {
+      const panels = grid.querySelectorAll('.compare-panel');
+      if (panels.length === 2) alignPanelElements(panels[0], panels[1]);
+    });
   });
-});
+}
+
+// A resize drag fires dozens of events per second; one alignment pass per frame is plenty.
+window.addEventListener('resize', scheduleAlignPanels);
 
 function renderDualProtocolComparison(dual, idPrefix = 'scan-split') {
   const { httpUrl, httpsUrl, http: resHttp, https: resHttps } = dual;

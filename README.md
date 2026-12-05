@@ -50,6 +50,10 @@ cargo install tauri-cli --version "^2"
 cargo tauri dev
 cargo tauri build
 
+# Lint and formatting gates
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
 # Run tests
 cargo test --manifest-path src-tauri/Cargo.toml
 for f in tests/*.test.cjs; do node "$f"; done
