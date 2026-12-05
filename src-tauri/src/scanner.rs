@@ -1,4 +1,4 @@
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -91,6 +91,59 @@ const INFO_HEADERS: &[(&str, &str)] = &[
     ("server-timing", "Reveals backend processing times and server metrics."),
 ];
 
+
+/// IPv4-first DNS resolver for the HTTP scanner.
+///
+/// The TLS scanner already resolves IPv4 before IPv6 (`resolve_reachable_addr`). Without the same
+/// ordering here, a combined audit can describe one endpoint twice: the HTTP section follows the
+/// resolver default (often AAAA first, e.g. Cloudflare IPv6) while the TLS section is pinned to an
+/// IPv4 edge. Headers, cookies and edge-specific quirks then disagree between the two halves of the
+/// report. This resolver only reorders addresses - the request host, SNI and Host header are
+/// untouched, so cross-scheme redirects keep working.
+#[derive(Debug, Clone, Copy)]
+struct Ipv4FirstResolver;
+
+impl reqwest::dns::Resolve for Ipv4FirstResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let host = name.as_str().to_owned();
+            let resolved = tokio::net::lookup_host((host.as_str(), 0u16))
+                .await
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?;
+            let ordered = ipv4_first(resolved.collect());
+            if ordered.is_empty() {
+                return Err(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("no address for {host}"),
+                )) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            Ok(Box::new(ordered.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
+/// Stable IPv4-first reordering, kept separate so it can be unit tested without DNS.
+fn ipv4_first(addrs: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
+    let mut ordered: Vec<std::net::SocketAddr> = addrs.iter().copied().filter(|a| a.is_ipv4()).collect();
+    ordered.extend(addrs.iter().copied().filter(|a| a.is_ipv6()));
+    ordered
+}
+
+/// User-Agent sent on every HTTP request HeaderLens makes.
+///
+/// This is not cosmetic: some CDNs change the response when a request carries no User-Agent at
+/// all. Cloudflare, for example, drops `SameSite=None; Partitioned` from `__cf_bm` for a
+/// UA-less request, which made the HTTP header section report a different cookie (and a false
+/// "missing SameSite" warning) than the TLS section and than testssl.sh, which both send one.
+pub(crate) const USER_AGENT: &str = concat!("HeaderLens/", env!("CARGO_PKG_VERSION"));
+
+/// Build a client builder that uses the IPv4-first resolver and identifies itself.
+fn ipv4_first_builder() -> ClientBuilder {
+    Client::builder()
+        .dns_resolver(std::sync::Arc::new(Ipv4FirstResolver))
+        .user_agent(USER_AGENT)
+}
+
 pub async fn scan_url(opts: ScanOptions) -> ScanResult {
     let initial_url = if opts.url.starts_with("http://") || opts.url.starts_with("https://") {
         opts.url.clone()
@@ -112,7 +165,7 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
         || initial_url.starts_with("https://localhost");
 
     let redirect_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let mut client_builder = Client::builder()
+    let mut client_builder = ipv4_first_builder()
         .timeout(Duration::from_secs(10))
         .redirect(build_redirect_policy(opts.follow_redirects, std::sync::Arc::clone(&redirect_log)));
     if is_loopback {
@@ -147,7 +200,7 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
                 if let Ok(mut guard) = redirect_log.lock() {
                     guard.clear();
                 }
-                let mut insecure_builder = Client::builder()
+                let mut insecure_builder = ipv4_first_builder()
                     .timeout(Duration::from_secs(10))
                     .redirect(build_redirect_policy(opts.follow_redirects, std::sync::Arc::clone(&redirect_log)));
                 if is_loopback {
@@ -197,7 +250,7 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
 
     let mut alt_discovery_status: Option<(String, String, String)> = None;
     if let Some((disco_url, label)) = alt_discovery_url {
-        let mut dc_builder = Client::builder()
+        let mut dc_builder = ipv4_first_builder()
             .timeout(Duration::from_secs(5))
             .redirect(reqwest::redirect::Policy::none());
         if is_loopback {
@@ -726,6 +779,86 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
     }
 
     #[tokio::test]
+    #[ignore = "live network check"]
+    async fn test_live_user_agent_keeps_cdn_cookie_attributes() {
+        // Regression guard for the User-Agent fix: Cloudflare only adds SameSite=None;
+        // Partitioned to __cf_bm when the request identifies itself. Without a UA the header
+        // section reports a weaker cookie than the TLS section and than other scanners.
+        let res = scan_url(ScanOptions {
+            url: "https://cloudflare.com".to_string(),
+            follow_redirects: false,
+            custom_headers: Vec::new(),
+        })
+        .await;
+        let cookie = res.all_headers.get("set-cookie").cloned().unwrap_or_default();
+        assert!(cookie.contains("__cf_bm"), "expected the Cloudflare bot cookie, got: {cookie}");
+        let lower = cookie.to_ascii_lowercase();
+        assert!(lower.contains("samesite=none"), "cookie lost SameSite=None: {cookie}");
+        assert!(lower.contains("partitioned"), "cookie lost Partitioned: {cookie}");
+        assert!(
+            res.cookie_warnings.iter().all(|w| w.name != "__cf_bm"),
+            "no SameSite warning expected for __cf_bm, got {:?}",
+            res.cookie_warnings
+        );
+    }
+
+    #[tokio::test]
+    async fn test_http_requests_send_an_identifying_user_agent() {
+        // A UA-less request makes some CDNs (Cloudflare among them) drop SameSite/Partitioned
+        // from their cookies, so the header section would disagree with the TLS section and with
+        // other scanners. Every request must therefore carry the HeaderLens product token.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
+        let seen_srv = seen.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let seen = seen_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let Ok(n) = sock.read(&mut buf).await else { return };
+                    if n == 0 { return; }
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    seen.lock().await.push(req);
+                    let resp = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        let _ = scan_url(ScanOptions {
+            url: format!("http://{}/", addr),
+            follow_redirects: false,
+            custom_headers: Vec::new(),
+        })
+        .await;
+        server.abort();
+
+        let requests = seen.lock().await.clone();
+        // The plain-HTTP discovery probe is a separate connection and may arrive as a TLS
+        // ClientHello on this plaintext mock; only inspect the actual HTTP request lines.
+        let http_requests: Vec<String> = requests
+            .into_iter()
+            .filter(|r| r.to_ascii_lowercase().starts_with("get "))
+            .collect();
+        assert!(!http_requests.is_empty(), "the mock server must have received an HTTP request");
+        for req in &http_requests {
+            let lower = req.to_ascii_lowercase();
+            let ua_line = lower
+                .lines()
+                .find(|l| l.starts_with("user-agent:"))
+                .unwrap_or_else(|| panic!("no User-Agent header in request:\n{req}"));
+            assert!(
+                ua_line.contains("headerlens/"),
+                "User-Agent must identify HeaderLens, got {ua_line:?}"
+            );
+            assert!(!ua_line.trim_end().ends_with('/'), "User-Agent must carry a version");
+        }
+    }
+
+    #[tokio::test]
     async fn test_redirect_scope_no_follow_vs_followed() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -797,5 +930,33 @@ Set-Cookie: c=3; Secure; HttpOnly; SameSite=Lax
         assert!(!followed.warnings.iter().any(|w| w.header == "redirect-scope"));
 
         server.abort();
+    }
+}
+
+#[cfg(test)]
+mod ipv4_first_tests {
+    use super::ipv4_first;
+
+    #[test]
+    fn ipv4_first_ordering_puts_every_v4_address_before_any_v6() {
+        let addrs = vec![
+            "[2606:4700::6810:85e5]:443".parse().unwrap(),
+            "104.16.132.229:443".parse().unwrap(),
+            "[2606:4700::6810:85e6]:443".parse().unwrap(),
+            "104.16.133.229:443".parse().unwrap(),
+        ];
+        let ordered = ipv4_first(addrs);
+        assert_eq!(ordered.len(), 4);
+        assert!(ordered[0].is_ipv4(), "first address must be IPv4");
+        assert!(ordered[1].is_ipv4(), "second address must be IPv4");
+        assert!(ordered[2].is_ipv6(), "IPv6 addresses must follow");
+        assert!(ordered[3].is_ipv6());
+        // Order inside each family is preserved.
+        assert_eq!(ordered[0].to_string(), "104.16.132.229:443");
+        assert_eq!(ordered[1].to_string(), "104.16.133.229:443");
+
+        // IPv6-only and empty inputs must not be dropped.
+        assert_eq!(ipv4_first(vec!["[::1]:443".parse().unwrap()]).len(), 1);
+        assert!(ipv4_first(Vec::new()).is_empty());
     }
 }

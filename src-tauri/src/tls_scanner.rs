@@ -2370,6 +2370,493 @@ fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+// --- Ticketbleed (CVE-2016-9244) ------------------------------------------------------------
+//
+// Modelled on testssl.sh's run_ticketbleed(). Affected F5 BIG-IP builds read the client's
+// session ticket as if it always filled a 32-byte session-ID buffer, so the ServerHello echoes
+// back the bytes we sent followed by uninitialised memory. The probe sends a *real* ticket next
+// to a recognisable fake session ID three times and looks for both halves of that signature:
+// (a) the fake ID echoed back every time and (b) a *different* memory fragment behind it each
+// time. An echo with identical fragments is a benign session-ID echo, not a leak.
+
+/// Arbitrary, highly recognisable 6-byte session ID (identical to testssl.sh's fake SID).
+const TICKETBLEED_FAKE_SID: [u8; 6] = [0x00, 0x0b, 0xad, 0xc0, 0xde, 0x00];
+const TICKETBLEED_ATTEMPTS: usize = 3;
+
+#[derive(Debug, Clone, PartialEq)]
+struct TicketbleedProbe {
+    outcome: String, // "vulnerable" | "not_vulnerable" | "inconclusive" | "not_applicable"
+    detail: String,
+    evidence: Vec<String>,
+}
+
+impl TicketbleedProbe {
+    fn new(outcome: &str, detail: impl Into<String>, evidence: Vec<String>) -> Self {
+        Self { outcome: outcome.to_string(), detail: detail.into(), evidence }
+    }
+
+    fn not_applicable(detail: impl Into<String>) -> Self {
+        Self::new("not_applicable", detail, Vec::new())
+    }
+
+    fn inconclusive(detail: impl Into<String>) -> Self {
+        Self::new("inconclusive", detail, Vec::new())
+    }
+}
+
+/// Walk the complete handshake messages in a plaintext TLS <= 1.2 stream and report whether a
+/// message of type 'wanted' has fully arrived. Incomplete messages simply end the walk.
+fn tls12_handshake_has(handshake: &[u8], wanted: u8) -> bool {
+    let mut pos = 0usize;
+    while pos + 4 <= handshake.len() {
+        let mtype = handshake[pos];
+        let mlen = ((handshake[pos + 1] as usize) << 16)
+            | ((handshake[pos + 2] as usize) << 8)
+            | handshake[pos + 3] as usize;
+        if mlen > 65536 {
+            return false;
+        }
+        let end = match (pos + 4).checked_add(mlen) {
+            Some(e) => e,
+            None => return false,
+        };
+        if end > handshake.len() {
+            return false;
+        }
+        if mtype == wanted {
+            return true;
+        }
+        pos = end;
+    }
+    false
+}
+
+/// Extract a TLS 1.2 NewSessionTicket (handshake type 0x04) out of a plaintext handshake
+/// stream: lifetime_hint(4) || ticket_len(2) || ticket. Returns None until the whole message
+/// has arrived.
+fn find_tls12_session_ticket(handshake: &[u8]) -> Option<Vec<u8>> {
+    let mut pos = 0usize;
+    while pos + 4 <= handshake.len() {
+        let mtype = handshake[pos];
+        let mlen = ((handshake[pos + 1] as usize) << 16)
+            | ((handshake[pos + 2] as usize) << 8)
+            | handshake[pos + 3] as usize;
+        if mlen > 65536 {
+            return None;
+        }
+        let start = pos + 4;
+        let end = start.checked_add(mlen)?;
+        if end > handshake.len() {
+            return None;
+        }
+        if mtype == 0x04 && mlen >= 6 {
+            let body = &handshake[start..end];
+            let tlen = u16::from_be_bytes([body[4], body[5]]) as usize;
+            let tstart = start + 6;
+            if tlen > 0 && tstart + tlen <= end {
+                return Some(handshake[tstart..tstart + tlen].to_vec());
+            }
+        }
+        pos = end;
+    }
+    None
+}
+
+/// ClientHello shaped like testssl.sh's Ticketbleed hello: fake session ID, padding extension,
+/// curve/signature hints and a session_ticket extension carrying a real ticket.
+fn build_ticketbleed_client_hello(
+    host: &str,
+    version: u16,
+    ciphers: &[u16],
+    session_id: &[u8],
+    ticket: &[u8],
+) -> Vec<u8> {
+    let groups: [u16; 6] = [0x001d, 0x0017, 0x0018, 0x0019, 0x0100, 0x0101];
+    let sigs: [u16; 12] = [
+        0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601, 0x0603, 0x0807, 0x0201,
+        0x0203,
+    ];
+    let mut extensions: Vec<u8> = Vec::new();
+
+    if host.parse::<std::net::IpAddr>().is_err() {
+        let host_bytes = host.as_bytes();
+        let name_len = host_bytes.len() as u16;
+        let list_len = name_len + 3;
+        extensions.extend_from_slice(&0x0000u16.to_be_bytes());
+        extensions.extend_from_slice(&(list_len + 2).to_be_bytes());
+        extensions.extend_from_slice(&list_len.to_be_bytes());
+        extensions.push(0x00);
+        extensions.extend_from_slice(&name_len.to_be_bytes());
+        extensions.extend_from_slice(host_bytes);
+    }
+
+    // #21 padding (RFC 7685) - keeps the hello the same size class as testssl.sh's.
+    extensions.extend_from_slice(&[0x00, 0x15, 0x00, 0x38]);
+    extensions.extend_from_slice(&[0x00u8; 0x38]);
+    // #11 ec_point_formats
+    extensions.extend_from_slice(&[0x00, 0x0b, 0x00, 0x02, 0x01, 0x00]);
+    // #10 supported_groups
+    extensions.extend_from_slice(&0x000au16.to_be_bytes());
+    extensions.extend_from_slice(&((groups.len() * 2 + 2) as u16).to_be_bytes());
+    extensions.extend_from_slice(&((groups.len() * 2) as u16).to_be_bytes());
+    for g in groups {
+        extensions.extend_from_slice(&g.to_be_bytes());
+    }
+    // #13 signature_algorithms
+    if version >= 0x0303 {
+        extensions.extend_from_slice(&0x000du16.to_be_bytes());
+        extensions.extend_from_slice(&((sigs.len() * 2 + 2) as u16).to_be_bytes());
+        extensions.extend_from_slice(&((sigs.len() * 2) as u16).to_be_bytes());
+        for s in sigs {
+            extensions.extend_from_slice(&s.to_be_bytes());
+        }
+    }
+    // #35 session_ticket - the real ticket from a previous handshake.
+    extensions.extend_from_slice(&0x0023u16.to_be_bytes());
+    extensions.extend_from_slice(&(ticket.len() as u16).to_be_bytes());
+    extensions.extend_from_slice(ticket);
+    // #15 heartbeat
+    extensions.extend_from_slice(&[0x00, 0x0f, 0x00, 0x01, 0x01]);
+    // #ff01 renegotiation_info
+    extensions.extend_from_slice(&[0xff, 0x01, 0x00, 0x01, 0x00]);
+
+    let mut body = Vec::new();
+    body.extend_from_slice(&version.to_be_bytes());
+    body.extend_from_slice(&[
+        0xee, 0xee, 0x5b, 0x90, 0x9d, 0x9b, 0x72, 0x0b, 0xbc, 0x0c, 0xbc, 0x2b, 0x92, 0xa8, 0x48,
+        0x97, 0xcf, 0xbd, 0x39, 0x04, 0xcc, 0x16, 0x0b, 0x85, 0x03, 0x90, 0x9f, 0x77, 0x04, 0x33,
+        0xff, 0xff,
+    ]);
+    body.push(session_id.len() as u8);
+    body.extend_from_slice(session_id);
+    body.extend_from_slice(&((ciphers.len() * 2) as u16).to_be_bytes());
+    for c in ciphers {
+        body.extend_from_slice(&c.to_be_bytes());
+    }
+    body.extend_from_slice(&[0x01, 0x00]); // compression: null only
+    body.extend_from_slice(&(extensions.len() as u16).to_be_bytes());
+    body.extend_from_slice(&extensions);
+
+    let mut handshake = Vec::with_capacity(4 + body.len());
+    handshake.push(0x01);
+    let body_len = body.len() as u32;
+    handshake.push(((body_len >> 16) & 0xff) as u8);
+    handshake.push(((body_len >> 8) & 0xff) as u8);
+    handshake.push((body_len & 0xff) as u8);
+    handshake.extend_from_slice(&body);
+
+    let mut record = Vec::with_capacity(5 + handshake.len());
+    record.push(0x16);
+    record.extend_from_slice(&0x0301u16.to_be_bytes());
+    record.extend_from_slice(&(handshake.len() as u16).to_be_bytes());
+    record.extend_from_slice(&handshake);
+    record
+}
+
+/// Fetch a real TLS 1.2 session ticket by reading the server's plaintext handshake flight up
+/// to (and including) NewSessionTicket.
+async fn capture_tls12_session_ticket(
+    addr: SocketAddr,
+    host: &str,
+    version: u16,
+    ciphers: &[u16],
+) -> Option<Vec<u8>> {
+    let packet = build_client_hello(host, 0x0301, version, ciphers, false, false, true);
+    let mut stream = connect_tls_transport(addr).await.ok()?;
+    stream.write_all(&packet).await.ok()?;
+    let mut handshake: Vec<u8> = Vec::new();
+    for _ in 0..24 {
+        let mut hdr = [0u8; 5];
+        stream.read_exact(&mut hdr).await.ok()?;
+        let len = u16::from_be_bytes([hdr[3], hdr[4]]) as usize;
+        if len == 0 || len > 16384 {
+            return None;
+        }
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).await.ok()?;
+        if hdr[0] != 0x16 {
+            // CCS / alert / application data before a ticket: nothing to capture.
+            return None;
+        }
+        handshake.extend_from_slice(&body);
+        if let Some(ticket) = find_tls12_session_ticket(&handshake) {
+            return Some(ticket);
+        }
+        // RFC 5077 servers that issue a TLS 1.2 ticket send it before ServerHelloDone. Once
+        // ServerHelloDone has arrived without a ticket, waiting for more records only burns the
+        // probe budget (Cloudflare, for example, never sends one in the TLS 1.2 flight).
+        if tls12_handshake_has(&handshake, 0x0e) {
+            return None;
+        }
+    }
+    None
+}
+
+/// Send one Ticketbleed ClientHello and return the ServerHello session ID.
+/// Ok(None) means the server answered with an alert (testssl.sh treats that as not vulnerable).
+async fn send_ticketbleed_probe(
+    addr: SocketAddr,
+    packet: &[u8],
+) -> Result<Option<Vec<u8>>, String> {
+    let mut stream = connect_tls_transport(addr)
+        .await
+        .map_err(|e| e.to_string())?;
+    stream.write_all(packet).await.map_err(|e| e.to_string())?;
+    let mut handshake: Vec<u8> = Vec::new();
+    for _ in 0..8 {
+        let mut hdr = [0u8; 5];
+        stream.read_exact(&mut hdr).await.map_err(|e| e.to_string())?;
+        let len = u16::from_be_bytes([hdr[3], hdr[4]]) as usize;
+        if len == 0 || len > 16384 {
+            return Err("invalid TLS record length".into());
+        }
+        let mut body = vec![0u8; len];
+        stream.read_exact(&mut body).await.map_err(|e| e.to_string())?;
+        if hdr[0] != 0x16 {
+            return Ok(None);
+        }
+        handshake.extend_from_slice(&body);
+        if handshake.len() >= 4 {
+            let mlen = ((handshake[1] as usize) << 16)
+                | ((handshake[2] as usize) << 8)
+                | handshake[3] as usize;
+            if mlen > 65536 {
+                return Err("oversized handshake".into());
+            }
+            if handshake.len() >= 4 + mlen {
+                return parse_server_hello_payload(&handshake)
+                    .map(|sh| Some(sh.session_id))
+                    .ok_or_else(|| "ServerHello parser error".to_string());
+            }
+        }
+    }
+    Err("ticketbleed probe fragment limit exceeded".into())
+}
+
+async fn probe_ticketbleed(
+    addr: SocketAddr,
+    host: &str,
+    version: u16,
+    ciphers: &[u16],
+) -> TicketbleedProbe {
+    let fut = async {
+        let captured = timeout(
+            Duration::from_secs(6),
+            capture_tls12_session_ticket(addr, host, version, ciphers),
+        )
+        .await;
+        let ticket = match captured {
+            Ok(Some(t)) => t,
+            Ok(None) => {
+                return TicketbleedProbe::new(
+                    "not_vulnerable",
+                    "Not vulnerable - no plaintext TLS 1.2 NewSessionTicket was offered, so there is no ticket to replay",
+                    vec![
+                        "The server completed its handshake flight (ServerHelloDone) without a NewSessionTicket".into(),
+                    ],
+                )
+            }
+            Err(_) => {
+                return TicketbleedProbe::inconclusive(
+                    "Inconclusive - timed out waiting for the server's NewSessionTicket",
+                )
+            }
+        };
+        let packet = build_ticketbleed_client_hello(
+            host,
+            version,
+            ciphers,
+            &TICKETBLEED_FAKE_SID,
+            &ticket,
+        );
+        let mut echoes = 0usize;
+        let mut fragments: Vec<Vec<u8>> = Vec::new();
+        let mut alerts = 0usize;
+        let mut seen: Vec<String> = Vec::new();
+        for _ in 0..TICKETBLEED_ATTEMPTS {
+            match timeout(
+                Duration::from_secs(4),
+                send_ticketbleed_probe(addr, &packet),
+            )
+            .await
+            {
+                Err(_) => return TicketbleedProbe::inconclusive(
+                    "Inconclusive - the server did not answer the ticket probe in time",
+                ),
+                Ok(Ok(Some(session_id))) => {
+                    seen.push(hex_bytes(&session_id));
+                    if session_id.len() > TICKETBLEED_FAKE_SID.len()
+                        && session_id[..TICKETBLEED_FAKE_SID.len()] == TICKETBLEED_FAKE_SID
+                    {
+                        echoes += 1;
+                        fragments.push(session_id[TICKETBLEED_FAKE_SID.len()..].to_vec());
+                    }
+                }
+                Ok(Ok(None)) => alerts += 1,
+                Ok(Err(e)) => {
+                    return TicketbleedProbe::inconclusive(format!(
+                        "Inconclusive - ticketbleed probe transport error: {e}"
+                    ))
+                }
+            }
+        }
+        if echoes == TICKETBLEED_ATTEMPTS {
+            let evidence: Vec<String> = fragments.iter().map(|f| hex_bytes(f)).collect();
+            let leak = fragments.windows(2).any(|w| w[0] != w[1]);
+            return if leak {
+                TicketbleedProbe::new(
+                    "vulnerable",
+                    "VULNERABLE - the server echoes our session ID followed by different memory fragments",
+                    evidence,
+                )
+            } else {
+                TicketbleedProbe::new(
+                    "not_vulnerable",
+                    "Not vulnerable - session IDs were returned but the trailing fragments do not differ",
+                    evidence,
+                )
+            };
+        }
+        if alerts > 0 || echoes == 0 {
+            let mut evidence = seen.clone();
+            evidence.push(format!(
+                "{alerts} alert reply out of {TICKETBLEED_ATTEMPTS} attempts"
+            ));
+            return TicketbleedProbe::new(
+                "not_vulnerable",
+                "Not vulnerable - the server rejected the fake session ID instead of echoing it",
+                evidence,
+            );
+        }
+        TicketbleedProbe::inconclusive(format!(
+            "Inconclusive - non-reproducible reply: fake session ID echoed {echoes}/{TICKETBLEED_ATTEMPTS} times"
+        ))
+    };
+    match timeout(Duration::from_secs(20), fut).await {
+        Ok(r) => r,
+        Err(_) => TicketbleedProbe::inconclusive("Inconclusive - ticketbleed probe timeout"),
+    }
+}
+
+// --- Winshock (CVE-2014-6321) ---------------------------------------------------------------
+//
+// testssl.sh's Winshock check is a Schannel *fingerprint*, not an exploit: unpatched Windows
+// Server 2008/2012 (IIS 8.x) predates ARIA/CHACHA/CCM/CAMELLIA and the ECDHE-RSA-GCM and GCM
+// "rollup" suites, supports only the NIST P-256/384/521 curves, and never negotiates
+// encrypt-then-MAC or max-fragment-length. Any one of those present means a modern TLS stack,
+// so the host cannot be a vulnerable Schannel. Only when every marker matches do we fall back
+// to the HTTP Server banner, exactly as testssl.sh does.
+
+struct WinshockFingerprint<'a> {
+    tls13: bool,
+    cipher_ids: &'a [u16],
+    curves: &'a [&'a str],
+    extensions: &'a [u16],
+    is_http: bool,
+    server_banner: &'a str,
+}
+
+fn winshock_cipher_marker(ids: &[u16]) -> Option<&'static str> {
+    for &id in ids {
+        let marker = match id {
+            // ARIA (RFC 6209)
+            0xc03c..=0xc071 => "ARIA cipher suite",
+            // CHACHA20-POLY1305
+            0x1303 | 0xcca8..=0xccae => "CHACHA20-POLY1305 cipher suite",
+            // AES-CCM (RFC 6655 / 7251 / TLS 1.3)
+            0x1304 | 0x1305 | 0xc09c..=0xc0af => "AES-CCM cipher suite",
+            // CAMELLIA
+            0x0041..=0x0045 | 0x0084..=0x0088 | 0x00ba..=0x00c5 | 0xc072..=0xc09b => {
+                "CAMELLIA cipher suite"
+            }
+            // ECDHE-RSA-GCM arrived with Windows Server 2016
+            0xc02f | 0xc030 => "ECDHE-RSA-AES-GCM cipher suite",
+            // GCM rollup suites
+            0x009c..=0x009f => "GCM rollup cipher suite",
+            _ => continue,
+        };
+        return Some(marker);
+    }
+    None
+}
+
+fn evaluate_winshock(
+    fp: WinshockFingerprint<'_>,
+) -> (Option<bool>, &'static str, &'static str, String, Vec<String>) {
+    let clean = |summary: String, evidence: Vec<String>| {
+        (Some(false), "not_vulnerable", "secure", summary, evidence)
+    };
+    if fp.tls13 {
+        return clean(
+            "Not vulnerable - TLS 1.3 is supported (no MS14-066-era Schannel speaks TLS 1.3)".into(),
+            vec!["TLS 1.3 negotiated in the protocol inventory".into()],
+        );
+    }
+    if let Some(marker) = winshock_cipher_marker(fp.cipher_ids) {
+        return clean(
+            format!("Not vulnerable - {marker} detected"),
+            vec![format!("{marker} accepted by the server")],
+        );
+    }
+    const ALLOWED_CURVES: [&str; 3] = ["prime256v1", "secp384r1", "secp521r1"];
+    if let Some(curve) = fp
+        .curves
+        .iter()
+        .copied()
+        .find(|c| !ALLOWED_CURVES.contains(c))
+    {
+        return clean(
+            format!("Not vulnerable - curve {curve} detected"),
+            vec![format!("Curve {curve} supported beyond P-256/P-384/P-521")],
+        );
+    }
+    for ext in fp.extensions {
+        if *ext == 1 || *ext == 22 {
+            let name = if *ext == 1 {
+                "max_fragment_length"
+            } else {
+                "encrypt-then-MAC"
+            };
+            return clean(
+                format!("Not vulnerable - TLS extension {name} detected"),
+                vec![format!("TLS extension {name}/#{ext} negotiated")],
+            );
+        }
+    }
+    if !fp.is_http {
+        return clean(
+            "Not vulnerable - not an HTTP service".into(),
+            vec!["Schannel/IIS fingerprint requires an HTTP service".into()],
+        );
+    }
+    let banner = fp.server_banner.to_ascii_lowercase();
+    if banner.contains("microsoft-iis/8.5") {
+        return (
+            None,
+            "potentially_vulnerable",
+            "warning",
+            "Probably vulnerable - Server banner is Microsoft-IIS/8.5 (Windows Server 2012 R2); check MS14-066 patches locally".into(),
+            vec![format!("Server: {}", fp.server_banner)],
+        );
+    }
+    if banner.contains("microsoft-iis/8.0") {
+        return (
+            None,
+            "potentially_vulnerable",
+            "warning",
+            "Likely vulnerable - Server banner is Microsoft-IIS/8.0 (Windows Server 2012); check MS14-066 patches locally".into(),
+            vec![format!("Server: {}", fp.server_banner)],
+        );
+    }
+    clean(
+        "Not vulnerable - no IIS 8.x Schannel fingerprint".into(),
+        vec![format!(
+            "Server banner '{}' is not IIS 8.x; no modern-cipher/curve/extension marker needed",
+            fp.server_banner
+        )],
+    )
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Tls13EncryptedHandshakeInfo {
     pub cert_compression: Option<String>,
@@ -3563,7 +4050,7 @@ async fn probe_mta_sts_and_tlsrpt(host: &str) -> Option<String> {
         let policy_url = format!("https://mta-sts.{}/.well-known/mta-sts.txt", clean_host);
         let mode = match reqwest::Client::builder()
             .timeout(Duration::from_secs(3))
-            .user_agent("HeaderLens/1.0")
+            .user_agent(crate::scanner::USER_AGENT)
             .build()
         {
             Ok(client) => match client.get(&policy_url).send().await {
@@ -4078,51 +4565,284 @@ fn sslv2_cipher_name(id: [u8; 3]) -> String {
     }
 }
 
-/// Parse an SSLv2 SERVER-HELLO record (2-byte or 3-byte record header) and return enumerated cipher names.
-fn parse_sslv2_server_hello(record: &[u8]) -> Option<Vec<String>> {
-    if record.len() < 3 {
-        return None;
-    }
-    let (hdr_len, rec_len) = if (record[0] & 0x80) != 0 {
-        (2usize, (((record[0] & 0x7f) as usize) << 8) | (record[1] as usize))
-    } else {
-        (3usize, (((record[0] & 0x3f) as usize) << 8) | (record[1] as usize))
-    };
-    if record.len() < hdr_len + 1 {
-        return None;
-    }
-    let payload_end = hdr_len.saturating_add(rec_len).min(record.len());
-    let payload = &record[hdr_len..payload_end];
-    // SSLv2 SERVER-HELLO: msg_type(1)=0x04, session_id_hit(1), cert_type(1), server_version(2),
-    // cert_len(2), cipher_specs_len(2), conn_id_len(2) => 11 bytes header
-    if payload.len() < 11 || payload[0] != 0x04 {
-        return None;
-    }
-    let cert_len = u16::from_be_bytes([payload[5], payload[6]]) as usize;
-    let cipher_specs_len = u16::from_be_bytes([payload[7], payload[8]]) as usize;
-    let specs_start = 11usize.saturating_add(cert_len);
-    let specs_end = specs_start.saturating_add(cipher_specs_len);
-    let mut ciphers = Vec::new();
-    if specs_start <= payload.len() {
-        let avail_end = specs_end.min(payload.len());
-        let mut pos = specs_start;
-        while pos + 3 <= avail_end {
-            ciphers.push(sslv2_cipher_name([payload[pos], payload[pos + 1], payload[pos + 2]]));
-            pos += 3;
-        }
-    }
-    Some(ciphers)
+/// The decoded meaning of a complete SSLv2 message payload (the bytes strictly inside the
+/// record framing — msg_type onward), once the full declared record length has actually been
+/// received. Never produced from a truncated or partially-received record.
+#[derive(Debug, Clone, PartialEq)]
+enum Sslv2Message {
+    /// A valid, fully self-consistent SERVER-HELLO: every declared internal length (cert,
+    /// cipher specs, connection id) fits within the payload via checked arithmetic, and
+    /// cipher_specs_len is a whole number of 3-byte cipher specs.
+    ServerHello(Vec<String>),
+    /// A valid SSLv2 ERROR message (msg_type=0x00, a 2-byte error code). This is itself
+    /// evidence the peer's TCP stack handed the bytes to *something* that speaks SSLv2 framing
+    /// well enough to emit a protocol-level error — it must never be read as "does not support
+    /// SSLv2" without qualification.
+    ErrorMessage(u16),
+    /// The record framing was readable, but the payload is not a well-formed SERVER-HELLO or
+    /// ERROR message (wrong msg_type, inconsistent/overflowing internal lengths, or a
+    /// cipher_specs_len not divisible by 3). This is a parser failure, not server behavior —
+    /// it must never be treated as proof the server rejected or does not support SSLv2.
+    Malformed(&'static str),
 }
 
-/// Probe SSLv2 (legacy 2-byte record header ClientHello) and enumerate accepted cipher_specs.
+/// SSLv2's only defined protocol version (Hickman, "The SSL Protocol" draft). A SERVER-HELLO
+/// declaring any other `server_version` is not a supported variant of the message this probe
+/// understands, so it is rejected rather than guessed at.
+const SSL2_PROTOCOL_VERSION: u16 = 0x0002;
+/// The only defined non-zero `certificate_type` (Hickman draft, CLIENT-CERTIFICATE section):
+/// "CERTIFICATE-TYPE is one of: SSL_X509_CERTIFICATE".
+const SSL2_CERT_TYPE_X509: u8 = 1;
+/// "The length of the CONNECTION-ID must be between 16 and 32 bytes, inclusive." (Hickman
+/// draft). Applied regardless of session_id_hit, since the message flow carries a
+/// connection-id on both a full handshake and a session-id hit.
+const SSL2_CONNECTION_ID_LEN_RANGE: std::ops::RangeInclusive<usize> = 16..=32;
+
+/// Parse a complete SSLv2 message payload (bytes after the outer record header, with any valid
+/// record-level padding already stripped by the caller) using checked arithmetic throughout:
+/// every declared internal length must fit within `payload` without overflow, nothing is
+/// silently clamped or truncated to make an inconsistent length "work", and an undeclared
+/// trailing byte is a malformed message rather than tolerated noise — the declared field
+/// lengths must account for the payload exactly.
+fn parse_sslv2_payload(payload: &[u8]) -> Sslv2Message {
+    match payload.first() {
+        None => Sslv2Message::Malformed("empty payload"),
+        Some(0x04) => {
+            // SERVER-HELLO: msg_type(1), session_id_hit(1), cert_type(1), server_version(2),
+            // cert_len(2), cipher_specs_len(2), conn_id_len(2) => 11-byte fixed header.
+            const HEADER_LEN: usize = 11;
+            if payload.len() < HEADER_LEN {
+                return Sslv2Message::Malformed("SERVER-HELLO shorter than its fixed header");
+            }
+            let session_id_hit = payload[1];
+            let cert_type = payload[2];
+            let server_version = u16::from_be_bytes([payload[3], payload[4]]);
+            let cert_len = u16::from_be_bytes([payload[5], payload[6]]) as usize;
+            let cipher_specs_len = u16::from_be_bytes([payload[7], payload[8]]) as usize;
+            let conn_id_len = u16::from_be_bytes([payload[9], payload[10]]) as usize;
+
+            if server_version != SSL2_PROTOCOL_VERSION {
+                return Sslv2Message::Malformed("server_version is not SSL 2.0 (0x0002)");
+            }
+            if cipher_specs_len % 3 != 0 {
+                return Sslv2Message::Malformed("cipher_specs_len is not a multiple of 3 bytes");
+            }
+            // Hickman draft: "If the SESSION-ID-HIT flag is non-zero then the
+            // CERTIFICATE-TYPE, CERTIFICATE-LENGTH and CIPHER-SPECS-LENGTH fields will be
+            // zero." On a miss, certificate_type/certificate_length must agree with each
+            // other: a declared X.509 certificate_type with no certificate bytes (or vice
+            // versa) is a semantic contradiction, not a valid handshake.
+            if session_id_hit != 0 {
+                if cert_type != 0 || cert_len != 0 || cipher_specs_len != 0 {
+                    return Sslv2Message::Malformed(
+                        "session_id_hit is set but certificate/cipher-spec fields are not zero",
+                    );
+                }
+            } else {
+                match (cert_type, cert_len) {
+                    (0, 0) => {}
+                    (t, len) if t == SSL2_CERT_TYPE_X509 && len > 0 => {}
+                    (t, 0) if t == SSL2_CERT_TYPE_X509 => {
+                        return Sslv2Message::Malformed(
+                            "certificate_type=SSL_X509_CERTIFICATE but certificate_length is zero",
+                        );
+                    }
+                    (0, _) => {
+                        return Sslv2Message::Malformed(
+                            "certificate_length is nonzero but certificate_type is 0 (none)",
+                        );
+                    }
+                    _ => return Sslv2Message::Malformed("unsupported certificate_type"),
+                }
+            }
+            if !SSL2_CONNECTION_ID_LEN_RANGE.contains(&conn_id_len) {
+                return Sslv2Message::Malformed(
+                    "connection_id length outside the protocol's defined 16-32 byte range",
+                );
+            }
+
+            let total = HEADER_LEN
+                .checked_add(cert_len)
+                .and_then(|v| v.checked_add(cipher_specs_len))
+                .and_then(|v| v.checked_add(conn_id_len));
+            let total = match total {
+                Some(t) => t,
+                None => return Sslv2Message::Malformed("declared field lengths overflow"),
+            };
+            // The declared fields must account for the payload exactly: not less (fields
+            // claiming more than exists) and not more (undeclared trailing bytes that no
+            // field accounts for — any real padding was already validated and stripped at
+            // the record-framing layer before this payload was ever assembled).
+            if total != payload.len() {
+                return Sslv2Message::Malformed(
+                    "cert_len/cipher_specs_len/conn_id_len do not exactly account for the received payload",
+                );
+            }
+            let specs_start = HEADER_LEN + cert_len;
+            let specs_end = specs_start + cipher_specs_len;
+            let mut ciphers = Vec::with_capacity(cipher_specs_len / 3);
+            let mut pos = specs_start;
+            while pos + 3 <= specs_end {
+                ciphers.push(sslv2_cipher_name([payload[pos], payload[pos + 1], payload[pos + 2]]));
+                pos += 3;
+            }
+            Sslv2Message::ServerHello(ciphers)
+        }
+        Some(0x00) => {
+            // SSLv2 ERROR: msg_type(1) + error_code(2); nothing else is defined for this message.
+            if payload.len() != 3 {
+                return Sslv2Message::Malformed("ERROR message is not exactly 3 bytes");
+            }
+            Sslv2Message::ErrorMessage(u16::from_be_bytes([payload[1], payload[2]]))
+        }
+        Some(_) => Sslv2Message::Malformed("unrecognized SSLv2 msg_type"),
+    }
+}
+
+/// Parse a complete SSLv2 record (2-byte or 3-byte record header, as sent over the wire) by
+/// locating the declared record data, validating/stripping any record-level padding, and
+/// delegating the resulting message payload to [`parse_sslv2_payload`]. `record` must already
+/// be the full, completely-received bytes — this performs no network I/O and tolerates no
+/// truncation: a record shorter than its own declared length is `Malformed`, never clamped.
 ///
-/// Returns `(accepted, explicit_reject, ciphers)`. `explicit_reject` is true only when the peer
-/// returned a parseable response to the probe that is not a valid SSLv2 SERVER-HELLO (for
-/// example a TLS alert) — positive evidence that this host/port does not speak SSLv2. When
-/// neither `accepted` nor `explicit_reject` is set, the probe never got a response to classify
-/// (connect/write/read failure or timeout), which is distinct from a confirmed rejection and must
-/// not be reported as protection against DROWN.
-async fn probe_sslv2(addr: SocketAddr) -> (bool, bool, Vec<String>) {
+/// This is the single source of truth for SSLv2 record framing: both the live network probe
+/// (after it has accumulated the complete declared record) and any pure-parser caller funnel
+/// through this function, so the padding/framing rules below apply identically either way.
+fn parse_sslv2_record(record: &[u8]) -> Sslv2Message {
+    if record.len() < 2 {
+        return Sslv2Message::Malformed("record shorter than any valid header");
+    }
+    if (record[0] & 0x80) != 0 {
+        // Hickman draft §1.1: "If the most significant bit is set ... the record has no
+        // padding and the total header length will be 2 bytes."
+        let rec_len = (((record[0] & 0x7f) as usize) << 8) | (record[1] as usize);
+        let record_end = match 2usize.checked_add(rec_len) {
+            Some(v) => v,
+            None => return Sslv2Message::Malformed("declared record length overflows"),
+        };
+        if record.len() < record_end {
+            return Sslv2Message::Malformed("record shorter than its own declared length");
+        }
+        parse_sslv2_payload(&record[2..record_end])
+    } else {
+        // Hickman draft §1.1: "...otherwise the record has padding and the total header
+        // length will be 3 bytes" — the third header byte is PADDING, the length (in
+        // bytes) of padding data appended after the message content, used only "to make
+        // the record length be a multiple of the block cipher's block size when a block
+        // cipher is used". This probe never negotiates a cipher, so a conformant cleartext
+        // reply has padding length zero ("When SSL records are sent in the clear ... the
+        // amount of PADDING-DATA will be zero"); a nonzero value here is a record shape we
+        // have no basis to interpret (doing so would require decrypting), so it is treated
+        // as an unsupported/unrecognized form rather than guessed at.
+        if record.len() < 3 {
+            return Sslv2Message::Malformed("3-byte header truncated");
+        }
+        let rec_len = (((record[0] & 0x3f) as usize) << 8) | (record[1] as usize);
+        let padding_len = record[2] as usize;
+        let record_end = match 3usize.checked_add(rec_len) {
+            Some(v) => v,
+            None => return Sslv2Message::Malformed("declared record length overflows"),
+        };
+        if record.len() < record_end {
+            return Sslv2Message::Malformed("record shorter than its own declared length");
+        }
+        let data = &record[3..record_end];
+        if padding_len > data.len() {
+            return Sslv2Message::Malformed("padding length exceeds the record data");
+        }
+        if padding_len != 0 {
+            return Sslv2Message::Malformed(
+                "3-byte record header declares nonzero padding on an unciphered response, which this probe does not support interpreting",
+            );
+        }
+        parse_sslv2_payload(&data[..data.len() - padding_len])
+    }
+}
+
+/// Back-compat wrapper kept for the existing unit test and any other `Option`-based caller:
+/// `Some(ciphers)` only for a fully valid, complete SERVER-HELLO: an ERROR message or a
+/// malformed/incomplete record are both `None`, matching the original contract.
+fn parse_sslv2_server_hello(record: &[u8]) -> Option<Vec<String>> {
+    match parse_sslv2_record(record) {
+        Sslv2Message::ServerHello(ciphers) => Some(ciphers),
+        Sslv2Message::ErrorMessage(_) | Sslv2Message::Malformed(_) => None,
+    }
+}
+
+/// The classified result of probing a host/port for SSLv2 support.
+#[derive(Debug, Clone, PartialEq)]
+enum Sslv2ProbeOutcome {
+    /// A complete, valid SSLv2 SERVER-HELLO was received: this host/port speaks SSLv2.
+    Accepted(Vec<String>),
+    /// A complete, valid SSLv2 ERROR message was received. This is positive evidence the peer
+    /// understands SSLv2 framing at the protocol level — it must not be reported as "does not
+    /// support SSLv2" (protected against DROWN), even though it is also not a successful
+    /// SERVER-HELLO.
+    Sslv2Error(u16),
+    /// A complete, positively-identified non-SSLv2 response that we can interpret on its own
+    /// terms — currently: a well-formed TLS Alert record (correct content-type, a plausible TLS
+    /// version, and the fixed 2-byte alert body fully received). This is the one case where
+    /// "this host/port does not speak SSLv2" is asserted with real evidence.
+    RecognizedRejection(String),
+    /// Not enough reliable signal to call this either accepted or a recognized rejection —
+    /// transport error, EOF, timeout, truncated delivery, or bytes we don't recognize at all.
+    /// `reason` records what actually happened for evidence/export purposes.
+    Inconclusive(String),
+}
+
+/// Accumulate exactly `want` bytes from `stream`, looping across as many `read()` calls as it
+/// takes (a single short read from a healthy TCP connection — e.g. the peer's message arriving
+/// in several segments with small delays between them — is normal and must not be mistaken for
+/// a dropped connection). Returns `(bytes actually received, outcome)`:
+/// `Ok(())` only when all `want` bytes arrived; `Err(reason)` on clean EOF short of `want`, on a
+/// real I/O error, or (implicitly, by never returning) left to the caller's overall deadline.
+async fn read_accumulate(
+    stream: &mut TcpStream,
+    want: usize,
+) -> (Vec<u8>, Result<(), &'static str>) {
+    let mut got = Vec::with_capacity(want);
+    let mut buf = [0u8; 4096];
+    while got.len() < want {
+        let chunk_len = (want - got.len()).min(buf.len());
+        match stream.read(&mut buf[..chunk_len]).await {
+            Ok(0) => return (got, Err("connection closed (EOF) before the full message arrived")),
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                return (got, Err("connection closed (EOF) before the full message arrived"));
+            }
+            Err(_) => return (got, Err("transport read error before the full message arrived")),
+        }
+    }
+    (got, Ok(()))
+}
+
+/// Fatal-level TLS alert descriptions (RFC 5246 `AlertDescription`) that plausibly explain a
+/// TLS-only peer failing to process an SSLv2 ClientHello sent far outside its supported range.
+/// This is an explicit, documented allow-list — not "any fatal alert", and never a warning-level
+/// one — so a malformed, unrelated, or ambiguous alert body can never be read as positive
+/// evidence that the peer rejected SSLv2.
+const SSLV2_REJECTION_FATAL_ALERTS: &[(u8, &str)] = &[
+    (10, "unexpected_message"),
+    (40, "handshake_failure"),
+    (47, "illegal_parameter"),
+    (50, "decode_error"),
+    (70, "protocol_version"),
+    (71, "insufficient_security"),
+];
+const TLS_ALERT_LEVEL_FATAL: u8 = 2;
+
+/// Probe SSLv2 (legacy ClientHello) and classify the response using the default production
+/// deadline. See [`Sslv2ProbeOutcome`] for the meaning of each outcome; in particular, a
+/// response that fails to parse, or that the peer never completed sending, is `Inconclusive`,
+/// never a confirmed rejection or acceptance.
+async fn probe_sslv2(addr: SocketAddr) -> Sslv2ProbeOutcome {
+    probe_sslv2_with_deadline(addr, Duration::from_millis(4500)).await
+}
+
+/// Same as [`probe_sslv2`], but with an injectable deadline so tests can exercise the real
+/// "deadline exceeded" path deterministically (a stalled peer that never answers and never
+/// closes) without waiting on the production timeout.
+async fn probe_sslv2_with_deadline(addr: SocketAddr, deadline: Duration) -> Sslv2ProbeOutcome {
     let pkt: [u8; 48] = [
         0x80, 0x2e, // SSLv2 record length = 46
         0x01,       // CLIENT-HELLO
@@ -4141,42 +4861,218 @@ async fn probe_sslv2(addr: SocketAddr) -> (bool, bool, Vec<String>) {
         0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x00,
     ];
     let fut = async {
-        let mut stream = connect_tls_transport(addr).await.ok()?;
-        stream.write_all(&pkt).await.ok()?;
-        let mut hdr = [0u8; 3];
-        stream.read_exact(&mut hdr).await.ok()?;
-        let (hdr_len, rec_len) = if (hdr[0] & 0x80) != 0 {
-            (2usize, (((hdr[0] & 0x7f) as usize) << 8) | (hdr[1] as usize))
+        let mut stream = match connect_tls_transport(addr).await {
+            Ok(s) => s,
+            Err(e) => return Sslv2ProbeOutcome::Inconclusive(format!("connect failed: {e}")),
+        };
+        if let Err(e) = stream.write_all(&pkt).await {
+            return Sslv2ProbeOutcome::Inconclusive(format!("write failed: {e}"));
+        }
+
+        // Identify the response framing from its first byte *before* committing to reading any
+        // declared length: a TLS record (the common reply when a TLS-only server rejects this
+        // ClientHello) uses a 5-byte header whose first byte is a content-type, not a length —
+        // misreading those bytes as an SSLv2 length is exactly what produces an implausibly
+        // large "declared length" that then looks like a truncated SSLv2 record.
+        let (first, outcome) = read_accumulate(&mut stream, 1).await;
+        if let Err(reason) = outcome {
+            return Sslv2ProbeOutcome::Inconclusive(format!("no response: {reason}"));
+        }
+        let first_byte = first[0];
+
+        const TLS_CONTENT_TYPES: [u8; 4] = [20, 21, 22, 23]; // change_cipher_spec/alert/handshake/application_data
+        if first_byte & 0x80 == 0 && TLS_CONTENT_TYPES.contains(&first_byte) {
+            // Candidate TLS record: content-type(1, already read) + version(2) + length(2).
+            let (rest, outcome) = read_accumulate(&mut stream, 4).await;
+            if let Err(reason) = outcome {
+                return Sslv2ProbeOutcome::Inconclusive(format!(
+                    "incomplete TLS-record-like header: {reason}"
+                ));
+            }
+            let (version_major, version_minor, len_hi, len_lo) = (rest[0], rest[1], rest[2], rest[3]);
+            if version_major == 3 && version_minor <= 4 {
+                let body_len = ((len_hi as usize) << 8) | (len_lo as usize);
+                if body_len <= 16384 {
+                    let (body, outcome) = read_accumulate(&mut stream, body_len).await;
+                    if outcome.is_err() {
+                        return Sslv2ProbeOutcome::Inconclusive(
+                            "truncated TLS alert/record: connection dropped before the declared length arrived".into(),
+                        );
+                    }
+                    if first_byte == 21 && body_len == 2 {
+                        let (level, description) = (body[0], body[1]);
+                        let recognized = level == TLS_ALERT_LEVEL_FATAL
+                            && SSLV2_REJECTION_FATAL_ALERTS.iter().any(|(d, _)| *d == description);
+                        if recognized {
+                            let name = SSLV2_REJECTION_FATAL_ALERTS
+                                .iter()
+                                .find(|(d, _)| *d == description)
+                                .map(|(_, n)| *n)
+                                .unwrap_or("unknown");
+                            return Sslv2ProbeOutcome::RecognizedRejection(format!(
+                                "TLS Alert level=fatal({level}) description={description}({name})"
+                            ));
+                        }
+                        // A syntactically complete 2-byte alert body, but not on the explicit,
+                        // documented allow-list of fatal alerts this probe treats as rejection
+                        // evidence: an arbitrary (level, description) pair must never be read
+                        // as proof the peer is "safe from DROWN" on this host/port.
+                        return Sslv2ProbeOutcome::Inconclusive(format!(
+                            "received a TLS alert (level={level}, description={description}) that is not a recognized SSLv2-rejection signal"
+                        ));
+                    }
+                    // A complete, recognizable TLS record, but not the Alert shape we interpret
+                    // as a rejection signal — we don't assign it a meaning either way.
+                    return Sslv2ProbeOutcome::Inconclusive(format!(
+                        "received a complete TLS content-type {first_byte} record, not an alert; not interpreted as SSLv2 rejection or acceptance"
+                    ));
+                }
+            }
+            return Sslv2ProbeOutcome::Inconclusive(
+                "response resembled a TLS record header but version/length were implausible".into(),
+            );
+        }
+
+        // Not a recognizable TLS record start: proceed under SSLv2 record framing. Only the
+        // declared record length is determined here (needed to know how many more bytes to
+        // read off the wire); the header bytes are reassembled with the body below and handed
+        // to `parse_sslv2_record` as a whole, so the network path and the pure parser apply
+        // the exact same framing/padding rules (see `parse_sslv2_record`).
+        let (header_rest, rec_len) = if first_byte & 0x80 != 0 {
+            let (b1, outcome) = read_accumulate(&mut stream, 1).await;
+            if let Err(reason) = outcome {
+                return Sslv2ProbeOutcome::Inconclusive(format!(
+                    "incomplete SSLv2 2-byte header: {reason}"
+                ));
+            }
+            let rec_len = (((first_byte & 0x7f) as usize) << 8) | (b1[0] as usize);
+            (b1, rec_len)
         } else {
-            (3usize, (((hdr[0] & 0x3f) as usize) << 8) | (hdr[1] as usize))
+            let (tail, outcome) = read_accumulate(&mut stream, 2).await;
+            if let Err(reason) = outcome {
+                return Sslv2ProbeOutcome::Inconclusive(format!(
+                    "incomplete SSLv2 3-byte header: {reason}"
+                ));
+            }
+            let rec_len = (((first_byte & 0x3f) as usize) << 8) | (tail[0] as usize);
+            (tail, rec_len)
         };
         if rec_len == 0 || rec_len > 16384 {
-            // A response arrived but it is not a plausible SSLv2 record header: the peer
-            // answered with something else (e.g. a TLS alert), which is explicit evidence
-            // against SSLv2 support on this host/port, not a transport failure.
-            return Some((false, true, Vec::new()));
+            return Sslv2ProbeOutcome::Inconclusive(format!(
+                "SSLv2-framed response declared an implausible length ({rec_len} bytes)"
+            ));
         }
-        let already = 3 - hdr_len;
-        let to_read = rec_len.saturating_sub(already);
-        let mut record = hdr.to_vec();
-        if to_read > 0 {
-            let mut rest = vec![0u8; to_read];
-            if stream.read(&mut rest).await.is_err() {
-                // Failed mid-record: we cannot tell rejection from a dropped connection.
-                return None;
-            }
-            record.extend_from_slice(&rest);
+        let (body, outcome) = read_accumulate(&mut stream, rec_len).await;
+        if let Err(reason) = outcome {
+            return Sslv2ProbeOutcome::Inconclusive(format!(
+                "truncated SSLv2 record: {reason} ({} of {} bytes)",
+                body.len(),
+                rec_len
+            ));
         }
-        Some(match parse_sslv2_server_hello(&record) {
-            Some(ciphers) => (true, false, ciphers),
-            None => (false, true, Vec::new()),
-        })
+        let mut raw_record = Vec::with_capacity(1 + header_rest.len() + body.len());
+        raw_record.push(first_byte);
+        raw_record.extend_from_slice(&header_rest);
+        raw_record.extend_from_slice(&body);
+        match parse_sslv2_record(&raw_record) {
+            Sslv2Message::ServerHello(ciphers) => Sslv2ProbeOutcome::Accepted(ciphers),
+            Sslv2Message::ErrorMessage(code) => Sslv2ProbeOutcome::Sslv2Error(code),
+            Sslv2Message::Malformed(reason) => Sslv2ProbeOutcome::Inconclusive(format!(
+                "complete SSLv2-framed record but payload parse failed: {reason}"
+            )),
+        }
     };
-    timeout(Duration::from_millis(4500), fut)
+    timeout(deadline, fut)
         .await
-        .ok()
-        .flatten()
-        .unwrap_or((false, false, Vec::new()))
+        .unwrap_or_else(|_| Sslv2ProbeOutcome::Inconclusive("probe deadline exceeded".into()))
+}
+
+/// Build the DROWN `TlsVulnItem` directly from the classified SSLv2 probe outcome. Kept as a
+/// pure function of `outcome` (no other scan state) so a parser/transport failure can never be
+/// converted into "not_vulnerable" by a caller: `Sslv2Error` and `Inconclusive` both map to
+/// `vulnerable: None` / `status: "inconclusive"` here, never to `Some(false)`.
+fn build_drown_vuln_item(outcome: &Sslv2ProbeOutcome) -> TlsVulnItem {
+    let description = "Decrypting RSA with Obsolete and Weakened eNcryption exploits SSLv2 endpoints sharing the same RSA private key.".to_string();
+    match outcome {
+        Sslv2ProbeOutcome::Accepted(ciphers) => TlsVulnItem {
+            id: "DROWN".into(),
+            name: "DROWN (SSLv2 Cross-Protocol Attack, CVE-2016-0800)".into(),
+            vulnerable: Some(true),
+            status: "vulnerable".into(),
+            severity: "critical".into(),
+            summary: "VULNERABLE — SSLv2 accepted".into(),
+            description,
+            cve: "CVE-2016-0800".into(),
+            cwe: "CWE-310".into(),
+            evidence: if ciphers.is_empty() {
+                vec!["Peer accepted the SSLv2 ClientHello (SERVER-HELLO) but offered no cipher specs".into()]
+            } else {
+                ciphers.clone()
+            },
+            method: "active_probe".into(),
+            scope: String::new(),
+            probe_outcome: "vulnerable".into(),
+            probe_error: None,
+        },
+        Sslv2ProbeOutcome::RecognizedRejection(detail) => TlsVulnItem {
+            id: "DROWN".into(),
+            name: "DROWN (SSLv2 Cross-Protocol Attack, CVE-2016-0800)".into(),
+            vulnerable: Some(false),
+            status: "not_vulnerable".into(),
+            severity: "secure".into(),
+            summary: "Not vulnerable on this host and port".into(),
+            description,
+            cve: "CVE-2016-0800".into(),
+            cwe: "CWE-310".into(),
+            evidence: vec![format!(
+                "Peer returned a recognized non-SSLv2 response to the legacy ClientHello probe on this host and port ({detail})"
+            )],
+            method: "active_probe".into(),
+            scope: String::new(),
+            probe_outcome: "not_vulnerable".into(),
+            probe_error: None,
+        },
+        Sslv2ProbeOutcome::Sslv2Error(code) => {
+            let reason = format!(
+                "peer responded with an SSLv2 ERROR message (code {code}) — partial SSLv2 protocol understanding, not a confirmed rejection or acceptance"
+            );
+            TlsVulnItem {
+                id: "DROWN".into(),
+                name: "DROWN (SSLv2 Cross-Protocol Attack, CVE-2016-0800)".into(),
+                vulnerable: None,
+                status: "inconclusive".into(),
+                severity: "info".into(),
+                summary: "Inconclusive — negative evidence incomplete in tested scope".into(),
+                description,
+                cve: "CVE-2016-0800".into(),
+                cwe: "CWE-310".into(),
+                evidence: vec![reason.clone()],
+                method: "active_probe".into(),
+                scope: String::new(),
+                probe_outcome: "inconclusive".into(),
+                probe_error: Some(reason),
+            }
+        }
+        Sslv2ProbeOutcome::Inconclusive(why) => {
+            let reason = format!("legacy SSLv2 probe did not get a classifiable response: {why}");
+            TlsVulnItem {
+                id: "DROWN".into(),
+                name: "DROWN (SSLv2 Cross-Protocol Attack, CVE-2016-0800)".into(),
+                vulnerable: None,
+                status: "inconclusive".into(),
+                severity: "info".into(),
+                summary: "Inconclusive — negative evidence incomplete in tested scope".into(),
+                description,
+                cve: "CVE-2016-0800".into(),
+                cwe: "CWE-310".into(),
+                evidence: vec![reason.clone()],
+                method: "active_probe".into(),
+                scope: String::new(),
+                probe_outcome: "inconclusive".into(),
+                probe_error: Some(reason),
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -4193,6 +5089,9 @@ struct HttpProbeOutcome {
     evaluated_url: String,
     /// The literal `Accept-Encoding` header value sent on that request.
     accept_encoding_sent: String,
+    /// `Server` response header of the evaluated response (empty when there was no response).
+    /// Used by the Winshock Schannel/IIS fingerprint, which needs the real banner.
+    server_banner: String,
 }
 
 /// Parse `Alt-Svc` header values for HTTP/3 (`h3`, `h3-*`) or `quic` advertisement.
@@ -4239,7 +5138,7 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
         .danger_accept_invalid_certs(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
-        .user_agent("HeaderLens/1.0");
+        .user_agent(crate::scanner::USER_AGENT);
 
     if host.parse::<IpAddr>().is_err() {
         builder = builder.resolve(host, addr);
@@ -4260,6 +5159,7 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
                 peer_addr: String::new(),
                 evaluated_url: String::new(),
                 accept_encoding_sent: String::new(),
+                server_banner: String::new(),
             };
         }
     };
@@ -4284,6 +5184,7 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
                 peer_addr: peer_addr.clone(),
                 evaluated_url: String::new(),
                 accept_encoding_sent: String::new(),
+                server_banner: String::new(),
             };
         }
     };
@@ -4573,6 +5474,7 @@ async fn probe_http_and_hsts(addr: SocketAddr, host: &str, port: u16) -> HttpPro
         peer_addr,
         evaluated_url,
         accept_encoding_sent: ACCEPT_ENCODING_PROBE_VALUE.to_string(),
+        server_banner,
     }
 }
 
@@ -5449,9 +6351,9 @@ fn parse_certificate_chain(
 fn client_profile_comparison_reason(id: &str) -> String {
     let specific = match id {
         "android_x" => "HeaderLens Android X is an unversioned legacy TLS 1.0 model. SNI label is descriptive only: no per-profile ClientHello is sent.",
-        "ie_8_win7" => "Modeled IE8 Windows 7 cipher list lacks ECDHE suites; no captured, versioned profile definition validates this cipher list.",
+        "ie_8_win7" => "Modeled IE8 Windows 7 cipher list (Schannel ECDHE suites included) is hand built; no captured, versioned profile definition validates this cipher list.",
         "java_11" => "Generic Java 11 LTS model is not a versioned Java 11.0.2 ClientHello; cipher preference cannot establish parity.",
-        "libressl_336" => "Version label matches LibreSSL 3.3.6 but ordered cipher list is hand modeled; no verified groups/signatures/extensions profile or ClientHello bytes.",
+        "libressl_336" => "Version label matches LibreSSL 3.3.6 and its TLS 1.3 ChaCha20-first preference, but the ordered cipher list is hand modeled; no verified groups/signatures/extensions profile or ClientHello bytes.",
         _ => "Hand-modeled protocol/cipher intersection; exact client version and ClientHello bytes not validated.",
     };
     format!("{specific} SNI, supported groups, signature algorithms and extensions are not modeled or sent. Result is not_comparable with testssl wire-profile simulation.")
@@ -5462,6 +6364,24 @@ struct ClientSimSpec {
     label: &'static str,
     protos: &'static [u16], // descending preference: 0x0304=TLS1.3, 0x0303=TLS1.2, 0x0302=TLS1.1, 0x0301=TLS1.0
     ciphers: &'static [u16],
+}
+
+/// The cipher printed next to a protocol row must never contradict the suite that was actually
+/// negotiated. The negotiated row reports the negotiated suite; every other row reports the
+/// server's preferred suite for that protocol (testssl.sh leaves the field empty instead).
+fn protocol_row_cipher(
+    negotiated_protocol: &str,
+    negotiated_cipher: &str,
+    protocol_name: &str,
+    suites: &[u16],
+) -> String {
+    let is_negotiated = negotiated_protocol == protocol_name
+        && !negotiated_cipher.is_empty()
+        && negotiated_cipher != "Unknown";
+    if is_negotiated {
+        return negotiated_cipher.to_string();
+    }
+    suites.first().copied().map(cipher_name).unwrap_or_default()
 }
 
 fn build_client_simulations(
@@ -5489,7 +6409,10 @@ fn build_client_simulations(
         ClientSimSpec { id: "firefox_100_win10", label: "Firefox 100 (Win 10)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a, 0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
         ClientSimSpec { id: "firefox_137_win11", label: "Firefox 137 (Win 11)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a, 0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
         ClientSimSpec { id: "thunderbird_919", label: "Thunderbird 91.9 (ESR)", protos: &[0x0304, 0x0303], ciphers: &[0x1301, 0x1303, 0x1302, 0xc02b, 0xc02f, 0xcca9, 0xcca8, 0xc02c, 0xc030, 0xc00a, 0xc009, 0xc013, 0xc014, 0x009c, 0x009d, 0x002f, 0x0035] },
-        ClientSimSpec { id: "ie_8_win7", label: "IE 8 (Win 7)", protos: &[0x0301], ciphers: &[0x002f, 0x0035, 0x000a, 0x0005, 0x0004] },
+        // IE 8 on Windows 7 enables Schannel ECDHE (TLS_ECDHE_RSA_WITH_AES_128/256_CBC_SHA)
+        // ahead of the static-RSA suites; omitting 0xc013/0xc014 modelled a cipher list no IE 8
+        // build ships and mis-predicted TLS_RSA_WITH_AES_128_CBC_SHA instead of the ECDHE suite.
+        ClientSimSpec { id: "ie_8_win7", label: "IE 8 (Win 7)", protos: &[0x0301], ciphers: &[0xc013, 0xc014, 0x002f, 0x0035, 0x000a, 0x0005, 0x0004] },
         ClientSimSpec { id: "ie_11_win7", label: "IE 11 (Win 7)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f, 0xc02c, 0xc02b, 0xc024, 0xc023, 0xc00a, 0xc009, 0x000a] },
         ClientSimSpec { id: "ie_11_win81", label: "IE 11 (Win 8.1)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f, 0xc02c, 0xc02b, 0xc024, 0xc023, 0xc00a, 0xc009, 0x000a] },
         ClientSimSpec { id: "ie_11_winphone81", label: "IE 11 (WinPhone 8.1)", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc027, 0xc014, 0xc013, 0x003c, 0x0035, 0x002f, 0xc02b, 0xc023, 0xc00a, 0xc009, 0x000a] },
@@ -5509,7 +6432,9 @@ fn build_client_simulations(
         ClientSimSpec { id: "openssl_111d", label: "OpenSSL 1.1.1d", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
         ClientSimSpec { id: "openssl_315", label: "OpenSSL 3.1.5", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027] },
         ClientSimSpec { id: "openssl_350", label: "OpenSSL 3.5 / curl", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027] },
-        ClientSimSpec { id: "libressl_336", label: "LibreSSL 3.3.6", protos: &[0x0304, 0x0303], ciphers: &[0x1302, 0x1303, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
+        // LibreSSL 3.3.6 puts TLS_CHACHA20_POLY1305_SHA256 first in its TLS 1.3 preference list,
+        // so against a server with no TLS 1.3 preference order it negotiates ChaCha20, not AES-256.
+        ClientSimSpec { id: "libressl_336", label: "LibreSSL 3.3.6", protos: &[0x0304, 0x0303], ciphers: &[0x1303, 0x1302, 0x1301, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc02b, 0xc02f, 0xc024, 0xc028, 0xc023, 0xc027, 0xc00a, 0xc014, 0xc009, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
         ClientSimSpec { id: "apple_mail_16", label: "Apple Mail 16.0", protos: &[0x0303, 0x0302, 0x0301], ciphers: &[0xc02c, 0xc02b, 0xcca9, 0xc030, 0xc02f, 0xcca8, 0xc024, 0xc023, 0xc00a, 0xc009, 0xc028, 0xc027, 0xc014, 0xc013, 0x009d, 0x009c, 0x003d, 0x003c, 0x0035, 0x002f] },
     ];
 
@@ -5745,7 +6670,7 @@ async fn scan_tls_inner(
         inventory_tls11,
         inventory_tls10,
         inventory_sslv3,
-        (sslv2_ok, sslv2_explicit_reject, sslv2_ciphers),
+        sslv2_outcome,
         dhe_info,
         http_outcome,
         r_rustls,
@@ -5811,6 +6736,14 @@ async fn scan_tls_inner(
     let ciphers_tls10 = inventory_tls10.accepted.clone();
     let ciphers_sslv3 = inventory_sslv3.accepted.clone();
     let cipher_inventory_probes = vec![inventory_tls13,inventory_tls12,inventory_tls11,inventory_tls10,inventory_sslv3];
+    // Plain bool used only by rating/scoring, which must preserve its pre-existing contract:
+    // "SSLv2 accepted" is the only thing that counts toward the score/grade.
+    let sslv2_ok = matches!(sslv2_outcome, Sslv2ProbeOutcome::Accepted(_));
+    let sslv2_explicit_reject = matches!(sslv2_outcome, Sslv2ProbeOutcome::RecognizedRejection(_));
+    let sslv2_ciphers: Vec<String> = match &sslv2_outcome {
+        Sslv2ProbeOutcome::Accepted(ciphers) => ciphers.clone(),
+        _ => Vec::new(),
+    };
     let ccs_vuln = ccs_result == Some(true);
     let rustls_ok = r_rustls.ok();
     let tls13_ok = !ciphers_tls13.is_empty()
@@ -5856,6 +6789,7 @@ async fn scan_tls_inner(
         alpn_h2,
         alpn_http11,
         scsv_result,
+        ticketbleed_probe,
     ) = tokio::join!(
         probe_cipher_order_enforced(addr, &host, 0x0304, true, &ciphers_tls13),
         probe_cipher_order_enforced(addr, &host, 0x0303, false, &ciphers_tls12),
@@ -5887,6 +6821,30 @@ async fn scan_tls_inner(
                 probe_fallback_scsv_supported(addr, &host, v).await
             } else {
                 Ok(true)
+            }
+        },
+        // Ticketbleed: needs a real session ticket, so it only applies to TLS <= 1.2 services
+        // that actually speak HTTP (testssl.sh has the same precondition).
+        async {
+            let selected: Option<(u16, &[u16])> = if tls12_ok {
+                Some((0x0303, ciphers_tls12.as_slice()))
+            } else if tls11_ok {
+                Some((0x0302, ciphers_tls11.as_slice()))
+            } else if tls10_ok {
+                Some((0x0301, ciphers_tls10.as_slice()))
+            } else {
+                None
+            };
+            match selected {
+                Some(_) if http_outcome.peer_addr.is_empty() => {
+                    TicketbleedProbe::not_applicable("Not applicable - no HTTP service on this port")
+                }
+                Some((version, suites)) if !suites.is_empty() => {
+                    probe_ticketbleed(addr, &host, version, suites).await
+                }
+                _ => TicketbleedProbe::not_applicable(
+                    "Not applicable - no TLS 1.0/1.1/1.2 suite available for the ticket probe",
+                ),
             }
         }
     );
@@ -6012,15 +6970,15 @@ async fn scan_tls_inner(
     if alpn == "h2" || alpn_h2 { alpn_supported.push("h2"); }
     if alpn == "http/1.1" || alpn_http11 { alpn_supported.push("http/1.1"); }
 
+    let row_cipher = |protocol_name: &str, suites: &[u16]| -> String {
+        protocol_row_cipher(&negotiated_protocol, &negotiated_cipher, protocol_name, suites)
+    };
+
     let mut protocols = vec![
         TlsProtocolItem {
             protocol: "TLS 1.3".into(),
             supported: tls13_ok,
-            cipher: ciphers_tls13
-                .first()
-                .copied()
-                .map(cipher_name)
-                .unwrap_or_else(|| if tls13_ok { negotiated_cipher.clone() } else { String::new() }),
+            cipher: row_cipher("TLS 1.3", &ciphers_tls13),
             status: if tls13_ok { "secure".into() } else { "warning".into() },
             note: if tls13_ok {
                 format!("Offered with final RFC 8446 ({} cipher suite{}) — AEAD + mandatory PFS.", ciphers_tls13.len().max(1), if ciphers_tls13.len() == 1 { "" } else { "s" })
@@ -6031,7 +6989,7 @@ async fn scan_tls_inner(
         TlsProtocolItem {
             protocol: "TLS 1.2".into(),
             supported: tls12_ok,
-            cipher: ciphers_tls12.first().copied().map(cipher_name).unwrap_or_default(),
+            cipher: row_cipher("TLS 1.2", &ciphers_tls12),
             status: if tls12_ok { "secure".into() } else { "info".into() },
             note: if tls12_ok {
                 format!("Offered ({} cipher suite{}) — modern baseline when restricted to ECDHE + AEAD.", ciphers_tls12.len(), if ciphers_tls12.len() == 1 { "" } else { "s" })
@@ -6042,7 +7000,7 @@ async fn scan_tls_inner(
         TlsProtocolItem {
             protocol: "TLS 1.1".into(),
             supported: tls11_ok,
-            cipher: ciphers_tls11.first().copied().map(cipher_name).unwrap_or_default(),
+            cipher: row_cipher("TLS 1.1", &ciphers_tls11),
             status: if tls11_ok { "insecure".into() } else { "secure".into() },
             note: if tls11_ok {
                 "Deprecated since 2020 (RFC 8996) — lacks AEAD ciphers. Disable TLSv1.1.".into()
@@ -6053,7 +7011,7 @@ async fn scan_tls_inner(
         TlsProtocolItem {
             protocol: "TLS 1.0".into(),
             supported: tls10_ok,
-            cipher: ciphers_tls10.first().copied().map(cipher_name).unwrap_or_default(),
+            cipher: row_cipher("TLS 1.0", &ciphers_tls10),
             status: if tls10_ok { "insecure".into() } else { "secure".into() },
             note: if tls10_ok {
                 "Deprecated by PCI-DSS (June 2018) & RFC 8996 — vulnerable to BEAST and weak CBC.".into()
@@ -6064,7 +7022,7 @@ async fn scan_tls_inner(
         TlsProtocolItem {
             protocol: "SSLv3".into(),
             supported: sslv3_ok,
-            cipher: ciphers_sslv3.first().copied().map(cipher_name).unwrap_or_default(),
+            cipher: row_cipher("SSLv3", &ciphers_sslv3),
             status: if sslv3_ok { "insecure".into() } else { "secure".into() },
             note: if sslv3_ok {
                 "CRITICAL: Obsolete SSL 3.0 enabled — vulnerable to POODLE (CVE-2014-3566).".into()
@@ -6091,19 +7049,26 @@ async fn scan_tls_inner(
             } else {
                 "unknown".into()
             },
-            note: if sslv2_ok {
-                if sslv2_ciphers.is_empty() {
-                    "CRITICAL: Ancient SSL 2.0 enabled — vulnerable to DROWN (CVE-2016-0800).".into()
-                } else {
-                    format!(
-                        "CRITICAL: Ancient SSL 2.0 enabled ({}) — vulnerable to DROWN (CVE-2016-0800).",
-                        sslv2_ciphers.join(", ")
-                    )
+            note: match &sslv2_outcome {
+                Sslv2ProbeOutcome::Accepted(ciphers) => {
+                    if ciphers.is_empty() {
+                        "CRITICAL: Ancient SSL 2.0 enabled — vulnerable to DROWN (CVE-2016-0800).".into()
+                    } else {
+                        format!(
+                            "CRITICAL: Ancient SSL 2.0 enabled ({}) — vulnerable to DROWN (CVE-2016-0800).",
+                            ciphers.join(", ")
+                        )
+                    }
                 }
-            } else if sslv2_explicit_reject {
-                "Not offered — peer returned a non-SSLv2 response; protected against DROWN.".into()
-            } else {
-                "Inconclusive — legacy SSLv2 probe got no classifiable response (connect/read failure or timeout); cannot confirm protection against DROWN on this host/port.".into()
+                Sslv2ProbeOutcome::RecognizedRejection(detail) => format!(
+                    "Not offered — peer returned a recognized non-SSLv2 response ({detail}); protected against DROWN on this host/port."
+                ),
+                Sslv2ProbeOutcome::Sslv2Error(code) => format!(
+                    "Inconclusive — peer responded with an SSLv2 ERROR message (code {code}), showing partial SSLv2 protocol understanding; this is neither acceptance nor a confirmed rejection, so protection against DROWN cannot be confirmed from this alone."
+                ),
+                Sslv2ProbeOutcome::Inconclusive(reason) => format!(
+                    "Inconclusive — legacy SSLv2 probe got no classifiable response ({reason}); cannot confirm protection against DROWN on this host/port."
+                ),
             },
         },
     ];
@@ -6159,8 +7124,11 @@ async fn scan_tls_inner(
         TlsCheckItem {
             label: "Strong AEAD Ciphers — No FS (cipherlist_STRONG_NOFS)".into(),
             value: if cat_strong_nofs.is_empty() { "Not offered".into() } else { format!("Offered ({})", cat_strong_nofs.join(", ")) },
-            status: if cat_strong_nofs.is_empty() { "info".into() } else { "warning".into() },
-            detail: "AEAD ciphers using Static RSA key exchange without Forward Secrecy.".into(),
+            // testssl.sh classifies cipherlist_STRONG_NOFS as OK: the category measures cipher
+            // strength, not key-exchange hygiene. Missing forward secrecy is reported once by the
+            // dedicated PFS check and by BP-10, so flagging the category as well double-counts it.
+            status: if cat_strong_nofs.is_empty() { "info".into() } else { "secure".into() },
+            detail: "AEAD ciphers using Static RSA key exchange without Forward Secrecy (strength is fine; see the Forward Secrecy check for the key-exchange finding).".into(),
         },
         TlsCheckItem {
             label: "Strong AEAD Ciphers — Forward Secrecy (cipherlist_STRONG_FS)".into(),
@@ -6414,9 +7382,11 @@ async fn scan_tls_inner(
         },
         TlsCheckItem {
             label: "TLS ServerHello Timestamp".into(),
-            value: if tls_ts_random { "Random bytes (clock not leaked)".into() } else { "Unix clock timestamp leaked".into() },
-            status: if tls_ts_random { "secure".into() } else { "warning".into() },
-            detail: "Verifies that the first 4 bytes of ServerHello.random use random values rather than leaking server system uptime/clock.".into(),
+            value: if tls_ts_random { "Random bytes (clock not leaked)".into() } else { "Unix clock timestamp echoed".into() },
+            // testssl.sh reports this as INFO: a ServerHello clock is information disclosure
+            // (server uptime), not a vulnerability, and TLS 1.3 removed the field entirely.
+            status: if tls_ts_random { "secure".into() } else { "info".into() },
+            detail: "Verifies that the first 4 bytes of ServerHello.random use random values rather than leaking server system uptime/clock (informational; TLS 1.3 has no timestamp field).".into(),
         },
         TlsCheckItem {
             label: "> 128 Cipher Suites Tolerance".into(),
@@ -6866,7 +7836,7 @@ async fn scan_tls_inner(
         },
     ];
 
-    // Full 18-Check testssl.sh Vulnerability Suite (with CVE & CWE IDs)
+    // Full 19-Check testssl.sh Vulnerability Suite (with CVE & CWE IDs)
     let breach_risk = !http_outcome.compression_encoding.is_empty();
     let beast_cbc_tls10 = (sslv3_ok || tls10_ok)
         && (!ciphers_sslv3.is_empty()
@@ -6903,6 +7873,15 @@ async fn scan_tls_inner(
     let fallback_vuln = fallback_target_ver.is_some() && scsv_result == Ok(false);
 
     let tls13_only = tls13_ok && !tls12_ok && !tls11_ok && !tls10_ok && !sslv3_ok;
+    // Every accepted suite across every protocol, for the Winshock Schannel fingerprint.
+    let all_cipher_ids: Vec<u16> = ciphers_tls13
+        .iter()
+        .chain(ciphers_tls12.iter())
+        .chain(ciphers_tls11.iter())
+        .chain(ciphers_tls10.iter())
+        .chain(ciphers_sslv3.iter())
+        .copied()
+        .collect();
     let mut vulnerabilities = vec![
         TlsVulnItem {
             id: "HEARTBLEED".into(),
@@ -6947,15 +7926,30 @@ async fn scan_tls_inner(
         TlsVulnItem {
             id: "TICKETBLEED".into(),
             name: "Ticketbleed (F5 Session Ticket Memory Leak, CVE-2016-9244)".into(),
-            vulnerable: None,
-            status: "not_tested".into(),
-            severity: "info".into(),
-            summary: "Not tested — no short-ID ticket resumption leak probe executed".into(),
-            description: "A normal session-ID echo is not a short-ID ticket resumption leak test.".into(),
+            vulnerable: match ticketbleed_probe.outcome.as_str() {
+                "vulnerable" => Some(true),
+                "not_vulnerable" => Some(false),
+                _ => None,
+            },
+            status: match ticketbleed_probe.outcome.as_str() {
+                "vulnerable" => "vulnerable",
+                "not_vulnerable" => "not_vulnerable",
+                "not_applicable" => "not_tested",
+                _ => "inconclusive",
+            }
+            .into(),
+            severity: match ticketbleed_probe.outcome.as_str() {
+                "vulnerable" => "critical",
+                "not_vulnerable" => "secure",
+                _ => "info",
+            }
+            .into(),
+            summary: ticketbleed_probe.detail.clone(),
+            description: "Affected F5 BIG-IP builds read the client's session ticket as a 32-byte session-ID buffer and echo the rest of that buffer back, leaking up to 31 bytes of server memory. The probe replays a real ticket next to a recognisable fake session ID three times and looks for a differing memory fragment behind it.".into(),
             cve: "CVE-2016-9244".into(), cwe: "CWE-200".into(),
-            evidence: vec!["No malformed ticket / short-ID leak probe executed".into()],
-            method: "not_run".into(), scope: String::new(),
-            probe_outcome: "not_run".into(), probe_error: None,
+            evidence: ticketbleed_probe.evidence.clone(),
+            method: "active_probe".into(), scope: String::new(),
+            probe_outcome: ticketbleed_probe.outcome.clone(), probe_error: None,
         },
         build_robot_vuln(&static_rsa_names),
         TlsVulnItem {
@@ -7127,28 +8121,7 @@ async fn scan_tls_inner(
             probe_outcome: String::new(),
             probe_error: None,
         },
-        TlsVulnItem {
-            id: "DROWN".into(),
-            name: "DROWN (SSLv2 Cross-Protocol Attack, CVE-2016-0800)".into(),
-            vulnerable: Some(sslv2_ok),
-            status: if sslv2_ok { "vulnerable".into() } else { "not_vulnerable".into() },
-            severity: if sslv2_ok { "critical".into() } else { "secure".into() },
-            summary: if sslv2_ok { "VULNERABLE — SSLv2 accepted".into() } else { "Not vulnerable on this host and port".into() },
-            description: "Decrypting RSA with Obsolete and Weakened eNcryption exploits SSLv2 endpoints sharing the same RSA private key.".into(),
-            cve: "CVE-2016-0800".into(),
-            cwe: "CWE-310".into(),
-            evidence: if !sslv2_ciphers.is_empty() {
-                sslv2_ciphers.clone()
-            } else if sslv2_explicit_reject {
-                vec!["Peer returned a non-SSLv2 response to the legacy ClientHello probe on this host and port".into()]
-            } else {
-                vec!["No classifiable response to the legacy SSLv2 probe on this host and port".into()]
-            },
-            method: "active_probe".into(),
-            scope: String::new(),
-            probe_outcome: String::new(),
-            probe_error: None,
-        },
+        build_drown_vuln_item(&sslv2_outcome),
         TlsVulnItem {
             id: "LOGJAM".into(),
             name: "LOGJAM (DH_EXPORT & Weak DHE Prime, CVE-2015-4000)".into(),
@@ -7177,23 +8150,35 @@ async fn scan_tls_inner(
             probe_outcome: String::new(),
             probe_error: None,
         },
-        build_beast_vuln(beast_cbc_tls10, has_tls11_plus, beast_evidence),
+        build_beast_vuln(beast_cbc_tls10, has_tls11_plus, beast_evidence.clone()),
+        build_beast_cbc_vuln(beast_cbc_tls10, beast_evidence),
         build_lucky13_vuln(lucky13_cbc, observed_exts.contains(&22), &cbc_names),
-        TlsVulnItem {
-            id: "WINSHOCK".into(),
-            name: "Winshock (MS14-066 Schannel RCE, CVE-2014-6321)".into(),
-            vulnerable: None,
-            status: "not_tested".into(),
-            severity: "info".into(),
-            summary: "Not tested — no explicit Schannel MS14-066 probe run".into(),
-            description: "Checks modern TLS cipher/extension profile against unpatched Windows Server 2008/2012 Schannel MS14-066 fingerprints.".into(),
-            cve: "CVE-2014-6321".into(),
-            cwe: "CWE-94".into(),
-            evidence: vec!["No explicit MS14-066 Schannel probe executed".into()],
-            method: "cipher_or_banner_heuristic".into(),
-            scope: String::new(),
-            probe_outcome: String::new(),
-            probe_error: None,
+        {
+            let (vulnerable, status, severity, summary, evidence) =
+                evaluate_winshock(WinshockFingerprint {
+                    tls13: tls13_ok,
+                    cipher_ids: &all_cipher_ids,
+                    curves: &supported_curves,
+                    extensions: &observed_exts,
+                    is_http: !http_outcome.peer_addr.is_empty(),
+                    server_banner: &http_outcome.server_banner,
+                });
+            TlsVulnItem {
+                id: "WINSHOCK".into(),
+                name: "Winshock (MS14-066 Schannel RCE, CVE-2014-6321)".into(),
+                vulnerable,
+                status: status.into(),
+                severity: severity.into(),
+                summary,
+                description: "Schannel fingerprint: unpatched Windows Server 2008/2012 (IIS 8.x) lacks ARIA/CHACHA/CCM/CAMELLIA, the ECDHE-RSA-GCM and GCM rollup suites, non-NIST curves, and the encrypt-then-MAC / max-fragment-length extensions. Only a host matching every legacy marker falls back to the IIS banner.".into(),
+                cve: "CVE-2014-6321".into(),
+                cwe: "CWE-94".into(),
+                evidence,
+                method: "cipher_or_banner_heuristic".into(),
+                scope: String::new(),
+                probe_outcome: String::new(),
+                probe_error: None,
+            }
         },
         TlsVulnItem {
             id: "RC4".into(),
@@ -7270,19 +8255,12 @@ async fn scan_tls_inner(
             && v.vulnerable == Some(false)
             && dhe_bits.is_none()
             && accepted_ciphers.iter().any(|c| c.kx == "DHE");
-        if negative_inventory_unknown
-            || negative_extension_unknown
-            || negative_dh_unknown
-            || (v.id == "DROWN" && !sslv2_ok && !sslv2_explicit_reject)
-        {
+        if negative_inventory_unknown || negative_extension_unknown || negative_dh_unknown {
             v.vulnerable = None;
             v.status = "inconclusive".into();
             v.severity = "info".into();
             v.summary = "Inconclusive — negative evidence incomplete in tested scope".into();
-            v.probe_error = Some(if v.id == "DROWN" {
-                "legacy SSLv2 probe cannot distinguish rejection from transport/parser failure"
-                    .into()
-            } else if negative_extension_unknown {
+            v.probe_error = Some(if negative_extension_unknown {
                 "Required extension/HTTP response probe unavailable".into()
             } else if negative_dh_unknown {
                 "DHE suite observed but prime extraction unavailable".into()
@@ -7375,7 +8353,9 @@ async fn scan_tls_inner(
     let cap_at_b = !cap_reasons.is_empty();
     let hsts_long = hsts_info.present && hsts_info.max_age.unwrap_or(0) >= 15_552_000;
 
-    let grade = if cert_untrusted || weak_cert_crypto || sslv2_ok || sslv3_ok || null_export_accepted || rc4_accepted || crime_vulnerable || ccs_vuln || dhe_weak {
+    // testssl.sh caps the grade at F when Ticketbleed is confirmed (set_grade_cap "F").
+    let ticketbleed_vuln = ticketbleed_probe.outcome == "vulnerable";
+    let grade = if cert_untrusted || weak_cert_crypto || sslv2_ok || sslv3_ok || null_export_accepted || rc4_accepted || crime_vulnerable || ccs_vuln || dhe_weak || ticketbleed_vuln {
         "F".to_string()
     } else if cap_at_b {
         if final_score >= 65 { "B".into() } else if final_score >= 50 { "C".into() } else { "D".into() }
@@ -7468,16 +8448,25 @@ async fn scan_tls_inner(
     }
 }
 
+/// ROBOT cannot be decided from the cipher list. Static RSA key transport is only the
+/// precondition; whether the server is actually vulnerable depends on whether it answers the
+/// malformed PKCS#1 v1.5 ClientKeyExchange probes differently (Bleichenbacher oracle). testssl.sh
+/// runs those probes, so it can report "not vulnerable". HeaderLens deliberately does not send
+/// oracle-flood payloads, therefore the honest verdict when the surface exists is
+/// "inconclusive" — reporting "potentially_vulnerable" would claim an unproven weakness.
 fn build_robot_vuln(static_rsa_names: &[String]) -> TlsVulnItem {
     let robot_surface = !static_rsa_names.is_empty();
     TlsVulnItem {
         id: "ROBOT".into(),
         name: "ROBOT (Return Of Bleichenbacher's Oracle Threat)".into(),
         vulnerable: if robot_surface { None } else { Some(false) },
-        status: if robot_surface { "potentially_vulnerable".into() } else { "not_vulnerable".into() },
+        status: if robot_surface { "inconclusive".into() } else { "not_vulnerable".into() },
         severity: if robot_surface { "info".into() } else { "secure".into() },
         summary: if robot_surface {
-            format!("Potential surface — {} Static RSA key transport suite(s) enabled (no oracle probe run)", static_rsa_names.len())
+            format!(
+                "Inconclusive — {} Static RSA key transport suite(s) expose the ROBOT surface; the Bleichenbacher oracle probe was not run",
+                static_rsa_names.len()
+            )
         } else {
             "Not vulnerable, no RSA key transport cipher".into()
         },
@@ -7513,8 +8502,10 @@ fn build_beast_vuln(beast_cbc_tls10: bool, has_tls11_plus: bool, evidence: Vec<S
         (
             None,
             "potentially_vulnerable",
-            "warning",
-            "Potentially vulnerable — TLS 1.0 / SSLv3 CBC ciphers enabled (TLS 1.1+ also offered)".to_string(),
+            // testssl.sh rates BEAST as LOW when TLS 1.1+ is also offered (mitigated in practice);
+            // the concrete CBC suite exposure is reported separately as BEAST_CBC_TLS1 (MEDIUM).
+            "low",
+            "Potentially vulnerable — TLS 1.0 / SSLv3 CBC ciphers enabled, mitigated by TLS 1.1+ support".to_string(),
             if evidence.is_empty() {
                 vec!["TLS 1.0 / SSLv3 CBC ciphers accepted alongside TLS 1.1+".into()]
             } else {
@@ -7544,6 +8535,52 @@ fn build_beast_vuln(beast_cbc_tls10: bool, has_tls11_plus: bool, evidence: Vec<S
         description: "Browser Exploit Against SSL/TLS targets predictable initialization vectors in SSLv3 and TLS 1.0 CBC ciphers.".into(),
         cve: "CVE-2011-3389".into(),
         cwe: "CWE-20".into(),
+        evidence: final_evidence,
+        method: "cipher_indicator".into(),
+        scope: String::new(),
+        probe_outcome: String::new(),
+        probe_error: None,
+    }
+}
+
+/// testssl.sh reports the TLS 1.0 / SSLv3 CBC exposure twice: `BEAST` (LOW — the attack) and
+/// `BEAST_CBC_TLS1` (MEDIUM — the concrete CBC suites that make the attack reachable). HeaderLens
+/// used to collapse both into a single entry, which dropped the MEDIUM finding and its cipher list.
+fn build_beast_cbc_vuln(beast_cbc_tls10: bool, evidence: Vec<String>) -> TlsVulnItem {
+    let (vulnerable, status, severity, summary, final_evidence) = if beast_cbc_tls10 {
+        (
+            None,
+            "potentially_vulnerable",
+            "warning",
+            format!(
+                "{} TLS 1.0 / SSLv3 CBC cipher suite(s) accepted",
+                evidence.len()
+            ),
+            if evidence.is_empty() {
+                vec!["TLS 1.0 / SSLv3 CBC cipher suites accepted".into()]
+            } else {
+                evidence
+            },
+        )
+    } else {
+        (
+            Some(false),
+            "not_vulnerable",
+            "secure",
+            "Not vulnerable, no TLS 1.0 / SSLv3 CBC cipher suite".to_string(),
+            vec!["No TLS 1.0 / SSLv3 CBC cipher suite accepted".into()],
+        )
+    };
+    TlsVulnItem {
+        id: "BEAST_CBC_TLS1".into(),
+        name: "BEAST_CBC_TLS1 (TLS 1.0 / SSLv3 CBC Cipher Suites, CVE-2011-3389)".into(),
+        vulnerable,
+        status: status.into(),
+        severity: severity.into(),
+        summary,
+        description: "Lists the CBC-mode cipher suites that TLS 1.0 / SSLv3 still accept (the prerequisite for the BEAST IV-prediction attack). Mitigated when TLS 1.1+ is offered and negotiated.".into(),
+        cve: "CVE-2011-3389".into(),
+        cwe: "CWE-326".into(),
         evidence: final_evidence,
         method: "cipher_indicator".into(),
         scope: String::new(),
@@ -8501,18 +9538,26 @@ mod tests {
 
     #[test]
     fn test_parse_sslv2_server_hello_ciphers() {
-        let rec: Vec<u8> = vec![
-            0x80, 0x11, // 2-byte header, len = 17
+        // session_id_hit=0 (miss): certificate_type=1 (SSL_X509_CERTIFICATE) requires a
+        // nonzero certificate_length (a cert_type of 1 with cert_len=0 is a semantic
+        // contradiction, not a valid handshake); connection_id_length must be in the
+        // protocol's defined 16-32 byte range.
+        let mut rec: Vec<u8> = vec![
+            0x80, 0x00, // 2-byte header, length patched in below
             0x04,       // SERVER-HELLO
-            0x00,       // session_id_hit
-            0x01,       // cert_type
-            0x00, 0x02, // SSL 2.0
-            0x00, 0x00, // cert_len = 0
+            0x00,       // session_id_hit = 0 (miss)
+            0x01,       // cert_type = SSL_X509_CERTIFICATE
+            0x00, 0x02, // server_version = SSL 2.0
+            0x00, 0x05, // cert_len = 5
             0x00, 0x06, // cipher_specs_len = 6
-            0x00, 0x00, // conn_id_len = 0
-            0x01, 0x00, 0x80, // SSL2_RC4_128_WITH_MD5
-            0x07, 0x00, 0xc0, // SSL2_DES_192_EDE3_CBC_WITH_MD5
+            0x00, 0x10, // conn_id_len = 16
         ];
+        rec.extend_from_slice(&[0xAA; 5]); // dummy certificate bytes
+        rec.extend_from_slice(&[0x01, 0x00, 0x80]); // SSL2_RC4_128_WITH_MD5
+        rec.extend_from_slice(&[0x07, 0x00, 0xc0]); // SSL2_DES_192_EDE3_CBC_WITH_MD5
+        rec.extend_from_slice(&[0u8; 16]); // connection-id
+        let payload_len = rec.len() - 2;
+        rec[1] = payload_len as u8;
         let ciphers = parse_sslv2_server_hello(&rec).unwrap();
         assert_eq!(
             ciphers,
@@ -8631,9 +9676,11 @@ mod tests {
 
     #[test]
     fn test_p0_verdict_contract_robot_beast_lucky13() {
+        // Static RSA suites prove only that the ROBOT surface exists; without the Bleichenbacher
+        // oracle probe the verdict is inconclusive, never "potentially_vulnerable".
         let robot_surf = build_robot_vuln(&["TLS_RSA_WITH_AES_128_GCM_SHA256".to_string()]);
         assert_eq!(robot_surf.vulnerable, None);
-        assert_eq!(robot_surf.status, "potentially_vulnerable");
+        assert_eq!(robot_surf.status, "inconclusive");
         assert_eq!(robot_surf.severity, "info");
         assert_eq!(robot_surf.evidence, vec!["TLS_RSA_WITH_AES_128_GCM_SHA256"]);
         assert_eq!(robot_surf.method, "cipher_indicator");
@@ -8651,8 +9698,19 @@ mod tests {
         );
         assert_eq!(beast_mitigated.vulnerable, None);
         assert_eq!(beast_mitigated.status, "potentially_vulnerable");
-        assert_eq!(beast_mitigated.severity, "warning");
+        // testssl.sh rates the mitigated case (TLS 1.1+ also offered) as LOW.
+        assert_eq!(beast_mitigated.severity, "low");
         assert_eq!(beast_mitigated.evidence, vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"]);
+
+        // The concrete CBC suite exposure is a separate MEDIUM-style (warning) finding.
+        let beast_cbc = build_beast_cbc_vuln(
+            true,
+            vec!["TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA".to_string()],
+        );
+        assert_eq!(beast_cbc.id, "BEAST_CBC_TLS1");
+        assert_eq!(beast_cbc.status, "potentially_vulnerable");
+        assert_eq!(beast_cbc.severity, "warning");
+        assert_eq!(beast_cbc.vulnerable, None);
 
         let beast_only_legacy = build_beast_vuln(
             true,
