@@ -37,7 +37,7 @@
 
 ## Quick Start
 
-**Platform:** macOS on Apple Silicon (arm64). Release builds are published only for that target.
+**Platform:** the published build targets **macOS on Apple Silicon (arm64)**. Windows, Linux and Intel macOS are not shipped, but the source still builds on them — see [Building for another platform](#building-for-another-platform).
 
 **Prerequisites:** Stable [Rust](https://rustup.rs/), [Tauri v2 system dependencies](https://v2.tauri.app/start/prerequisites/), and Node.js (for frontend tests).
 
@@ -59,13 +59,28 @@ cargo test --manifest-path src-tauri/Cargo.toml
 for f in tests/*.test.cjs; do node "$f"; done
 ```
 
+### Building for another platform
+
+Nothing in the scanner, the PQC engine or the UI is macOS-specific — the release simply stopped producing Windows/Linux installers. If you want them, build them yourself: install the [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS, clone the repo, and run the matching command.
+
+Tauri's bundlers do not cross-compile, so run the build on the target OS itself (or in a VM / on a CI runner of that OS) rather than from macOS.
+
+| Host | Command | Output |
+| :--- | :--- | :--- |
+| macOS arm64 (what we publish) | `cargo tauri build --target aarch64-apple-darwin --bundles dmg` | `.dmg` |
+| macOS Intel | `rustup target add x86_64-apple-darwin` then `cargo tauri build --target x86_64-apple-darwin --bundles dmg` | `.dmg` |
+| Linux | `cargo tauri build --bundles deb,appimage` | `.deb`, `.AppImage` |
+| Windows | `cargo tauri build --bundles msi,nsis` | `.msi`, `.exe` |
+
+Bundles land in `src-tauri/target/<triple>/release/bundle/`. `bundle.targets` is `"all"`, so a plain `cargo tauri build` produces whatever the current host can package; the release workflow pins `--bundles dmg` to keep the published artifact macOS-only. The headless `headerlens-cli` is built from the same crate with `cargo build --release --bin headerlens-cli`.
+
 ---
 
 ## Tech Stack & Project Structure
 
 - **Backend:** Rust, Tauri v2, `reqwest` (`rustls-tls`), `tokio-rustls`, `rustls`, `ring`, `ml-kem`, `ml-dsa`, `slh-dsa`, `webpki-roots`, `x509-parser`, `tokio`, `serde`
 - **Frontend:** Vanilla HTML5, CSS3, ES6+ JavaScript (100% offline, zero external runtime dependencies)
-- **CI/CD:** GitHub Actions producing a single macOS Apple Silicon (arm64) `.dmg` — Windows and Linux installers are not built or published
+- **CI/CD:** GitHub Actions producing a single macOS Apple Silicon (arm64) `.dmg` — Windows, Linux and Intel macOS installers are not published, but the source builds on them (see [Building for another platform](#building-for-another-platform))
 
 ```text
 ├── src/                  # Frontend UI (index.html, app.js, style.css, testssl-import.js)
