@@ -2356,6 +2356,10 @@ dialog.guide-dialog[open] {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 11px 13px;
+  /* Column layout so the preview panel can be pinned to the bottom: every card in a row then
+     shows its sample at the same height even when the descriptions wrap differently. */
+  display: flex;
+  flex-direction: column;
 }
 .guide-tone-green { border-left: 3px solid var(--green); }
 .guide-tone-amber { border-left: 3px solid var(--yellow); }
@@ -2404,12 +2408,13 @@ dialog.guide-dialog[open] {
   font-size: 0.78rem;
   line-height: 1.45;
   color: var(--text-muted);
+  margin-bottom: 9px;
 }
 
 /* The card already supplies the frame and the tone rail, so the preview inside is a tinted
    panel only - a second border and a second left rail here just read as a duplicated box. */
 .guide-sample {
-  margin-top: 9px;
+  margin-top: auto;
   padding: 8px 10px;
   border-radius: 8px;
   border: 0;
