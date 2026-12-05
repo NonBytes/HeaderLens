@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="HeaderLens auditing the TLS/SSL configuration of https://cloudflare.com" width="100%" />
+  <img src="assets/screenshot-tls-audit.png" alt="HeaderLens auditing the TLS/SSL configuration of https://cloudflare.com" width="100%" />
 </p>
 
 ---
