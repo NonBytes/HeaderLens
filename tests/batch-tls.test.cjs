@@ -47,7 +47,9 @@ vm.runInContext(source.slice(source.indexOf('function renderBatchTlsBadge('), so
   assert(!calls.some(c => c.command === 'scan_url' && c.args.url.startsWith('smtp://')));
   assert.equal(ctx.batchResults[4].kind, 'tls');
   assert(ctx.html.includes('SMTP'));
-  assert(ctx.html.includes('smtp://mail.example.com:587'));
+  // Match the rendered chip with an exact pattern instead of a URL substring test, which is the
+  // pattern behind js/incomplete-url-substring-sanitization.
+  assert.match(ctx.html, /smtp:\/\/mail\.example\.com:587/);
   assert(ctx.batchResults[2].tls.error);
   assert(ctx.batchResults[3].http.error && ctx.batchResults[3].tls.score === 95);
   assert(ctx.html.includes('TLS / SSL: Error'));

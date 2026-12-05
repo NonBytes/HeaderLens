@@ -136,18 +136,20 @@ async fn controlled_tls_server_options(
 async fn session_id_cache_positive_negative_and_protocol_error() {
     let (addr, server) = controlled_tls_server(&rustls::version::TLS12, true).await;
     let p = probe_tls12_session_id_resumption(addr, "localhost", &[]).await;
-    assert_eq!(p.id_assigned, Some(true), "{p:?}");
+    // Failure messages must not dump the probe struct: it carries the TLS session IDs, which
+    // CodeQL (rightly) treats as sensitive material in a log line.
+    assert_eq!(p.id_assigned, Some(true), "server must assign a session ID");
     assert!(p.resumption_attempted);
-    assert_eq!(p.resumed, Some(true), "{p:?}");
+    assert_eq!(p.resumed, Some(true), "second handshake must resume");
     assert_eq!(p.abbreviated_handshake, Some(true));
     assert!(p.tickets_disabled);
     assert_eq!(p.assigned_id, p.echoed_id);
     server.abort();
     let (addr, server) = controlled_tls_server(&rustls::version::TLS12, false).await;
     let p = probe_tls12_session_id_resumption(addr, "localhost", &[]).await;
-    assert_eq!(p.id_assigned, Some(false), "{p:?}");
-    assert_ne!(p.resumed, Some(true), "{p:?}");
-    assert!(p.error.is_none(), "{p:?}");
+    assert_eq!(p.id_assigned, Some(false), "server must not assign a session ID");
+    assert_ne!(p.resumed, Some(true), "must not claim resumption without an assigned ID");
+    assert!(p.error.is_none(), "probe must not error: {:?}", p.error);
     server.abort();
     let (addr, server) = controlled_tls_server(&rustls::version::TLS13, true).await;
     let p = probe_tls12_session_id_resumption(addr, "localhost", &[]).await;
