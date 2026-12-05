@@ -341,7 +341,7 @@ document.getElementById('export-tls-json-btn').addEventListener('click', async (
   if (!tlsResult) return;
   try {
     const report = await invoke('export_tls_report', { result: tlsResult, format: 'json' });
-    downloadText(report, `headerlens-tls-${tlsResult.host || 'report'}.json`, 'application/json');
+    await downloadText(report, `headerlens-tls-${tlsResult.host || 'report'}.json`, 'application/json');
   } catch (err) { console.error(err); }
 });
 
@@ -349,7 +349,7 @@ document.getElementById('export-tls-md-btn').addEventListener('click', async () 
   if (!tlsResult) return;
   try {
     const report = await invoke('export_tls_report', { result: tlsResult, format: 'markdown' });
-    downloadText(report, `headerlens-tls-${tlsResult.host || 'report'}.md`, 'text/markdown');
+    await downloadText(report, `headerlens-tls-${tlsResult.host || 'report'}.md`, 'text/markdown');
   } catch (err) { console.error(err); }
 });
 
@@ -360,7 +360,7 @@ async function exportFormattedReport(format, http, tls, baseName) {
   const ext = isSarif ? 'sarif.json' : 'html';
   const mime = isSarif ? 'application/sarif+json' : 'text/html';
   const report = await invoke(command, { http: http || null, tls: tls || null });
-  downloadText(report, `${baseName}.${ext}`, mime);
+  await downloadText(report, `${baseName}.${ext}`, mime);
 }
 
 document.getElementById('export-tls-html-btn').addEventListener('click', async () => {
@@ -553,7 +553,9 @@ document.getElementById('batch-scan-btn').addEventListener('click', async () => 
 
 document.getElementById('export-batch-json-btn').addEventListener('click', async () => {
   if (!batchResults) return;
-  downloadText(JSON.stringify(batchResults, null, 2), 'headerlens-batch-report.json', 'application/json');
+  try {
+    await downloadText(JSON.stringify(batchResults, null, 2), 'headerlens-batch-report.json', 'application/json');
+  } catch (err) { console.error(err); }
 });
 
 document.getElementById('export-batch-md-btn').addEventListener('click', async () => {
@@ -601,7 +603,9 @@ document.getElementById('export-batch-md-btn').addEventListener('click', async (
       else md += (await invoke('export_tls_report', { result: item.tls, format: 'markdown' })) + '\n\n';
     }
   }
-  downloadText(md, 'headerlens-batch-report.md', 'text/markdown');
+  try {
+    await downloadText(md, 'headerlens-batch-report.md', 'text/markdown');
+  } catch (err) { console.error(err); }
 });
 
 // --- File Import ---
@@ -794,19 +798,23 @@ document.addEventListener('click', async (e) => {
         https: scanDualResult.https,
         ...(scanTlsResult ? { tls_ssl: scanTlsResult } : {}),
       };
-      downloadText(JSON.stringify(payload, null, 2), scanTlsResult ? 'headerlens-full-audit.json' : 'headerlens-http-vs-https.json', 'application/json');
+      try {
+        await downloadText(JSON.stringify(payload, null, 2), scanTlsResult ? 'headerlens-full-audit.json' : 'headerlens-http-vs-https.json', 'application/json');
+      } catch (err) { console.error(err); }
       return;
     }
     const result = inScanTab ? scanResult : fileResult;
     if (!result) return;
     if (inScanTab && scanTlsResult) {
       const payload = { http_headers: result, tls_ssl: scanTlsResult };
-      downloadText(JSON.stringify(payload, null, 2), 'headerlens-full-audit.json', 'application/json');
+      try {
+        await downloadText(JSON.stringify(payload, null, 2), 'headerlens-full-audit.json', 'application/json');
+      } catch (err) { console.error(err); }
       return;
     }
     try {
       const report = await invoke('export_report', { result, format: 'json' });
-      downloadText(report, 'headerlens-report.json', 'application/json');
+      await downloadText(report, 'headerlens-report.json', 'application/json');
     } catch (err) { console.error(err); }
     return;
   }
@@ -814,8 +822,10 @@ document.addEventListener('click', async (e) => {
   const importedExport = e.target.closest('.file-export-json-btn, .file-export-md-btn');
   if (importedExport && fileResult?.source === 'testssl.sh') {
     const markdown = importedExport.classList.contains('file-export-md-btn');
-    downloadText(markdown ? importedTestsslMarkdown(fileResult) : JSON.stringify(fileResult, null, 2),
-      `headerlens-testssl-report.${markdown ? 'md' : 'json'}`, markdown ? 'text/markdown' : 'application/json');
+    try {
+      await downloadText(markdown ? importedTestsslMarkdown(fileResult) : JSON.stringify(fileResult, null, 2),
+        `headerlens-testssl-report.${markdown ? 'md' : 'json'}`, markdown ? 'text/markdown' : 'application/json');
+    } catch (err) { console.error(err); }
     return;
   }
 
@@ -843,7 +853,7 @@ document.addEventListener('click', async (e) => {
             ? `## TLS / SSL Audit\n\nError: ${scanTlsResult.error}\n`
             : (await invoke('export_tls_report', { result: scanTlsResult, format: 'markdown' })) + '\n';
         }
-        downloadText(md, scanTlsResult ? 'headerlens-full-audit.md' : 'headerlens-http-vs-https.md', 'text/markdown');
+        await downloadText(md, scanTlsResult ? 'headerlens-full-audit.md' : 'headerlens-http-vs-https.md', 'text/markdown');
       } catch (err) { console.error(err); }
       return;
     }
@@ -857,7 +867,7 @@ document.addEventListener('click', async (e) => {
           ? `## TLS / SSL Audit\n\nError: ${scanTlsResult.error}\n`
           : await invoke('export_tls_report', { result: scanTlsResult, format: 'markdown' });
       }
-      downloadText(report, inScanTab && scanTlsResult ? 'headerlens-full-audit.md' : 'headerlens-report.md', 'text/markdown');
+      await downloadText(report, inScanTab && scanTlsResult ? 'headerlens-full-audit.md' : 'headerlens-report.md', 'text/markdown');
     } catch (err) { console.error(err); }
     return;
   }
@@ -867,7 +877,7 @@ document.addEventListener('click', async (e) => {
     if (!fileResult) return;
     try {
       const report = await invoke('export_report', { result: fileResult, format: 'json' });
-      downloadText(report, 'headerlens-report.json', 'application/json');
+      await downloadText(report, 'headerlens-report.json', 'application/json');
     } catch (err) { console.error(err); }
     return;
   }
@@ -1660,7 +1670,7 @@ document.getElementById('compare-file-btn').addEventListener('click', async () =
   }
 });
 
-document.getElementById('export-compare-json-btn').addEventListener('click', () => {
+document.getElementById('export-compare-json-btn').addEventListener('click', async () => {
   if (!currentCompareState) return;
   const curA = resolveCompareSide(currentCompareState.sideA);
   const curB = resolveCompareSide(currentCompareState.sideB);
@@ -1668,7 +1678,9 @@ document.getElementById('export-compare-json-btn').addEventListener('click', () 
     sideA: { label: curA.label, result: curA.result, ...(currentCompareState.sideA.tls ? { tls: currentCompareState.sideA.tls } : {}) },
     sideB: { label: curB.label, result: curB.result, ...(currentCompareState.sideB.tls ? { tls: currentCompareState.sideB.tls } : {}) },
   };
-  downloadText(JSON.stringify(payload, null, 2), 'headerlens-compare-report.json', 'application/json');
+  try {
+    await downloadText(JSON.stringify(payload, null, 2), 'headerlens-compare-report.json', 'application/json');
+  } catch (err) { console.error(err); }
 });
 
 document.getElementById('export-compare-md-btn').addEventListener('click', async () => {
@@ -1691,7 +1703,7 @@ document.getElementById('export-compare-md-btn').addEventListener('click', async
       md += `\n\n## Side ${label} — TLS / SSL (${tls.target})\n\n`;
       md += tls.error ? `Error: ${tls.error}\n` : await invoke('export_tls_report', { result: tls, format: 'markdown' });
     }
-    downloadText(md, 'headerlens-compare-report.md', 'text/markdown');
+    await downloadText(md, 'headerlens-compare-report.md', 'text/markdown');
   } catch (err) { console.error(err); }
 });
 
@@ -1704,7 +1716,16 @@ document.getElementById('export-compare-md-btn').addEventListener('click', async
     });
   });
 
-function downloadText(text, filename, mime) {
+async function downloadText(text, filename, mime) {
+  if (window.__TAURI__?.dialog?.save) {
+    const dotIdx = filename.lastIndexOf('.');
+    const ext = dotIdx !== -1 ? filename.slice(dotIdx + 1) : '';
+    const filters = ext ? [{ name: ext.toUpperCase(), extensions: [ext] }] : undefined;
+    const chosenPath = await window.__TAURI__.dialog.save({ defaultPath: filename, filters });
+    if (!chosenPath) return;
+    await invoke('save_export_file', { path: chosenPath, content: text });
+    return;
+  }
   const blob = new Blob([text], { type: mime });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1978,14 +1999,14 @@ function renderHistoryList(history) {
       detail.querySelector('.hist-export-json-btn').addEventListener('click', async () => {
         try {
           const report = currentEntry.result.source === 'testssl.sh' ? JSON.stringify(currentEntry.result, null, 2) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'json' });
-          downloadText(report, 'headerlens-history-report.json', 'application/json');
+          await downloadText(report, 'headerlens-history-report.json', 'application/json');
         } catch (err) { console.error(err); }
       });
 
       detail.querySelector('.hist-export-md-btn').addEventListener('click', async () => {
         try {
           const report = currentEntry.result.source === 'testssl.sh' ? importedTestsslMarkdown(currentEntry.result) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'markdown' });
-          downloadText(report, 'headerlens-history-report.md', 'text/markdown');
+          await downloadText(report, 'headerlens-history-report.md', 'text/markdown');
         } catch (err) { console.error(err); }
       });
 

@@ -220,6 +220,11 @@ fn export_sarif_report(http: Option<ScanResult>, tls: Option<TlsScanResult>) -> 
     cli_report::generate_sarif_report(http.as_ref(), tls.as_ref())
 }
 
+#[tauri::command]
+fn save_export_file(path: String, content: String) -> Result<(), String> {
+    fs::write(&path, &content).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -239,6 +244,7 @@ pub fn run() {
             export_tls_report,
             export_html_report,
             export_sarif_report,
+            save_export_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
