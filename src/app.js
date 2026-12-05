@@ -2245,7 +2245,10 @@ function renderSingleResult(result) {
         })
   );
 
-  html += renderSection('red', 'alert', `Missing Security Headers (${result.missing_headers.length})`,
+  // The section frame follows the docs legend: red only when something is actually missing.
+  const missingCls = result.missing_headers.length === 0 ? 'green' : 'red';
+  const missingIcon = result.missing_headers.length === 0 ? 'checkCircle' : 'alert';
+  html += renderSection(missingCls, missingIcon, `Missing Security Headers (${result.missing_headers.length})`,
     result.missing_headers.length === 0
       ? [`<div class="section-empty ok">${ICONS.checkCircle}<span>None — all recommended headers present</span></div>`]
       : result.missing_headers.map(h => {

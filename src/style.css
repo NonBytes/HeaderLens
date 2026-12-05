@@ -729,7 +729,9 @@ input[type="checkbox"] {
 .pill-secure, .pill-present { color: var(--green); background: rgba(var(--green-rgb), 0.1); border-color: rgba(var(--green-rgb), 0.38); }
 .pill-insecure, .pill-missing, .pill-critical { color: var(--red); background: rgba(var(--red-rgb), 0.1); border-color: rgba(var(--red-rgb), 0.38); }
 .pill-warning { color: var(--yellow); background: rgba(var(--yellow-rgb), 0.1); border-color: rgba(var(--yellow-rgb), 0.38); }
-.pill-info { color: var(--text-muted); background: rgba(var(--accent-rgb), 0.06); border-color: var(--border); }
+/* Docs legend: Cyan means Info / Metadata, so the Info pill must be cyan too - it used to be
+   the muted grey text colour, which read as "neutral". */
+.pill-info { color: var(--cyan); background: rgba(var(--cyan-rgb), 0.1); border-color: rgba(var(--cyan-rgb), 0.38); }
 .pill-neutral { color: var(--text-muted); background: var(--bg-secondary); border-color: var(--border); }
 
 /* Error */

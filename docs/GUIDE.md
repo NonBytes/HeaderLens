@@ -16,6 +16,13 @@ HeaderLens uses consistent semantic colors across section borders, status chips,
 | **Cyan / Info** | Informational telemetry or non-graded capability | Informational response metadata (HTTP version, status code) | Telemetry summary, `HRR-only` PQC, DNS `CAA`/`HTTPS`/`TLSA`, `ALPN`, `NewSessionTicket`, `0-RTT`, `OCSP`/`CRL` URLs |
 | **Neutral / N/A** | Not applicable, not advertised, or baseline reference | Neutral status pill, omitted optional directive | Not applicable (e.g., HSTS on non-HTTP `STARTTLS`), no DNS record published, or baseline reference chip |
 
+Two more accents appear in the layout but **never encode severity**, so do not read them as status:
+
+- **Accent blue** — affordances and counts: section-header icons for structural groups (headers, transport, server defaults), `+N more` truncation chips, `N scans`, batch target counts.
+- **Magenta** — the Cookie Security group icon only.
+
+Mapping that follows from the legend: every chip whose value was judged uses its own verdict colour (`is-good` green, `is-risk`/`is-warn` amber, `is-danger` red, `is-info` cyan); pending or non-judged values use the neutral `is-rec` (dashed grey) or a plain chip. A coloured chip therefore always means "this value was evaluated", and a grey one means "no verdict".
+
 ### Score & Grade Rings (`A+` to `F`)
 
 The circular **Score Ring** displays a `0–100` score alongside a letter grade badge (`score-good` green, `score-ok` amber, `score-bad` red):
