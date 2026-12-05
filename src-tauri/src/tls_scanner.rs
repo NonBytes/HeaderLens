@@ -709,6 +709,8 @@ impl rustls::client::ClientSessionStore for TicketRecordingStore {
 #[derive(Debug, Default)]
 struct CapturingKeyLog {
     server_traffic_secret_0: Mutex<Option<Vec<u8>>>,
+    /// TLS 1.2 master secret (NSS key-log label "CLIENT_RANDOM") for the renegotiation probe.
+    master_secret: Mutex<Option<Vec<u8>>>,
 }
 
 impl CapturingKeyLog {
@@ -718,16 +720,26 @@ impl CapturingKeyLog {
             .ok()
             .and_then(|g| g.clone())
     }
+
+    fn take_master_secret(&self) -> Option<Vec<u8>> {
+        self.master_secret.lock().ok().and_then(|g| g.clone())
+    }
 }
 
 impl rustls::KeyLog for CapturingKeyLog {
     fn will_log(&self, label: &str) -> bool {
-        label == "SERVER_TRAFFIC_SECRET_0"
+        label == "SERVER_TRAFFIC_SECRET_0" || label == "CLIENT_RANDOM"
     }
 
     fn log(&self, label: &str, _client_random: &[u8], secret: &[u8]) {
         if label == "SERVER_TRAFFIC_SECRET_0" {
             if let Ok(mut guard) = self.server_traffic_secret_0.lock() {
+                if guard.is_none() {
+                    *guard = Some(secret.to_vec());
+                }
+            }
+        } else if label == "CLIENT_RANDOM" {
+            if let Ok(mut guard) = self.master_secret.lock() {
                 if guard.is_none() {
                     *guard = Some(secret.to_vec());
                 }
@@ -2861,6 +2873,301 @@ fn evaluate_winshock(
 pub(crate) struct Tls13EncryptedHandshakeInfo {
     pub cert_compression: Option<String>,
     pub cert_verify_scheme: Option<u16>,
+}
+
+// --- Client-initiated renegotiation (CVE-2011-1473) ---------------------------------------
+//
+// rustls refuses to renegotiate, so this probe drives the wire directly. It completes a normal
+// TLS 1.2 handshake, derives the client write keys from the master secret rustls reports through
+// the key log, and then sends two encrypted records:
+//
+//   1. a plain HTTP request as application data - a *positive control*. A server that answers it
+//      with an application-data record proves the sealing (keys, nonce, sequence, AAD) is right.
+//   2. a fresh ClientHello as a renegotiation request.
+//
+// If the control fails the probe reports inconclusive instead of guessing, because an alert to a
+// malformed record would otherwise look exactly like a server refusing renegotiation.
+
+#[derive(Debug, Clone)]
+struct ClientRenegoProbe {
+    vulnerable: Option<bool>,
+    outcome: String,
+    detail: String,
+    evidence: Vec<String>,
+}
+
+impl ClientRenegoProbe {
+    fn new(vulnerable: Option<bool>, outcome: &str, detail: impl Into<String>, evidence: Vec<String>) -> Self {
+        Self { vulnerable, outcome: outcome.into(), detail: detail.into(), evidence }
+    }
+
+    fn inconclusive(detail: impl Into<String>) -> Self {
+        Self::new(None, "inconclusive", detail, Vec::new())
+    }
+
+    fn not_applicable(detail: impl Into<String>) -> Self {
+        Self::new(None, "not_applicable", detail, Vec::new())
+    }
+}
+
+/// TLS 1.2 P_hash (RFC 5246 section 5).
+fn tls12_p_hash(alg: ring::hmac::Algorithm, secret: &[u8], label: &[u8], seed: &[u8], len: usize) -> Vec<u8> {
+    let key = ring::hmac::Key::new(alg, secret);
+    let mut seed_buf = Vec::with_capacity(label.len() + seed.len());
+    seed_buf.extend_from_slice(label);
+    seed_buf.extend_from_slice(seed);
+    let mut out: Vec<u8> = Vec::with_capacity(len + 64);
+    let mut a = ring::hmac::sign(&key, &seed_buf).as_ref().to_vec();
+    while out.len() < len {
+        let mut input = a.clone();
+        input.extend_from_slice(&seed_buf);
+        out.extend_from_slice(ring::hmac::sign(&key, &input).as_ref());
+        a = ring::hmac::sign(&key, &a).as_ref().to_vec();
+    }
+    out.truncate(len);
+    out
+}
+
+fn tls12_traffic_keys(
+    master_secret: &[u8],
+    client_random: &[u8],
+    server_random: &[u8],
+    key_len: usize,
+    iv_len: usize,
+    prf_sha384: bool,
+) -> (Vec<u8>, Vec<u8>) {
+    let mut seed = Vec::with_capacity(server_random.len() + client_random.len());
+    seed.extend_from_slice(server_random);
+    seed.extend_from_slice(client_random);
+    let alg = if prf_sha384 { ring::hmac::HMAC_SHA384 } else { ring::hmac::HMAC_SHA256 };
+    let block = tls12_p_hash(alg, master_secret, b"key expansion", &seed, 2 * key_len + 2 * iv_len);
+    (block[..key_len].to_vec(), block[2 * key_len..2 * key_len + iv_len].to_vec())
+}
+
+fn client_hello_random_from(records: &[u8]) -> Option<Vec<u8>> {
+    records.get(11..43).map(|r| r.to_vec())
+}
+
+fn server_hello_random_from(records: &[u8]) -> Option<Vec<u8>> {
+    let mut pos = 0usize;
+    while pos + 5 <= records.len() {
+        let ct = records[pos];
+        let len = u16::from_be_bytes([records[pos + 3], records[pos + 4]]) as usize;
+        let end = pos + 5 + len;
+        if end > records.len() {
+            return None;
+        }
+        let body = &records[pos + 5..end];
+        if ct == 0x16 && body.len() >= 38 && body[0] == 0x02 {
+            return Some(body[6..38].to_vec());
+        }
+        pos = end;
+    }
+    None
+}
+
+/// Seal one TLS 1.2 record with the client write keys.
+fn seal_tls12_record(
+    content_type: u8,
+    plaintext: &[u8],
+    key: &[u8],
+    fixed_iv: &[u8],
+    seq: u64,
+    cipher_suite: u16,
+) -> Option<Vec<u8>> {
+    let (alg, explicit_nonce) = match cipher_suite {
+        0xc02f | 0xc02b => (&ring::aead::AES_128_GCM, true),
+        0xc030 | 0xc02c => (&ring::aead::AES_256_GCM, true),
+        0xcca8 | 0xcca9 => (&ring::aead::CHACHA20_POLY1305, false),
+        _ => return None,
+    };
+    let unbind = ring::aead::UnboundKey::new(alg, key).ok()?;
+    let sealing = ring::aead::LessSafeKey::new(unbind);
+
+    let mut nonce_bytes = [0u8; 12];
+    let iv_len = fixed_iv.len().min(12);
+    nonce_bytes[..iv_len].copy_from_slice(&fixed_iv[..iv_len]);
+    if explicit_nonce {
+        nonce_bytes[4..12].copy_from_slice(&seq.to_be_bytes());
+    } else {
+        let seq_be = seq.to_be_bytes();
+        for (i, b) in seq_be.iter().enumerate() {
+            nonce_bytes[4 + i] ^= b;
+        }
+    }
+
+    let mut aad = Vec::with_capacity(13);
+    aad.extend_from_slice(&seq.to_be_bytes());
+    aad.push(content_type);
+    aad.extend_from_slice(&0x0303u16.to_be_bytes());
+    aad.extend_from_slice(&(plaintext.len() as u16).to_be_bytes());
+
+    let explicit_len = if explicit_nonce { 8 } else { 0 };
+    let total = plaintext.len() + explicit_len + 16;
+    let mut record = Vec::with_capacity(5 + total);
+    record.push(content_type);
+    record.extend_from_slice(&0x0303u16.to_be_bytes());
+    record.extend_from_slice(&(total as u16).to_be_bytes());
+    if explicit_nonce {
+        record.extend_from_slice(&seq.to_be_bytes());
+    }
+    let mut body = plaintext.to_vec();
+    sealing
+        .seal_in_place_append_tag(
+            ring::aead::Nonce::assume_unique_for_key(nonce_bytes),
+            ring::aead::Aad::from(&aad),
+            &mut body,
+        )
+        .ok()?;
+    record.extend_from_slice(&body);
+    Some(record)
+}
+
+/// Read one TLS record header + body, returning (content_type, body).
+async fn read_tls_record<S: tokio::io::AsyncRead + Unpin>(
+    io: &mut S,
+) -> std::io::Result<(u8, Vec<u8>)> {
+    use tokio::io::AsyncReadExt;
+    let mut hdr = [0u8; 5];
+    io.read_exact(&mut hdr).await?;
+    let len = u16::from_be_bytes([hdr[3], hdr[4]]) as usize;
+    let mut body = vec![0u8; len.min(18432)];
+    if !body.is_empty() {
+        io.read_exact(&mut body).await?;
+    }
+    Ok((hdr[0], body))
+}
+
+async fn probe_client_renegotiation(addr: SocketAddr, host: &str) -> ClientRenegoProbe {
+    let fut = async {
+        let server_name =
+            rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| e.to_string())?;
+        let builder = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS12])
+        .map_err(|e| e.to_string())?;
+        let key_log = Arc::new(CapturingKeyLog::default());
+        let mut cfg = builder
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(AcceptAnyCertVerifier {
+                ocsp_len: Arc::new(AtomicUsize::new(0)),
+            }))
+            .with_no_client_auth();
+        cfg.key_log = key_log.clone();
+        cfg.resumption = rustls::client::Resumption::disabled();
+
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let tcp = connect_tls_transport(addr).await.map_err(|e| e.to_string())?;
+        let mut transport = RecordingStream::new(tcp, received.clone());
+        transport.sent = Some(sent.clone());
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(cfg));
+        let tls = connector
+            .connect(server_name, transport)
+            .await
+            .map_err(|e| format!("TLS 1.2 handshake failed: {e}"))?;
+
+        let suite = tls
+            .get_ref()
+            .1
+            .negotiated_cipher_suite()
+            .map(|s| u16::from(s.suite()))
+            .unwrap_or(0);
+        let (client_random, server_random, master) = {
+            let sent_guard = sent.lock().unwrap();
+            let recv_guard = received.lock().unwrap();
+            (
+                client_hello_random_from(&sent_guard),
+                server_hello_random_from(&recv_guard),
+                key_log.take_master_secret(),
+            )
+        };
+        let (Some(client_random), Some(server_random), Some(master)) =
+            (client_random, server_random, master)
+        else {
+            return Err("handshake material unavailable".to_string());
+        };
+
+        let (key_len, iv_len, prf384) = match suite {
+            0xc02f | 0xc02b => (16usize, 4usize, false),
+            0xc030 | 0xc02c => (32usize, 4usize, true),
+            0xcca8 | 0xcca9 => (32usize, 12usize, false),
+            _ => return Err(format!("negotiated cipher 0x{suite:04x} cannot be probed")),
+        };
+        let (key, iv) = tls12_traffic_keys(&master, &client_random, &server_random, key_len, iv_len, prf384);
+
+        let (mut io, _conn) = tls.into_inner();
+        use tokio::io::AsyncWriteExt;
+
+        // Positive control: an encrypted HTTP request. A server that answers it proves the
+        // sealing works, so a later alert really is a renegotiation refusal.
+        let control = seal_tls12_record(0x17, b"GET / HTTP/1.0\r\n\r\n", &key, &iv, 1, suite)
+            .ok_or("could not seal the control record")?;
+        io.write_all(&control).await.map_err(|e| e.to_string())?;
+        io.flush().await.map_err(|e| e.to_string())?;
+        let control_ok = match timeout(Duration::from_secs(5), read_tls_record(&mut io)).await {
+            Ok(Ok((0x17, _))) => true,
+            Ok(Ok((0x16, _))) => true,
+            _ => false,
+        };
+        if !control_ok {
+            return Ok::<ClientRenegoProbe, String>(ClientRenegoProbe::inconclusive(
+                "Inconclusive - the encrypted control record was not processed, so the renegotiation result cannot be trusted",
+            ));
+        }
+
+        // Renegotiation request: a fresh ClientHello sealed with the live keys.
+        let mut hello = build_client_hello(host, 0x0303, 0x0303, &[0xc02f, 0xc030, 0xc02b, 0xcca8, 0x002f], false, false, false);
+        if hello.len() <= 5 {
+            return Err("could not build a renegotiation ClientHello".to_string());
+        }
+        hello.drain(..5);
+        let reneg = seal_tls12_record(0x16, &hello, &key, &iv, 2, suite)
+            .ok_or("could not seal the renegotiation ClientHello")?;
+        io.write_all(&reneg).await.map_err(|e| e.to_string())?;
+        io.flush().await.map_err(|e| e.to_string())?;
+
+        Ok(match timeout(Duration::from_secs(5), read_tls_record(&mut io)).await {
+            Err(_) => ClientRenegoProbe::new(
+                Some(false),
+                "not_vulnerable",
+                "Not vulnerable - the server ignored the client-initiated renegotiation request",
+                vec!["encrypted control record accepted; no reply to the renegotiation request".into()],
+            ),
+            Ok(Err(_)) => ClientRenegoProbe::new(
+                Some(false),
+                "not_vulnerable",
+                "Not vulnerable - the server closed the connection instead of renegotiating",
+                vec!["encrypted control record accepted; connection closed on the renegotiation request".into()],
+            ),
+            Ok(Ok((0x16, _))) => ClientRenegoProbe::new(
+                Some(true),
+                "vulnerable",
+                "VULNERABLE - the server started a new handshake mid-session (client-initiated renegotiation accepted)",
+                vec!["encrypted control record accepted; server replied with a handshake record".into()],
+            ),
+            Ok(Ok((0x15, _))) => ClientRenegoProbe::new(
+                Some(false),
+                "not_vulnerable",
+                "Not vulnerable - the server refused the renegotiation with an alert",
+                vec!["encrypted control record accepted; alert returned for the renegotiation request".into()],
+            ),
+            Ok(Ok((other, _))) => ClientRenegoProbe::inconclusive(format!(
+                "Inconclusive - unexpected record type {other} after the renegotiation request"
+            )),
+        })
+    };
+
+    match timeout(Duration::from_secs(20), fut).await {
+        Ok(Ok(probe)) => probe,
+        Ok(Err(e)) => ClientRenegoProbe::inconclusive(format!(
+            "Inconclusive - client-initiated renegotiation probe failed: {e}"
+        )),
+        Err(_) => ClientRenegoProbe::inconclusive(
+            "Inconclusive - client-initiated renegotiation probe timed out",
+        ),
+    }
 }
 
 /// Perform a TLS 1.3 ClientHello with ephemeral X25519 key_share, derive `SERVER_HANDSHAKE_TRAFFIC_SECRET`,
@@ -6892,6 +7199,8 @@ async fn scan_tls_inner(
         None
     };
 
+    // Renegotiation was removed in TLS 1.3, so a TLS 1.3-only service cannot be affected.
+    let tls13_only_for_renego = tls13_ok && !tls12_ok && !tls11_ok && !tls10_ok && !sslv3_ok;
     let (
         order_13,
         order_12,
@@ -6907,6 +7216,7 @@ async fn scan_tls_inner(
         alpn_h2,
         alpn_http11,
         scsv_result,
+        client_renego_probe,
         ticketbleed_probe,
     ) = tokio::join!(
         probe_cipher_order_enforced(addr, &host, 0x0304, true, &ciphers_tls13),
@@ -6939,6 +7249,16 @@ async fn scan_tls_inner(
                 probe_fallback_scsv_supported(addr, &host, v).await
             } else {
                 Ok(true)
+            }
+        },
+        // Client-initiated renegotiation: only meaningful when TLS <= 1.2 is offered.
+        async {
+            if tls13_only_for_renego {
+                ClientRenegoProbe::not_applicable(
+                    "TLS 1.3 only - renegotiation was removed in RFC 8446",
+                )
+            } else {
+                probe_client_renegotiation(addr, &host).await
             }
         },
         // Ticketbleed: needs a real session ticket, so it only applies to TLS <= 1.2 services
@@ -8093,25 +8413,32 @@ async fn scan_tls_inner(
         TlsVulnItem {
             id: "CLIENT_RENEGO".into(),
             name: "Secure Client-Initiated Renegotiation (CVE-2011-1473)".into(),
-            vulnerable: if tls13_only { Some(false) } else { None },
-            status: if tls13_only { "not_vulnerable".into() } else { "inconclusive".into() },
-            severity: if tls13_only { "secure".into() } else { "info".into() },
-            summary: if tls13_only {
-                "Not vulnerable (TLS 1.3 forbids renegotiation)".into()
-            } else {
-                "Inconclusive — TLS 1.0–1.2 offered; active post-handshake renegotiation probe not run".into()
-            },
+            vulnerable: client_renego_probe.vulnerable,
+            status: match client_renego_probe.outcome.as_str() {
+                "vulnerable" => "vulnerable",
+                "not_vulnerable" => "not_vulnerable",
+                "not_applicable" => "not_tested",
+                _ => "inconclusive",
+            }
+            .into(),
+            severity: match client_renego_probe.outcome.as_str() {
+                "vulnerable" => "warning",
+                "not_vulnerable" => "secure",
+                _ => "info",
+            }
+            .into(),
+            summary: client_renego_probe.detail.clone(),
             description: "Evaluates exposure to client-initiated TLS renegotiation DoS (CVE-2011-1473). TLS 1.3 removes renegotiation entirely.".into(),
             cve: "CVE-2011-1473".into(),
             cwe: "CWE-310".into(),
-            evidence: vec![if tls13_only {
-                "TLS 1.3 only; renegotiation removed in RFC 8446".into()
+            evidence: if client_renego_probe.evidence.is_empty() {
+                vec![client_renego_probe.detail.clone()]
             } else {
-                "TLS <= 1.2 offered; active post-handshake renegotiation probe not performed".into()
-            }],
-            method: "protocol_indicator".into(),
+                client_renego_probe.evidence.clone()
+            },
+            method: "active_probe".into(),
             scope: String::new(),
-            probe_outcome: String::new(),
+            probe_outcome: client_renego_probe.outcome.clone(),
             probe_error: None,
         },
         TlsVulnItem {

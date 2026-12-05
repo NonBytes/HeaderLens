@@ -1411,3 +1411,25 @@ fn pq_signature_verification_rejects_tampering_and_mismatched_schemes() {
     assert!(verify_pq_signature(0x0999, PQ_MSG, first.1, first.2).is_err());
 }
 
+
+/// Key schedule vector computed independently with Python's hmac/hashlib from a live
+/// cloudflare.com TLS 1.2 handshake. Guards the P_hash label handling used by the
+/// client-initiated renegotiation probe.
+fn from_hex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn tls12_key_block_matches_independent_reference() {
+    let cr = from_hex("49438ae97e8807aeafd6d95492b4580e213fa64025b3acca0eef57b64ab2e0f8");
+    let sr = from_hex("6b147b1bd12131a31206165cd65648eed1daf302bd1bdfe5444f574e47524401");
+    let master = from_hex(
+        "d2ce6d5750b9eaa3bde35ab2a82efb9b124afea595b1af99d8e94075ada01cce7f17073c49c4cb3313df8511f85eaea2",
+    );
+    let (key, iv) = tls12_traffic_keys(&master, &cr, &sr, 16, 4, false);
+    assert_eq!(key, from_hex("26cc6f57f68872b5288e7414470cea26"));
+    assert_eq!(iv, from_hex("f30f1999"));
+}
