@@ -4498,13 +4498,13 @@ function openHeaderModal({ kind, name, value, extra }) {
     const tokCls = passed ? 'tok-strict' : sev === 'critical' ? 'tok-danger' : 'tok-risk';
     bodyEl.innerHTML = `
       <div class="inspector-overview">
-        <div class="inspector-overview-label">รายละเอียดตาม Security Best Practice / VA Finding</div>
+        <div class="inspector-overview-label">Security Best Practice / VA Finding details</div>
         <div class="inspector-overview-text">${esc(bp.description || value)}</div>
         ${bp.remediation ? `<div class="inspector-rec-box"><div class="inspector-rec-title">Recommended Remediation</div>${esc(bp.remediation)}</div>` : ''}
       </div>
       ${renderBreakdownCards([{
         label: value,
-        desc: evList.length ? 'รายการที่ตรวจพบบน Server:' : 'ผลการตรวจสอบ:',
+        desc: evList.length ? 'Observed on the server:' : 'Result:',
         status: passed ? 'secure' : sev === 'critical' ? 'critical' : 'warning',
         tokens: (evList.length ? evList : [value]).map(item => ({ token: item, cls: tokCls, note: '' })),
       }])}`;

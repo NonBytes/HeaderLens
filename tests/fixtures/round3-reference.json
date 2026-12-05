@@ -2070,7 +2070,7 @@
           "TLSv1.0",
           "TLSv1.1"
         ],
-        "description": "Server ยังคงสนับสนุน protocol ต่ำกว่า TLS 1.2 ทั้งนี้ TLSv1.0 ถูกประกาศให้เลิกใช้งานโดย PCI-DSS ตั้งแต่เดือนมิถุนายน 2018 และ TLSv1.1 ถูกเลิกใช้ใน web browser ส่วนใหญ่ตั้งแต่ปี 2020 (RFC 8996)",
+        "description": "The server still accepts protocol versions below TLS 1.2. TLSv1.0 was withdrawn by PCI-DSS in June 2018 and TLSv1.1 was removed from major web browsers in 2020 (RFC 8996).",
         "remediation": "Disable SSLv2, SSLv3, TLSv1.0, and TLSv1.1; allow only TLSv1.2 and TLSv1.3."
       },
       {
@@ -2082,7 +2082,7 @@
         "evidence": [
           "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
         ],
-        "description": "Server มีการสนับสนุน algorithm ที่ไม่มีความแข็งแรง (เช่น NULL, EXPORT, Anonymous DH, DES, 3DES, RC4)",
+        "description": "The server supports weak algorithms such as NULL, EXPORT, Anonymous DH, DES, 3DES and RC4.",
         "remediation": "Disable weak ciphers (!aNULL !eNULL !EXPORT !DES !3DES !RC4 !MD5); restrict to AES-GCM and ChaCha20-Poly1305."
       },
       {
@@ -2106,7 +2106,7 @@
           "TLS_RSA_WITH_AES_256_CBC_SHA256",
           "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
         ],
-        "description": "Server มีการสนับสนุน block cipher mode of operation ที่ไม่ปลอดภัย คือ CBC ซึ่งเสี่ยงต่อการโจมตีแบบ Padding Oracle (เช่น LUCKY13, POODLE, Zombie POODLE)",
+        "description": "The server supports the insecure CBC block cipher mode, which is exposed to padding-oracle attacks such as LUCKY13, POODLE and Zombie POODLE.",
         "remediation": "Prefer or enforce AEAD cipher suites (AES-128-GCM, AES-256-GCM, CHACHA20-POLY1305) and disable *_CBC_* suites."
       },
       {
@@ -2124,7 +2124,7 @@
           "TLS_RSA_WITH_AES_256_CBC_SHA",
           "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
         ],
-        "description": "Server มีการสนับสนุน Message Authentication Code (MAC) algorithm ที่ไม่ปลอดภัย คือ SHA1 (หรือ MD5) ในชุด Cipher Suite (*_SHA / *_MD5)",
+        "description": "The server supports weak Message Authentication Code (MAC) algorithms such as SHA-1 (or MD5) in its cipher suites (*_SHA / *_MD5).",
         "remediation": "Disable legacy *_SHA and *_MD5 MAC cipher suites; use AEAD cipher suites instead."
       },
       {
@@ -2134,7 +2134,7 @@
         "severity": "secure",
         "finding": "Compliant — DHE disabled (ECDHE / TLS 1.3 used)",
         "evidence": [],
-        "description": "Server มีการใช้งาน Diffie-Hellman key exchange algorithm ที่ใช้งานจำนวนเฉพาะ (DH prime) ที่มีขนาดน้อยกว่า 2048-bits ซึ่งเสี่ยงต่อ Logjam (CVE-2015-4000)",
+        "description": "The server uses Diffie-Hellman key exchange with a DH prime smaller than 2048 bits, which is exposed to Logjam (CVE-2015-4000).",
         "remediation": "Generate dhparam >= 2048-bit (or 3072-bit) or disable DHE in favor of ECDHE (X25519 / secp256r1)."
       },
       {
@@ -2146,7 +2146,7 @@
         "evidence": [
           "Issuer: WE1"
         ],
-        "description": "Server มีการใช้งาน Self-Signed certificate หรือ certificate ที่ถูกรับรองโดย Certificate Authority (CA) ที่ไม่น่าเชื่อถือ",
+        "description": "The server presents a self-signed certificate, or one issued by an untrusted Certificate Authority (CA).",
         "remediation": "Install a certificate issued by a publicly trusted Certificate Authority (or enterprise Root CA properly deployed)."
       },
       {
@@ -2160,7 +2160,7 @@
           "[1] WE1",
           "[2] GTS Root R4"
         ],
-        "description": "Server มีการติดตั้ง certificate ไม่ครบตาม Chain of Trust (เช่น ไม่ได้แนบ Intermediate CA มาพร้อมกับ Leaf certificate)",
+        "description": "The server does not send the complete chain of trust, for example when the intermediate CA is missing from the leaf bundle.",
         "remediation": "Configure the server with the full certificate bundle (fullchain.pem = leaf + intermediate CA certificates)."
       },
       {
@@ -2172,7 +2172,7 @@
         "evidence": [
           "2026-11-03 22:47 UTC -> 2027-02-01 23:47 UTC (90 days)"
         ],
-        "description": "Server มีการใช้งาน certificate ที่มีกำหนดระยะเวลาหมดอายุยาวนานเกิน 398 วัน ซึ่งไม่เป็นไปตามข้อกำหนดของ Apple/Mozilla/Chrome (CA/B Forum Ballot SC31)",
+        "description": "The certificate is valid for longer than 398 days, which Apple, Mozilla and Chrome no longer accept (CA/B Forum Ballot SC31).",
         "remediation": "Reissue the TLS certificate with a validity period of 398 days or less (recommended 90 days with automated renewal)."
       },
       {
@@ -2190,7 +2190,7 @@
           "TLS_RSA_WITH_AES_256_CBC_SHA256",
           "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
         ],
-        "description": "Server มีการสนับสนุน Key Exchange Algorithm ที่ไม่รองรับ Perfect Forward Secrecy (PFS) คือ RSA (TLS_RSA_WITH_*) หาก Private Key รั่วไหล ผู้โจมตีจะถอดรหัสทราฟฟิกย้อนหลังได้",
+        "description": "The server supports RSA key exchange (TLS_RSA_WITH_*), which provides no Perfect Forward Secrecy (PFS): if the private key leaks, past traffic can be decrypted.",
         "remediation": "Disable static kRSA cipher suites (TLS_RSA_WITH_*); allow only ECDHE (and TLS 1.3 ephemeral key shares)."
       },
       {
@@ -2202,7 +2202,7 @@
         "evidence": [
           "NotAfter: 2027-02-01 23:47 UTC"
         ],
-        "description": "Server มีการใช้งาน certificate ที่หมดอายุแล้ว (หรือยังไม่ถึงวันเริ่มใช้งาน)",
+        "description": "The server's certificate has expired, or is not yet valid.",
         "remediation": "Renew the expired X.509 certificate immediately and automate renewal prior to expiration."
       },
       {
@@ -2218,7 +2218,7 @@
           "*.secondary.cloudflare.com",
           "secondary.cloudflare.com"
         ],
-        "description": "Server มีการใช้งาน certificate ที่มี subjectAltName (SAN) ไม่ตรงกับ Fully Qualified Domain Name (FQDN) ของเครื่อง server",
+        "description": "The certificate's subjectAltName (SAN) does not match the server's fully qualified domain name (FQDN).",
         "remediation": "Issue a certificate whose X.509 subjectAltName (SAN) extension includes the exact server FQDN."
       }
     ],

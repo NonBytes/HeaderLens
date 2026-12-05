@@ -8157,7 +8157,7 @@ async fn scan_tls_inner(
             title: "HSTS Header (Strict-Transport-Security)".into(),
             passed: hsts_ok,
             severity: if !hsts_info.checked { "info".into() } else if hsts_ok { if hsts_info.max_age.unwrap_or(0) >= 15_552_000 { "secure".into() } else { "warning".into() } } else { "warning".into() },
-            finding: if !hsts_info.checked { "Not applicable (no HTTP response on port)".into() } else if hsts_ok { format!("Present ({})", hsts_info.value) } else { "Missing HSTS Header — Server ไม่มีการใช้งาน Strict-Transport-Security".into() },
+            finding: if !hsts_info.checked { "Not applicable (no HTTP response on port)".into() } else if hsts_ok { format!("Present ({})", hsts_info.value) } else { "Missing HSTS Header — Strict-Transport-Security is not sent".into() },
             evidence: if hsts_info.present { vec![hsts_info.value.clone()] } else { vec![format!("HTTP {}", hsts_info.status_code)] },
             description: "HTTP Strict Transport Security (HSTS) header enforces HTTPS-only communication between clients and the server (RFC 6797).".into(),
             remediation: "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload".into(),
@@ -8169,7 +8169,7 @@ async fn scan_tls_inner(
             severity: if sslv2_ok || sslv3_ok { "critical".into() } else if !deprecated_protos.is_empty() { "warning".into() } else { "secure".into() },
             finding: if deprecated_protos.is_empty() { "Compliant — Only TLS 1.2 / TLS 1.3 supported".into() } else { format!("Deprecated Protocols Enabled: {}", deprecated_protos.join(", ")) },
             evidence: deprecated_protos.clone(),
-            description: "Server ยังคงสนับสนุน protocol ต่ำกว่า TLS 1.2 ทั้งนี้ TLSv1.0 ถูกประกาศให้เลิกใช้งานโดย PCI-DSS ตั้งแต่เดือนมิถุนายน 2018 และ TLSv1.1 ถูกเลิกใช้ใน web browser ส่วนใหญ่ตั้งแต่ปี 2020 (RFC 8996)".into(),
+            description: "The server still accepts protocol versions below TLS 1.2. TLSv1.0 was withdrawn by PCI-DSS in June 2018 and TLSv1.1 was removed from major web browsers in 2020 (RFC 8996).".into(),
             remediation: "Disable SSLv2, SSLv3, TLSv1.0, and TLSv1.1; allow only TLSv1.2 and TLSv1.3.".into(),
         },
         TlsBestPracticeItem {
@@ -8179,7 +8179,7 @@ async fn scan_tls_inner(
             severity: if null_export_accepted || rc4_accepted { "critical".into() } else if !weak_enc_names.is_empty() { "warning".into() } else { "secure".into() },
             finding: if weak_enc_names.is_empty() { "Compliant — No weak encryption algorithms (RC4/3DES/DES/NULL/Export)".into() } else { format!("Weak Cipher Suite(s) Supported ({}): {}", weak_enc_names.len(), weak_enc_names.join(", ")) },
             evidence: weak_enc_names.clone(),
-            description: "Server มีการสนับสนุน algorithm ที่ไม่มีความแข็งแรง (เช่น NULL, EXPORT, Anonymous DH, DES, 3DES, RC4)".into(),
+            description: "The server supports weak algorithms such as NULL, EXPORT, Anonymous DH, DES, 3DES and RC4.".into(),
             remediation: "Disable weak ciphers (!aNULL !eNULL !EXPORT !DES !3DES !RC4 !MD5); restrict to AES-GCM and ChaCha20-Poly1305.".into(),
         },
         TlsBestPracticeItem {
@@ -8189,7 +8189,7 @@ async fn scan_tls_inner(
             severity: if cbc_names.is_empty() { "secure".into() } else { "warning".into() },
             finding: if cbc_names.is_empty() { "Compliant — CBC block cipher suites disabled (AEAD only)".into() } else { format!("CBC Cipher Suite(s) Supported ({})", cbc_names.len()) },
             evidence: cbc_names.clone(),
-            description: "Server มีการสนับสนุน block cipher mode of operation ที่ไม่ปลอดภัย คือ CBC ซึ่งเสี่ยงต่อการโจมตีแบบ Padding Oracle (เช่น LUCKY13, POODLE, Zombie POODLE)".into(),
+            description: "The server supports the insecure CBC block cipher mode, which is exposed to padding-oracle attacks such as LUCKY13, POODLE and Zombie POODLE.".into(),
             remediation: "Prefer or enforce AEAD cipher suites (AES-128-GCM, AES-256-GCM, CHACHA20-POLY1305) and disable *_CBC_* suites.".into(),
         },
         TlsBestPracticeItem {
@@ -8199,7 +8199,7 @@ async fn scan_tls_inner(
             severity: if sha1_mac_names.is_empty() { "secure".into() } else { "warning".into() },
             finding: if sha1_mac_names.is_empty() { "Compliant — No SHA-1 / MD5 MAC cipher suites supported".into() } else { format!("SHA-1 / MD5 MAC Suite(s) Supported ({})", sha1_mac_names.len()) },
             evidence: sha1_mac_names.clone(),
-            description: "Server มีการสนับสนุน Message Authentication Code (MAC) algorithm ที่ไม่ปลอดภัย คือ SHA1 (หรือ MD5) ในชุด Cipher Suite (*_SHA / *_MD5)".into(),
+            description: "The server supports weak Message Authentication Code (MAC) algorithms such as SHA-1 (or MD5) in its cipher suites (*_SHA / *_MD5).".into(),
             remediation: "Disable legacy *_SHA and *_MD5 MAC cipher suites; use AEAD cipher suites instead.".into(),
         },
         TlsBestPracticeItem {
@@ -8213,7 +8213,7 @@ async fn scan_tls_inner(
                 None => "Compliant — DHE disabled (ECDHE / TLS 1.3 used)".into(),
             },
             evidence: dhe_info.iter().map(|(c, b)| format!("{} ({}-bit)", c, b)).collect(),
-            description: "Server มีการใช้งาน Diffie-Hellman key exchange algorithm ที่ใช้งานจำนวนเฉพาะ (DH prime) ที่มีขนาดน้อยกว่า 2048-bits ซึ่งเสี่ยงต่อ Logjam (CVE-2015-4000)".into(),
+            description: "The server uses Diffie-Hellman key exchange with a DH prime smaller than 2048 bits, which is exposed to Logjam (CVE-2015-4000).".into(),
             remediation: "Generate dhparam >= 2048-bit (or 3072-bit) or disable DHE in favor of ECDHE (X25519 / secp256r1).".into(),
         },
         TlsBestPracticeItem {
@@ -8228,7 +8228,7 @@ async fn scan_tls_inner(
                 None => "No certificate presented".into(),
             },
             evidence: cert_detail.iter().map(|c| format!("Issuer: {}", c.issuer)).collect(),
-            description: "Server มีการใช้งาน Self-Signed certificate หรือ certificate ที่ถูกรับรองโดย Certificate Authority (CA) ที่ไม่น่าเชื่อถือ".into(),
+            description: "The server presents a self-signed certificate, or one issued by an untrusted Certificate Authority (CA).".into(),
             remediation: "Install a certificate issued by a publicly trusted Certificate Authority (or enterprise Root CA properly deployed).".into(),
         },
         TlsBestPracticeItem {
@@ -8242,7 +8242,7 @@ async fn scan_tls_inner(
                 None => "No certificate chain presented".into(),
             },
             evidence: cert_chain.iter().map(|e| format!("[{}] {}", e.index, e.subject)).collect(),
-            description: "Server มีการติดตั้ง certificate ไม่ครบตาม Chain of Trust (เช่น ไม่ได้แนบ Intermediate CA มาพร้อมกับ Leaf certificate)".into(),
+            description: "The server does not send the complete chain of trust, for example when the intermediate CA is missing from the leaf bundle.".into(),
             remediation: "Configure the server with the full certificate bundle (fullchain.pem = leaf + intermediate CA certificates).".into(),
         },
         TlsBestPracticeItem {
@@ -8256,7 +8256,7 @@ async fn scan_tls_inner(
                 None => "No certificate presented".into(),
             },
             evidence: cert_detail.iter().map(|c| format!("{} -> {} ({} days)", c.not_before, c.not_after, c.validity_days)).collect(),
-            description: "Server มีการใช้งาน certificate ที่มีกำหนดระยะเวลาหมดอายุยาวนานเกิน 398 วัน ซึ่งไม่เป็นไปตามข้อกำหนดของ Apple/Mozilla/Chrome (CA/B Forum Ballot SC31)".into(),
+            description: "The certificate is valid for longer than 398 days, which Apple, Mozilla and Chrome no longer accept (CA/B Forum Ballot SC31).".into(),
             remediation: "Reissue the TLS certificate with a validity period of 398 days or less (recommended 90 days with automated renewal).".into(),
         },
         TlsBestPracticeItem {
@@ -8266,7 +8266,7 @@ async fn scan_tls_inner(
             severity: if !has_fs { "critical".into() } else if !static_rsa_names.is_empty() { "warning".into() } else { "secure".into() },
             finding: if static_rsa_names.is_empty() && has_fs { "Compliant — Static RSA key exchange disabled (PFS enforced)".into() } else { format!("Static RSA Key Exchange Supported ({} suite{})", static_rsa_names.len(), if static_rsa_names.len() == 1 { "" } else { "s" }) },
             evidence: static_rsa_names.clone(),
-            description: "Server มีการสนับสนุน Key Exchange Algorithm ที่ไม่รองรับ Perfect Forward Secrecy (PFS) คือ RSA (TLS_RSA_WITH_*) หาก Private Key รั่วไหล ผู้โจมตีจะถอดรหัสทราฟฟิกย้อนหลังได้".into(),
+            description: "The server supports RSA key exchange (TLS_RSA_WITH_*), which provides no Perfect Forward Secrecy (PFS): if the private key leaks, past traffic can be decrypted.".into(),
             remediation: "Disable static kRSA cipher suites (TLS_RSA_WITH_*); allow only ECDHE (and TLS 1.3 ephemeral key shares).".into(),
         },
         TlsBestPracticeItem {
@@ -8281,7 +8281,7 @@ async fn scan_tls_inner(
                 None => "No certificate presented".into(),
             },
             evidence: cert_detail.iter().map(|c| format!("NotAfter: {}", c.not_after)).collect(),
-            description: "Server มีการใช้งาน certificate ที่หมดอายุแล้ว (หรือยังไม่ถึงวันเริ่มใช้งาน)".into(),
+            description: "The server's certificate has expired, or is not yet valid.".into(),
             remediation: "Renew the expired X.509 certificate immediately and automate renewal prior to expiration.".into(),
         },
         TlsBestPracticeItem {
@@ -8296,7 +8296,7 @@ async fn scan_tls_inner(
                 None => "No certificate presented".into(),
             },
             evidence: cert_detail.iter().flat_map(|c| c.sans.iter().take(12).cloned()).collect(),
-            description: "Server มีการใช้งาน certificate ที่มี subjectAltName (SAN) ไม่ตรงกับ Fully Qualified Domain Name (FQDN) ของเครื่อง server".into(),
+            description: "The certificate's subjectAltName (SAN) does not match the server's fully qualified domain name (FQDN).".into(),
             remediation: "Issue a certificate whose X.509 subjectAltName (SAN) extension includes the exact server FQDN.".into(),
         },
     ];
