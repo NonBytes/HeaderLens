@@ -3399,11 +3399,12 @@ function renderTlsResult(res) {
         <div class="item-head">
           <span class="item-title">
             <span class="item-icon ${iconCls}">${iconSvg}</span>
-            <span class="result-label">${esc(sim.client)}</span>${sim.comparison_status ? `<span class="csp-mini-chip" title="${esc(sim.comparison_reason || '')}">${esc(sim.comparison_status)}</span>` : ''}
+            <span class="result-label">${esc(sim.client)}</span>
           </span>
           <span class="csp-inspect-chip">${ICONS.search} Inspect</span>
         </div>
         <div class="result-value csp-summary-chips">
+          ${sim.comparison_status ? `<span class="csp-mini-chip client-sim-status" title="${esc(sim.comparison_reason || '')}">${esc(sim.comparison_status)}</span>` : ''}
           ${isMatch
             ? `<span class="csp-mini-chip ${protoChipCls}">${esc(protocol)}</span>
                <span class="csp-mini-chip">${esc(opensslCipher || cipher)}</span>

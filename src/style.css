@@ -1745,6 +1745,7 @@ input[type="checkbox"] {
   color: var(--text-muted);
 }
 .file-select-wrap { position: relative; }
+.client-sim-status { white-space: nowrap; flex-shrink: 0; }
 .tls-starttls-wrap { flex: 0 0 auto; min-width: 190px; }
 .tls-pqc-wrap { flex: 0 0 auto; min-width: 210px; }
 .batch-pqc-wrap { flex: 0 0 auto; min-width: 185px; }
