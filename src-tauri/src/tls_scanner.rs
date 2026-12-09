@@ -11200,9 +11200,16 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
         res.score, res.grade
     ));
     md.push_str(&format!(
-        "**Negotiated:** `{}` · `{}` · ALPN `{}`\n\n",
+        "**Negotiated:** `{}` · `{}` · ALPN `{}`",
         res.negotiated_protocol, res.negotiated_cipher, res.alpn
     ));
+    if let Some(ref kx) = res.negotiated_kx_group {
+        md.push_str(&format!(" · KX `{}`", kx));
+    }
+    if let Some(ref st) = res.starttls_protocol {
+        md.push_str(&format!(" · STARTTLS `{}`", st));
+    }
+    md.push_str("\n\n");
 
     if let Some(ref r) = res.rating {
         md.push_str(&format!("## Rating Breakdown ({})\n\n", r.spec));
@@ -11309,8 +11316,24 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
         ));
     }
 
-    if let Some(ref c) = res.certificate {
-        md.push_str("\n## Leaf Certificate\n\n");
+    let certs: Vec<&TlsCertDetail> = if !res.certificates.is_empty() {
+        res.certificates.iter().collect()
+    } else {
+        res.certificate.iter().collect()
+    };
+    let chains: Vec<&[TlsChainEntry]> = if !res.cert_chains.is_empty() {
+        res.cert_chains.iter().map(|ch| ch.as_slice()).collect()
+    } else if !res.cert_chain.is_empty() {
+        vec![res.cert_chain.as_slice()]
+    } else {
+        Vec::new()
+    };
+    for (idx, c) in certs.iter().enumerate() {
+        if certs.len() > 1 {
+            md.push_str(&format!("\n## Leaf Certificate #{}\n\n", idx + 1));
+        } else {
+            md.push_str("\n## Leaf Certificate\n\n");
+        }
         md.push_str(&format!("- **Common Name:** `{}`\n", c.common_name));
         if !c.common_name_wo_sni.is_empty() {
             md.push_str(&format!(
@@ -11377,6 +11400,27 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
             ));
         }
     }
+    for (idx, chain) in chains.iter().enumerate() {
+        if chains.len() > 1 {
+            md.push_str(&format!("\n### Certificate Chain #{}\n\n", idx + 1));
+        } else {
+            md.push_str("\n### Certificate Chain\n\n");
+        }
+        md.push_str("| # | Role | Subject | Issuer | Key | Sig Alg | Valid Until | SHA-256 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n");
+        for entry in *chain {
+            md.push_str(&format!(
+                "| {} | {} | `{}` | `{}` | {} | {} | {} | `{}` |\n",
+                entry.index,
+                entry.role,
+                entry.subject,
+                entry.issuer,
+                entry.key_info,
+                entry.sig_alg,
+                entry.valid_until,
+                entry.sha256_fingerprint
+            ));
+        }
+    }
 
     if !res.http_summary.is_empty() {
         md.push_str("\n## HTTP & HSTS Metadata\n\n");
@@ -11420,6 +11464,9 @@ pub fn generate_tls_markdown_report(res: &TlsScanResult) -> String {
             v.scope,
             v.probe_error.as_deref().unwrap_or("none")
         ));
+        if !v.evidence.is_empty() {
+            md.push_str(&format!("  Evidence: `{}`\n", v.evidence.join(" | ")));
+        }
     }
 
     if !res.client_simulations.is_empty() {

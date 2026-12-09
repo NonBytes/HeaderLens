@@ -2057,17 +2057,35 @@ function renderHistoryList(history) {
         versionsHTML = `<div class="history-versions"><span class="versions-label">Scanned ${esc(formatDate(currentEntry.timestamp))}</span></div>`;
       }
 
+      const isImportedTestssl = (entry) => entry?.result?.source === 'testssl.sh';
+      const syncHistoryExportButtons = () => {
+        const imported = isImportedTestssl(currentEntry);
+        const htmlBtn = detail.querySelector('.hist-export-html-btn');
+        const sarifBtn = detail.querySelector('.hist-export-sarif-btn');
+        if (htmlBtn) {
+          htmlBtn.disabled = imported;
+          htmlBtn.title = imported ? 'HTML export is available for native HeaderLens scans' : '';
+        }
+        if (sarifBtn) {
+          sarifBtn.disabled = imported;
+          sarifBtn.title = imported ? 'SARIF export is available for native HeaderLens scans' : '';
+        }
+      };
+
       detail.innerHTML = `
         <div class="history-detail-bar">
           ${versionsHTML}
           <div class="export-btns">
             <button class="btn-small hist-export-json-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export JSON</button>
             <button class="btn-small hist-export-md-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export Markdown</button>
+            <button class="btn-small hist-export-html-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export HTML</button>
+            <button class="btn-small hist-export-sarif-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></svg>Export SARIF</button>
           </div>
         </div>
         <div class="history-detail-content">${renderHistoryResult(currentEntry)}</div>`;
 
       group.insertAdjacentElement('afterend', detail);
+      syncHistoryExportButtons();
 
       detail.querySelectorAll('.version-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -2078,20 +2096,37 @@ function renderHistoryList(history) {
           detail.querySelectorAll('.version-btn').forEach(b => b.classList.remove('version-active'));
           btn.classList.add('version-active');
           detail.querySelector('.history-detail-content').innerHTML = renderHistoryResult(vEntry);
+          syncHistoryExportButtons();
         });
       });
 
       detail.querySelector('.hist-export-json-btn').addEventListener('click', async () => {
         try {
-          const report = currentEntry.result.source === 'testssl.sh' ? JSON.stringify(currentEntry.result, null, 2) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'json' });
+          const report = isImportedTestssl(currentEntry) ? JSON.stringify(currentEntry.result, null, 2) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'json' });
           await downloadText(report, 'headerlens-history-report.json', 'application/json');
         } catch (err) { console.error(err); }
       });
 
       detail.querySelector('.hist-export-md-btn').addEventListener('click', async () => {
         try {
-          const report = currentEntry.result.source === 'testssl.sh' ? importedTestsslMarkdown(currentEntry.result) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'markdown' });
+          const report = isImportedTestssl(currentEntry) ? importedTestsslMarkdown(currentEntry.result) : await invoke(isTlsHistory(currentEntry) ? 'export_tls_report' : 'export_report', { result: currentEntry.result, format: 'markdown' });
           await downloadText(report, 'headerlens-history-report.md', 'text/markdown');
+        } catch (err) { console.error(err); }
+      });
+
+      detail.querySelector('.hist-export-html-btn').addEventListener('click', async () => {
+        if (isImportedTestssl(currentEntry)) return;
+        try {
+          const isTls = isTlsHistory(currentEntry);
+          await exportFormattedReport('html', isTls ? null : currentEntry.result, isTls ? currentEntry.result : null, 'headerlens-history-report');
+        } catch (err) { console.error(err); }
+      });
+
+      detail.querySelector('.hist-export-sarif-btn').addEventListener('click', async () => {
+        if (isImportedTestssl(currentEntry)) return;
+        try {
+          const isTls = isTlsHistory(currentEntry);
+          await exportFormattedReport('sarif', isTls ? null : currentEntry.result, isTls ? currentEntry.result : null, 'headerlens-history-report');
         } catch (err) { console.error(err); }
       });
 

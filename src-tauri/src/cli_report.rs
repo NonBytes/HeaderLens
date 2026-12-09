@@ -244,23 +244,25 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
     let mut body = String::new();
 
     // Executive Summary
-    body.push_str(
-        "<section class=\"card\">\n<h2>Executive Summary</h2>\n<div class=\"summary-grid\">\n",
-    );
+    body.push_str("<section class=\"card exec-card\">\n<div class=\"section-head\"><h2>Executive Summary</h2><span class=\"section-kicker\">Security Posture Overview</span></div>\n");
     body.push_str(&format!(
-        "<div class=\"metric\"><div class=\"metric-label\">Target</div><div class=\"metric-value mono\">{}</div></div>\n",
+        "<div class=\"target-bar\"><span class=\"target-pill\">Target</span><span class=\"target-url mono\">{}</span></div>\n",
         html_escape(target_label)
     ));
+    body.push_str("<div class=\"exec-hero\">\n");
     body.push_str(&format!(
-        "<div class=\"metric\"><div class=\"metric-label\">Score</div><div class=\"metric-value\">{}/100</div></div>\n",
-        score
+        "<div class=\"score-crest\">\
+            <div class=\"grade-orb {grade_class}\">{}</div>\
+            <div class=\"score-meta\">\
+                <div class=\"metric-label\">Security Score</div>\
+                <div class=\"score-big\">{}<span class=\"score-denom\">/100</span></div>\
+            </div>\
+        </div>\n",
+        html_escape(&grade),
+        score,
+        grade_class = grade_class
     ));
-    body.push_str(&format!(
-        "<div class=\"metric\"><div class=\"metric-label\">Grade</div><div class=\"metric-value\"><span class=\"badge {}\">{}</span></div></div>\n",
-        grade_class,
-        html_escape(&grade)
-    ));
-
+    body.push_str("<div class=\"kpi-strip\">\n");
     if let Some(t) = tls {
         body.push_str(&format!(
             "<div class=\"metric\"><div class=\"metric-label\">TLS Protocol</div><div class=\"metric-value\">{}</div></div>\n",
@@ -272,14 +274,26 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
                 html_escape(kx)
             ));
         }
+        if !t.negotiated_cipher.is_empty() {
+            body.push_str(&format!(
+                "<div class=\"metric\"><div class=\"metric-label\">Negotiated Cipher</div><div class=\"metric-value mono kpi-sm\">{}</div></div>\n",
+                html_escape(&t.negotiated_cipher)
+            ));
+        }
     } else if let Some(h) = http {
         body.push_str(&format!(
             "<div class=\"metric\"><div class=\"metric-label\">HTTP Status</div><div class=\"metric-value\">{} ({})</div></div>\n",
             h.status_code,
             html_escape(&h.http_version)
         ));
+        if let Some(ip) = &h.peer_ip {
+            body.push_str(&format!(
+                "<div class=\"metric\"><div class=\"metric-label\">Peer IP</div><div class=\"metric-value mono\">{}</div></div>\n",
+                html_escape(ip)
+            ));
+        }
     }
-    body.push_str("</div>\n");
+    body.push_str("</div>\n</div>\n");
 
     if let Some(t) = tls {
         if let Some(err) = &t.error {
@@ -289,23 +303,22 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
             ));
         }
         if let Some(rating) = &t.rating {
-            body.push_str("<table><thead><tr><th>Rating Component</th><th>Raw Score</th><th>Weighted</th></tr></thead><tbody>\n");
-            body.push_str(&format!(
-                "<tr><td>Protocol Support</td><td>{}</td><td>{}</td></tr>\n",
-                rating.protocol_score, rating.protocol_weighted
-            ));
-            body.push_str(&format!(
-                "<tr><td>Key Exchange</td><td>{}</td><td>{}</td></tr>\n",
-                rating.key_exchange_score, rating.key_exchange_weighted
-            ));
-            body.push_str(&format!(
-                "<tr><td>Cipher Strength</td><td>{}</td><td>{}</td></tr>\n",
-                rating.cipher_strength_score, rating.cipher_strength_weighted
-            ));
+            body.push_str("<table class=\"rating-table\"><thead><tr><th>Rating Component</th><th>Raw Score</th><th class=\"num\">Weighted</th></tr></thead><tbody>\n");
+            for (label, raw, weighted) in [
+                ("Protocol Support", rating.protocol_score, rating.protocol_weighted),
+                ("Key Exchange", rating.key_exchange_score, rating.key_exchange_weighted),
+                ("Cipher Strength", rating.cipher_strength_score, rating.cipher_strength_weighted),
+            ] {
+                let pct = raw.min(100);
+                body.push_str(&format!(
+                    "<tr><td>{}</td><td><div class=\"score-bar-wrap\"><div class=\"score-bar\"><span style=\"width:{}%\"></span></div><span class=\"score-num\">{}</span></div></td><td class=\"num\">{}</td></tr>\n",
+                    label, pct, raw, weighted
+                ));
+            }
             body.push_str("</tbody></table>\n");
             if !rating.grade_cap_reason.is_empty() {
                 body.push_str(&format!(
-                    "<p class=\"muted\">Grade Cap Reason: {}</p>\n",
+                    "<p class=\"muted cap-note\">Grade Cap Reason: {}</p>\n",
                     html_escape(&rating.grade_cap_reason)
                 ));
             }
@@ -337,10 +350,25 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         body.push_str(&render_kv_row("Final URL", &h.final_url));
         body.push_str(&render_kv_row("Status Code", &h.status_code.to_string()));
         body.push_str(&render_kv_row("HTTP Version", &h.http_version));
+        if let Some(ip) = &h.peer_ip {
+            body.push_str(&render_kv_row("Peer IP", ip));
+        }
+        if h.followed_redirects || !h.redirect_chain.is_empty() {
+            body.push_str(&render_kv_row(
+                "Followed Redirects",
+                if h.followed_redirects { "Yes" } else { "No" },
+            ));
+        }
+        if !h.redirect_chain.is_empty() {
+            body.push_str(&render_kv_row(
+                "Redirect Chain",
+                &h.redirect_chain.join(" -> "),
+            ));
+        }
         body.push_str("</tbody></table>\n");
 
         if !h.present_headers.is_empty() {
-            body.push_str("<h3>Present Security Headers</h3>\n<table><thead><tr><th>Header</th><th>Value</th><th>Description</th></tr></thead><tbody>\n");
+            body.push_str("<h3>Present Security Headers</h3>\n<table class=\"tbl-fixed tbl-present\"><thead><tr><th>Header</th><th>Value</th><th>Description</th></tr></thead><tbody>\n");
             for item in &h.present_headers {
                 body.push_str(&format!(
                     "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{}</td></tr>\n",
@@ -353,7 +381,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         }
 
         if !h.missing_headers.is_empty() {
-            body.push_str("<h3>Missing Security Headers</h3>\n<table><thead><tr><th>Header</th><th>Status</th><th>Recommendation</th></tr></thead><tbody>\n");
+            body.push_str("<h3>Missing Security Headers</h3>\n<table class=\"tbl-fixed tbl-missing\"><thead><tr><th>Header</th><th>Status</th><th>Recommendation</th></tr></thead><tbody>\n");
             for item in &h.missing_headers {
                 body.push_str(&format!(
                     "<tr><td class=\"mono\">{}</td><td>{}</td><td>{}</td></tr>\n",
@@ -366,7 +394,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         }
 
         if !h.warnings.is_empty() {
-            body.push_str("<h3>HTTP Warnings</h3>\n<table><thead><tr><th>Severity</th><th>Header</th><th>Message</th></tr></thead><tbody>\n");
+            body.push_str("<h3>HTTP Warnings</h3>\n<table class=\"tbl-fixed tbl-warn\"><thead><tr><th>Severity</th><th>Header</th><th>Message</th></tr></thead><tbody>\n");
             for w in &h.warnings {
                 body.push_str(&format!(
                     "<tr><td>{}</td><td class=\"mono\">{}</td><td>{}</td></tr>\n",
@@ -379,7 +407,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         }
 
         if !h.cookie_warnings.is_empty() {
-            body.push_str("<h3>Cookie Security Warnings</h3>\n<table><thead><tr><th>Cookie</th><th>Missing Flags</th></tr></thead><tbody>\n");
+            body.push_str("<h3>Cookie Security Warnings</h3>\n<table class=\"tbl-fixed tbl-kv2\"><thead><tr><th>Cookie</th><th>Missing Flags</th></tr></thead><tbody>\n");
             for c in &h.cookie_warnings {
                 body.push_str(&format!(
                     "<tr><td class=\"mono\">{}</td><td>{}</td></tr>\n",
@@ -390,8 +418,33 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
             body.push_str("</tbody></table>\n");
         }
 
+        if !h.transport_security.is_empty() {
+            body.push_str("<h3>Transport Security</h3>\n<table class=\"check-table\"><thead><tr><th>Check</th><th>Value</th><th>Status</th></tr></thead><tbody>\n");
+            for ts in &h.transport_security {
+                body.push_str(&format!(
+                    "<tr><td>{}</td><td class=\"mono\">{}</td><td>{}</td></tr>\n",
+                    html_escape(&ts.label),
+                    html_escape(&ts.value),
+                    render_badge(&ts.status, &ts.status)
+                ));
+            }
+            body.push_str("</tbody></table>\n");
+        }
+
+        if !h.cors.is_empty() {
+            body.push_str("<h3>CORS Headers</h3>\n<table class=\"tbl-fixed tbl-kv2\"><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>\n");
+            for c in &h.cors {
+                body.push_str(&format!(
+                    "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td></tr>\n",
+                    html_escape(&c.header),
+                    html_escape(&c.value)
+                ));
+            }
+            body.push_str("</tbody></table>\n");
+        }
+
         if !h.all_headers.is_empty() {
-            body.push_str("<h3>All Response Headers</h3>\n<table><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>\n");
+            body.push_str("<h3>All Response Headers</h3>\n<table class=\"tbl-fixed tbl-kv2\"><thead><tr><th>Header</th><th>Value</th></tr></thead><tbody>\n");
             let mut keys: Vec<&String> = h.all_headers.keys().collect();
             keys.sort();
             for k in keys {
@@ -438,7 +491,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         body.push_str("</tbody></table>\n");
 
         if !t.protocols.is_empty() {
-            body.push_str("<h3>TLS Protocols</h3>\n<table><thead><tr><th>Protocol</th><th>Supported</th><th>Status</th><th>Cipher / Note</th></tr></thead><tbody>\n");
+            body.push_str("<h3>TLS Protocols</h3>\n<table class=\"tbl-fixed tbl-proto\"><thead><tr><th>Protocol</th><th>Supported</th><th>Status</th><th>Cipher / Note</th></tr></thead><tbody>\n");
             for p in &t.protocols {
                 body.push_str(&format!(
                     "<tr><td>{}</td><td>{}</td><td>{}</td><td>{} {}</td></tr>\n",
@@ -453,7 +506,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         }
 
         if !t.fs_details.is_empty() {
-            body.push_str("<h3>PQC &amp; Forward Secrecy Details</h3>\n<table><thead><tr><th>Check</th><th>Value</th><th>Status</th><th>Detail</th></tr></thead><tbody>\n");
+            body.push_str("<h3>PQC &amp; Forward Secrecy Details</h3>\n<table class=\"tbl-fixed tbl-detail4\"><thead><tr><th>Check</th><th>Value</th><th>Status</th><th>Detail</th></tr></thead><tbody>\n");
             for item in &t.fs_details {
                 body.push_str(&format!(
                     "<tr><td>{}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td></tr>\n",
@@ -467,7 +520,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         }
 
         if !t.cipher_checks.is_empty() {
-            body.push_str("<h3>Cipher &amp; Configuration Checks</h3>\n<table><thead><tr><th>Check</th><th>Value</th><th>Status</th><th>Detail</th></tr></thead><tbody>\n");
+            body.push_str("<h3>Cipher &amp; Configuration Checks</h3>\n<table class=\"tbl-fixed tbl-detail4\"><thead><tr><th>Check</th><th>Value</th><th>Status</th><th>Detail</th></tr></thead><tbody>\n");
             for item in &t.cipher_checks {
                 body.push_str(&format!(
                     "<tr><td>{}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td></tr>\n",
@@ -481,7 +534,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
         }
 
         if !t.accepted_ciphers.is_empty() {
-            body.push_str("<h3>Accepted Cipher Suites</h3>\n<table><thead><tr><th>ID</th><th>Cipher Suite</th><th>Protocols</th><th>KX / Enc</th><th>PFS</th><th>Status</th></tr></thead><tbody>\n");
+            body.push_str("<h3>Accepted Cipher Suites</h3>\n<table class=\"tbl-fixed tbl-ciphers\"><thead><tr><th>ID</th><th>Cipher Suite</th><th>Protocols</th><th>KX / Enc</th><th>PFS</th><th>Status</th></tr></thead><tbody>\n");
             for c in &t.accepted_ciphers {
                 body.push_str(&format!(
                     "<tr><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{}</td><td>{} / {} ({} bits)</td><td>{}</td><td>{}</td></tr>\n",
@@ -497,12 +550,92 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
             }
             body.push_str("</tbody></table>\n");
         }
+
+        for (heading, items) in [
+            ("Cipher Categories", &t.cipher_categories),
+            ("Server Defaults", &t.server_defaults),
+            ("HTTP / HSTS Summary", &t.http_summary),
+        ] {
+            if !items.is_empty() {
+                body.push_str(&format!(
+                    "<h3>{}</h3>\n<table class=\"check-table\"><thead><tr><th>Check</th><th>Result</th><th>Status</th></tr></thead><tbody>\n",
+                    html_escape(heading)
+                ));
+                for item in items {
+                    let value_html = if item.detail.is_empty() {
+                        format!("<span class=\"mono\">{}</span>", html_escape(&item.value))
+                    } else {
+                        format!(
+                            "<span class=\"mono\">{}</span><div style=\"margin-top:4px;font-size:0.78rem;color:var(--muted)\">{}</div>",
+                            html_escape(&item.value),
+                            html_escape(&item.detail)
+                        )
+                    };
+                    body.push_str(&format!(
+                        "<tr><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+                        html_escape(&item.label),
+                        value_html,
+                        render_badge(&item.status, &item.status)
+                    ));
+                }
+                body.push_str("</tbody></table>\n");
+            }
+        }
+
+        if !t.client_simulations.is_empty() {
+            body.push_str("<h3>Client Model Predictions</h3>\n<table class=\"tbl-fixed tbl-sim\"><thead><tr><th>Client</th><th>Matched</th><th>Predicted Protocol</th><th>Predicted Cipher</th><th>Comparison</th></tr></thead><tbody>\n");
+            for sim in &t.client_simulations {
+                let matched_badge = if sim.model_matched {
+                    render_badge("Modeled Match", "secure")
+                } else {
+                    render_badge("No Match", "warning")
+                };
+                let cipher_disp = if !sim.predicted_openssl_cipher.is_empty() {
+                    &sim.predicted_openssl_cipher
+                } else if !sim.predicted_cipher.is_empty() {
+                    &sim.predicted_cipher
+                } else {
+                    "-"
+                };
+                let comp_disp = if !sim.comparison_reason.is_empty() {
+                    format!("{} ({})", sim.comparison_status, sim.comparison_reason)
+                } else if !sim.comparison_status.is_empty() {
+                    sim.comparison_status.clone()
+                } else {
+                    "-".to_string()
+                };
+                body.push_str(&format!(
+                    "<tr><td>{}</td><td>{}</td><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{}</td></tr>\n",
+                    html_escape(&sim.client),
+                    matched_badge,
+                    html_escape(if sim.predicted_protocol.is_empty() { "-" } else { &sim.predicted_protocol }),
+                    html_escape(cipher_disp),
+                    html_escape(&comp_disp)
+                ));
+            }
+            body.push_str("</tbody></table>\n");
+        }
         body.push_str("</section>\n");
 
         // X.509 Certificate & Chain
-        if t.certificate.is_some() || !t.cert_chain.is_empty() {
+        let certs: Vec<&crate::tls_scanner::TlsCertDetail> = if !t.certificates.is_empty() {
+            t.certificates.iter().collect()
+        } else {
+            t.certificate.iter().collect()
+        };
+        let chains: Vec<&[crate::tls_scanner::TlsChainEntry]> = if !t.cert_chains.is_empty() {
+            t.cert_chains.iter().map(|c| c.as_slice()).collect()
+        } else if !t.cert_chain.is_empty() {
+            vec![t.cert_chain.as_slice()]
+        } else {
+            Vec::new()
+        };
+        if !certs.is_empty() || !chains.is_empty() {
             body.push_str("<section class=\"card\">\n<h2>X.509 Certificate &amp; Chain</h2>\n");
-            if let Some(cert) = &t.certificate {
+            for (idx, cert) in certs.iter().enumerate() {
+                if certs.len() > 1 {
+                    body.push_str(&format!("<h3>Certificate #{}</h3>\n", idx + 1));
+                }
                 body.push_str("<table class=\"kv-table\"><tbody>\n");
                 body.push_str(&render_kv_row("Common Name", &cert.common_name));
                 body.push_str(&render_kv_row("Subject", &cert.subject));
@@ -510,8 +643,11 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
                 body.push_str(&render_kv_row(
                     "Validity",
                     &format!(
-                        "{} to {} ({} days remaining)",
-                        cert.not_before, cert.not_after, cert.days_remaining
+                        "{} to {} ({} days remaining{})",
+                        cert.not_before,
+                        cert.not_after,
+                        cert.days_remaining,
+                        if cert.expiring_soon { ", expiring soon" } else { "" }
                     ),
                 ));
                 body.push_str(&render_kv_row(
@@ -533,14 +669,31 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
                         cert.trusted, cert.hostname_match, cert.chain_complete
                     ),
                 ));
+                if !cert.ocsp_status.is_empty() {
+                    body.push_str(&render_kv_row(
+                        "OCSP",
+                        &format!("{} (stapling: {})", cert.ocsp_status, cert.ocsp_stapling),
+                    ));
+                }
+                if let Some(crl) = &cert.crl_status {
+                    body.push_str(&render_kv_row("CRL Status", crl));
+                }
+                if !cert.dns_caa.is_empty() {
+                    body.push_str(&render_kv_row("DNS CAA", &cert.dns_caa.join(", ")));
+                }
                 if !cert.sans.is_empty() {
                     body.push_str(&render_kv_row("SANs", &cert.sans.join(", ")));
                 }
                 body.push_str("</tbody></table>\n");
             }
-            if !t.cert_chain.is_empty() {
-                body.push_str("<h3>Certificate Chain</h3>\n<table><thead><tr><th>#</th><th>Role</th><th>Subject</th><th>Issuer</th><th>Key</th><th>Sig Alg</th><th>Valid Until</th></tr></thead><tbody>\n");
-                for entry in &t.cert_chain {
+            for (idx, chain) in chains.iter().enumerate() {
+                if chains.len() > 1 {
+                    body.push_str(&format!("<h3>Certificate Chain #{}</h3>\n", idx + 1));
+                } else {
+                    body.push_str("<h3>Certificate Chain</h3>\n");
+                }
+                body.push_str("<table class=\"tbl-fixed tbl-chain\"><thead><tr><th>#</th><th>Role</th><th>Subject</th><th>Issuer</th><th>Key</th><th>Sig Alg</th><th>Valid Until</th></tr></thead><tbody>\n");
+                for entry in *chain {
                     body.push_str(&format!(
                         "<tr><td>{}</td><td>{}</td><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
                         entry.index,
@@ -559,7 +712,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
 
         // Best Practices
         if !t.best_practices.is_empty() {
-            body.push_str("<section class=\"card\">\n<h2>TLS Best Practices</h2>\n<table><thead><tr><th>Title</th><th>Status</th><th>Finding</th><th>Remediation</th></tr></thead><tbody>\n");
+            body.push_str("<section class=\"card\">\n<h2>TLS Best Practices</h2>\n<table class=\"tbl-fixed tbl-bp\"><thead><tr><th>Title</th><th>Status</th><th>Finding</th><th>Remediation</th></tr></thead><tbody>\n");
             for bp in &t.best_practices {
                 let badge = if bp.passed {
                     render_badge("Pass", "secure")
@@ -579,7 +732,7 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
 
         // Vulnerabilities
         if !t.vulnerabilities.is_empty() {
-            body.push_str("<section class=\"card\">\n<h2>TLS Vulnerabilities</h2>\n<table><thead><tr><th>Vulnerability</th><th>Status</th><th>CVE / CWE</th><th>Summary</th></tr></thead><tbody>\n");
+            body.push_str("<section class=\"card\">\n<h2>TLS Vulnerabilities</h2>\n<table class=\"tbl-fixed tbl-vuln\"><thead><tr><th>Vulnerability</th><th>Status</th><th>CVE / CWE</th><th>Method</th><th>Summary &amp; Evidence</th></tr></thead><tbody>\n");
             for v in &t.vulnerabilities {
                 let status_badge = match v.status.as_str() {
                     "vulnerable" => {
@@ -603,12 +756,27 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
                     (true, false) => v.cwe.clone(),
                     (true, true) => "-".to_string(),
                 };
+                let method_disp = if v.method.is_empty() {
+                    "-".to_string()
+                } else {
+                    v.method.clone()
+                };
+                let summary_and_evidence = if v.evidence.is_empty() {
+                    html_escape(&v.summary)
+                } else {
+                    format!(
+                        "{}<div class=\"mono\" style=\"margin-top:4px;font-size:0.78rem;color:var(--muted)\">Evidence: {}</div>",
+                        html_escape(&v.summary),
+                        html_escape(&v.evidence.join(" | "))
+                    )
+                };
                 body.push_str(&format!(
-                    "<tr><td>{}</td><td>{}</td><td class=\"mono\">{}</td><td>{}</td></tr>\n",
+                    "<tr><td>{}</td><td>{}</td><td class=\"mono\">{}</td><td class=\"mono\">{}</td><td>{}</td></tr>\n",
                     html_escape(&v.name),
                     status_badge,
                     html_escape(&cve_cwe),
-                    html_escape(&v.summary)
+                    html_escape(&method_disp),
+                    summary_and_evidence
                 ));
             }
             body.push_str("</tbody></table>\n</section>\n");
@@ -617,39 +785,79 @@ pub fn generate_html_report(http: Option<&ScanResult>, tls: Option<&TlsScanResul
 
     format!(
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>HeaderLens Security Report — {title}</title>\n<style>\n\
-        :root {{ --bg: #f8fafc; --card: #ffffff; --text: #0f172a; --muted: #475569; --border: #e2e8f0; }}\n\
+        :root {{ --bg: #f3f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; --border: #e5e9f0; --accent: #c59b27; --navy: #0b1324; }}\n\
         * {{ box-sizing: border-box; }}\n\
-        body {{ font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 24px; line-height: 1.5; }}\n\
-        .container {{ max-width: 1080px; margin: 0 auto; }}\n\
-        header {{ margin-bottom: 20px; border-bottom: 2px solid var(--border); padding-bottom: 12px; }}\n\
-        h1 {{ margin: 0 0 4px 0; font-size: 1.6rem; }}\n\
-        h2 {{ margin: 0 0 12px 0; font-size: 1.2rem; border-bottom: 1px solid var(--border); padding-bottom: 6px; }}\n\
-        h3 {{ margin: 16px 0 8px 0; font-size: 1rem; color: var(--muted); }}\n\
-        .muted {{ color: var(--muted); font-size: 0.875rem; }}\n\
-        .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.85em; word-break: break-word; }}\n\
-        .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; break-inside: avoid; }}\n\
-        .summary-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }}\n\
-        .metric {{ background: #f1f5f9; border-radius: 6px; padding: 10px 12px; }}\n\
-        .metric-label {{ font-size: 0.75rem; text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }}\n\
-        .metric-value {{ font-size: 1.15rem; font-weight: 600; margin-top: 2px; }}\n\
-        table {{ width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.875rem; }}\n\
-        th, td {{ text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }}\n\
-        thead th {{ background: #f8fafc; font-weight: 600; color: var(--muted); }}\n\
+        body {{ font-family: -apple-system, BlinkMacSystemFont, \"SF Pro Display\", \"Segoe UI\", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 32px 24px; line-height: 1.55; -webkit-font-smoothing: antialiased; }}\n\
+        .container {{ max-width: 1100px; margin: 0 auto; }}\n\
+        header.report-hero {{ background: linear-gradient(135deg, #0b1120 0%, #111c33 58%, #182746 100%); color: #f8fafc; border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; border: 1px solid rgba(197, 155, 39, 0.35); box-shadow: 0 18px 36px -18px rgba(11, 17, 32, 0.55); display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }}\n\
+        .hero-eyebrow {{ font-size: 0.7rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #e2c15a; margin-bottom: 4px; }}\n\
+        h1 {{ margin: 0; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }}\n\
+        .hero-meta {{ font-size: 0.78rem; color: #cbd5e1; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); padding: 6px 12px; border-radius: 9999px; font-variant-numeric: tabular-nums; }}\n\
+        h2 {{ margin: 0 0 14px 0; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.01em; color: var(--navy); border-left: 3px solid var(--accent); padding-left: 10px; }}\n\
+        .section-head {{ display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }}\n\
+        .section-head h2 {{ margin: 0; }}\n\
+        .section-kicker {{ font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }}\n\
+        h3 {{ margin: 18px 0 8px 0; font-size: 0.92rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }}\n\
+        .muted {{ color: var(--muted); font-size: 0.85rem; }}\n\
+        .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.86em; overflow-wrap: anywhere; word-break: break-word; }}\n\
+        .card {{ background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 26px; margin-bottom: 18px; box-shadow: 0 10px 28px -16px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.04); break-inside: avoid; overflow-x: auto; }}\n\
+        .exec-card {{ border-top: 3px solid var(--accent); }}\n\
+        .target-bar {{ display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }}\n\
+        .target-pill {{ font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: #927116; background: #fef9e7; border: 1px solid #f3e1a0; padding: 3px 9px; border-radius: 9999px; flex-shrink: 0; }}\n\
+        .target-url {{ font-size: 0.94rem; font-weight: 600; color: var(--navy); }}\n\
+        .exec-hero {{ display: flex; gap: 14px; align-items: stretch; margin-bottom: 16px; flex-wrap: wrap; }}\n\
+        .score-crest {{ display: flex; align-items: center; gap: 14px; background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%); color: #ffffff; border-radius: 12px; padding: 14px 20px; min-width: 215px; border: 1px solid rgba(197, 155, 39, 0.35); }}\n\
+        .grade-orb {{ width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; flex-shrink: 0; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14); }}\n\
+        .score-crest .metric-label {{ color: #cbd5e1; font-size: 0.68rem; letter-spacing: 0.1em; }}\n\
+        .score-big {{ font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }}\n\
+        .score-denom {{ font-size: 0.85rem; font-weight: 500; color: #94a3b8; margin-left: 2px; }}\n\
+        .kpi-strip {{ flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }}\n\
+        .metric {{ background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; }}\n\
+        .metric-label {{ font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.08em; }}\n\
+        .metric-value {{ font-size: 1.08rem; font-weight: 700; color: var(--navy); margin-top: 4px; }}\n\
+        .kpi-sm {{ font-size: 0.82rem; line-height: 1.35; }}\n\
+        .score-bar-wrap {{ display: flex; align-items: center; gap: 10px; }}\n\
+        .score-bar {{ flex: 1; max-width: 180px; height: 7px; background: #e2e8f0; border-radius: 9999px; overflow: hidden; }}\n\
+        .score-bar > span {{ display: block; height: 100%; background: linear-gradient(90deg, #0f766e, #10b981); border-radius: 9999px; }}\n\
+        .score-num {{ font-weight: 600; font-variant-numeric: tabular-nums; min-width: 24px; }}\n\
+        .num {{ text-align: right; font-variant-numeric: tabular-nums; }}\n\
+        .cap-note {{ margin-top: 10px; }}\n\
+        table {{ width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.875rem; font-variant-numeric: tabular-nums; }}\n\
+        th, td {{ text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }}\n\
+        thead th {{ background: #f8fafc; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--muted); }}\n\
+        tbody tr:hover {{ background: #f8fafc; }}\n\
+        .kv-table {{ table-layout: fixed; }}\n\
         .kv-table th {{ width: 220px; color: var(--muted); font-weight: 600; }}\n\
-        .badge {{ display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }}\n\
-        .badge-ok {{ background: #dcfce7; color: #166534; }}\n\
-        .badge-warn {{ background: #fef9c3; color: #854d0e; }}\n\
-        .badge-bad {{ background: #fee2e2; color: #991b1b; }}\n\
-        .badge-info {{ background: #e0f2fe; color: #075985; }}\n\
-        .alert-bad {{ background: #fee2e2; color: #991b1b; padding: 10px 12px; border-radius: 6px; }}\n\
+        .check-table {{ table-layout: fixed; }}\n\
+        .check-table th:first-child, .check-table td:first-child {{ width: 24%; font-weight: 600; color: var(--navy); }}\n\
+        .check-table th:last-child, .check-table td:last-child {{ width: 120px; text-align: right; }}\n\
+        .tbl-fixed {{ table-layout: fixed; }}\n\
+        .tbl-kv2 th:first-child, .tbl-kv2 td:first-child {{ width: 28%; font-weight: 600; }}\n\
+        .tbl-present th:nth-child(1) {{ width: 22%; }} .tbl-present th:nth-child(2) {{ width: 42%; }}\n\
+        .tbl-missing th:nth-child(1) {{ width: 24%; }} .tbl-missing th:nth-child(2) {{ width: 110px; }}\n\
+        .tbl-warn th:nth-child(1) {{ width: 105px; }} .tbl-warn th:nth-child(2) {{ width: 22%; }}\n\
+        .tbl-proto th:nth-child(1) {{ width: 16%; }} .tbl-proto th:nth-child(2) {{ width: 95px; }} .tbl-proto th:nth-child(3) {{ width: 115px; }}\n\
+        .tbl-detail4 th:nth-child(1) {{ width: 22%; }} .tbl-detail4 th:nth-child(2) {{ width: 26%; }} .tbl-detail4 th:nth-child(3) {{ width: 115px; }}\n\
+        .tbl-ciphers th:nth-child(1) {{ width: 76px; }} .tbl-ciphers th:nth-child(2) {{ width: 28%; }} .tbl-ciphers th:nth-child(3) {{ width: 16%; }} .tbl-ciphers th:nth-child(4) {{ width: 22%; }} .tbl-ciphers th:nth-child(5) {{ width: 60px; }} .tbl-ciphers th:nth-child(6) {{ width: 110px; }}\n\
+        .tbl-sim th:nth-child(1) {{ width: 20%; }} .tbl-sim th:nth-child(2) {{ width: 135px; }} .tbl-sim th:nth-child(3) {{ width: 14%; }} .tbl-sim th:nth-child(4) {{ width: 26%; }}\n\
+        .tbl-chain th:nth-child(1) {{ width: 40px; }} .tbl-chain th:nth-child(2) {{ width: 105px; }} .tbl-chain th:nth-child(3) {{ width: 22%; }} .tbl-chain th:nth-child(4) {{ width: 22%; }} .tbl-chain th:nth-child(5) {{ width: 12%; }} .tbl-chain th:nth-child(6) {{ width: 12%; }}\n\
+        .tbl-bp th:nth-child(1) {{ width: 22%; }} .tbl-bp th:nth-child(2) {{ width: 105px; }} .tbl-bp th:nth-child(3) {{ width: 32%; }}\n\
+        .tbl-vuln th:nth-child(1) {{ width: 18%; }} .tbl-vuln th:nth-child(2) {{ width: 145px; }} .tbl-vuln th:nth-child(3) {{ width: 14%; }} .tbl-vuln th:nth-child(4) {{ width: 13%; }}\n\
+        .badge {{ display: inline-block; white-space: nowrap; padding: 3px 10px; border-radius: 9999px; font-size: 0.74rem; font-weight: 700; border: 1px solid transparent; }}\n\
+        .badge-ok {{ background: #dcfce7; color: #166534; border-color: #bbf7d0; }}\n\
+        .badge-warn {{ background: #fef9c3; color: #854d0e; border-color: #fde68a; }}\n\
+        .badge-bad {{ background: #fee2e2; color: #991b1b; border-color: #fecaca; }}\n\
+        .badge-info {{ background: #e0f2fe; color: #075985; border-color: #bae6fd; }}\n\
+        .alert-bad {{ background: #fee2e2; color: #991b1b; padding: 10px 12px; border-radius: 8px; border: 1px solid #fecaca; }}\n\
         @media print {{\n\
             body {{ background: #ffffff; padding: 0; }}\n\
+            header.report-hero {{ background: #0f172a; box-shadow: none; }}\n\
             .card {{ border: 1px solid #cbd5e1; box-shadow: none; break-inside: avoid; }}\n\
             table {{ page-break-inside: auto; }}\n\
             tr {{ page-break-inside: avoid; }}\n\
         }}\n\
         </style>\n</head>\n<body>\n<div class=\"container\">\n\
-        <header>\n<h1>HeaderLens Security Report</h1>\n<div class=\"muted\">Generated: {generated_at}</div>\n</header>\n\
+        <header class=\"report-hero\">\n<div><div class=\"hero-eyebrow\">HeaderLens Security Assessment</div><h1>Security Posture Report</h1></div>\n<div class=\"hero-meta\">Generated: {generated_at}</div>\n</header>\n\
         {body}\n</div>\n</body>\n</html>\n",
         title = html_escape(target_label),
         generated_at = html_escape(&generated_at),
@@ -1051,5 +1259,77 @@ mod tests {
         assert!(parse_cli_args(["--target", "example.com", "--min-score", "101"]).is_err());
         assert!(parse_cli_args(["--target", "example.com", "--pqc-mode", "bad"]).is_err());
         assert!(parse_cli_args(["--target", "example.com", "--format", "xml"]).is_err());
+    }
+
+    #[test]
+    fn html_report_includes_extended_http_and_tls_fields() {
+        let mut http = sample_http();
+        http.peer_ip = Some("93.184.216.34".into());
+        http.followed_redirects = true;
+        http.redirect_chain = vec!["http://example.com".into(), "https://example.com/".into()];
+        http.transport_security.push(crate::scanner::TransportInfo {
+            label: "HTTPS".into(),
+            value: "TLS 1.3".into(),
+            status: "secure".into(),
+        });
+        http.cors.push(crate::scanner::CorsInfo {
+            header: "access-control-allow-origin".into(),
+            value: "https://example.com".into(),
+        });
+
+        let mut tls = sample_tls();
+        tls.cipher_categories.push(crate::tls_scanner::TlsCheckItem {
+            label: "AEAD Ciphers".into(),
+            value: "Supported".into(),
+            status: "secure".into(),
+            detail: "AES-GCM and ChaCha20-Poly1305".into(),
+        });
+        tls.server_defaults.push(crate::tls_scanner::TlsCheckItem {
+            label: "TLS Extensions".into(),
+            value: "SNI, ALPN".into(),
+            status: "info".into(),
+            detail: String::new(),
+        });
+        tls.http_summary.push(crate::tls_scanner::TlsCheckItem {
+            label: "HSTS".into(),
+            value: "max-age=31536000".into(),
+            status: "secure".into(),
+            detail: String::new(),
+        });
+        tls.client_simulations
+            .push(crate::tls_scanner::TlsClientSimItem {
+                result_type: "model_prediction".into(),
+                comparison_status: "not_comparable".into(),
+                comparison_reason: "modeled only".into(),
+                profile_version: "1".into(),
+                offered_ciphers: vec![],
+                offered_protocols: vec![],
+                id: "chrome_latest".into(),
+                client: "Chrome 130".into(),
+                connected: false,
+                model_matched: true,
+                predicted_protocol: "TLSv1.3".into(),
+                predicted_cipher: "TLS_AES_256_GCM_SHA384".into(),
+                predicted_openssl_cipher: "TLS_AES_256_GCM_SHA384".into(),
+                protocol: "TLSv1.3".into(),
+                cipher: "TLS_AES_256_GCM_SHA384".into(),
+                openssl_cipher: "TLS_AES_256_GCM_SHA384".into(),
+                status: "secure".into(),
+            });
+        tls.vulnerabilities[0].method = "active_probe".into();
+        tls.vulnerabilities[0].evidence = vec!["Server responded with heartbeat alert".into()];
+
+        let html = generate_html_report(Some(&http), Some(&tls));
+        assert!(html.contains("93.184.216.34"));
+        assert!(html.contains("Redirect Chain"));
+        assert!(html.contains("Transport Security"));
+        assert!(html.contains("CORS Headers"));
+        assert!(html.contains("Cipher Categories"));
+        assert!(html.contains("Server Defaults"));
+        assert!(html.contains("HTTP / HSTS Summary"));
+        assert!(html.contains("Client Model Predictions"));
+        assert!(html.contains("Chrome 130"));
+        assert!(html.contains("active_probe"));
+        assert!(html.contains("Server responded with heartbeat alert"));
     }
 }
