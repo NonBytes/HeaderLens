@@ -189,6 +189,42 @@ fn ipv4_first(addrs: Vec<std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
 /// "missing SameSite" warning) than the TLS section and than testssl.sh, which both send one.
 pub(crate) const USER_AGENT: &str = concat!("HeaderLens/", env!("CARGO_PKG_VERSION"));
 
+/// Format an error together with its full `source()` chain so `reqwest`
+/// errors include the underlying TLS/DNS/connect root cause instead of just
+/// `"error sending request for url (...)"`.
+fn format_error_chain(err: &dyn std::error::Error) -> String {
+    let mut parts = vec![err.to_string()];
+    let mut current = err.source();
+    while let Some(src) = current {
+        let msg = src.to_string();
+        if !msg.is_empty() && parts.last().map(|p| p != &msg).unwrap_or(true) {
+            parts.push(msg);
+        }
+        current = src.source();
+    }
+    parts.join(": ")
+}
+
+fn is_tls_or_cert_error(msg_lower: &str) -> bool {
+    [
+        "certificate",
+        "ssl",
+        "tls",
+        "pkix",
+        "mismatch",
+        "expired",
+        "unknownissuer",
+        "unknown issuer",
+        "self-signed",
+        "self signed",
+        "invalid peer",
+        "not valid for name",
+        "rustls",
+    ]
+    .iter()
+    .any(|kw| msg_lower.contains(kw))
+}
+
 /// Build a client builder that uses the IPv4-first resolver and identifies itself.
 fn ipv4_first_builder() -> ClientBuilder {
     Client::builder()
@@ -222,75 +258,63 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
         || initial_url.starts_with("http://localhost")
         || initial_url.starts_with("https://localhost");
 
-    let redirect_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let mut client_builder = ipv4_first_builder()
-        .timeout(Duration::from_secs(10))
-        .redirect(build_redirect_policy(
-            opts.follow_redirects,
-            std::sync::Arc::clone(&redirect_log),
-        ));
-    if is_loopback {
-        client_builder = client_builder.no_proxy();
-    }
+    let build_client = |accept_invalid_certs: bool,
+                        log: &std::sync::Arc<std::sync::Mutex<Vec<String>>>|
+     -> Result<Client, reqwest::Error> {
+        let mut builder = ipv4_first_builder()
+            .timeout(Duration::from_secs(10))
+            .redirect(build_redirect_policy(
+                opts.follow_redirects,
+                std::sync::Arc::clone(log),
+            ));
+        if is_loopback {
+            builder = builder.no_proxy();
+        }
+        if accept_invalid_certs {
+            builder = builder.danger_accept_invalid_certs(true);
+        }
+        builder.build()
+    };
 
-    let client = match client_builder.build() {
+    let build_request = |client: &Client| -> reqwest::RequestBuilder {
+        let mut req = client.get(&initial_url);
+        for header in &opts.custom_headers {
+            if let Some((k, v)) = header.split_once(':') {
+                req = req.header(k.trim(), v.trim());
+            }
+        }
+        req
+    };
+
+    let redirect_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let client = match build_client(false, &redirect_log) {
         Ok(c) => c,
         Err(e) => return error_result(&opts.url, format!("Failed to build client: {}", e)),
     };
 
-    let mut request_builder = client.get(&initial_url);
-    for header in &opts.custom_headers {
-        if let Some((k, v)) = header.split_once(':') {
-            request_builder = request_builder.header(k.trim(), v.trim());
-        }
-    }
-
     let mut cert_error = None;
-    let response = match request_builder.send().await {
+    let response = match build_request(&client).send().await {
         Ok(resp) => resp,
         Err(e) => {
-            let err_msg = e.to_string().to_lowercase();
-            if err_msg.contains("certificate")
-                || err_msg.contains("ssl")
-                || err_msg.contains("tls")
-                || err_msg.contains("pkix")
-                || err_msg.contains("mismatch")
-                || err_msg.contains("expired")
-            {
-                cert_error = Some(e.to_string());
+            let full_err = format_error_chain(&e);
+            let err_msg = full_err.to_lowercase();
+            if is_tls_or_cert_error(&err_msg) {
+                cert_error = Some(full_err);
                 if let Ok(mut guard) = redirect_log.lock() {
                     guard.clear();
                 }
-                let mut insecure_builder = ipv4_first_builder()
-                    .timeout(Duration::from_secs(10))
-                    .redirect(build_redirect_policy(
-                        opts.follow_redirects,
-                        std::sync::Arc::clone(&redirect_log),
-                    ));
-                if is_loopback {
-                    insecure_builder = insecure_builder.no_proxy();
-                }
-                let insecure_client = match insecure_builder
-                    .danger_accept_invalid_certs(true)
-                    .build()
-                {
+                let insecure_client = match build_client(true, &redirect_log) {
                     Ok(c) => c,
                     Err(e2) => {
                         return error_result(&opts.url, format!("Failed to build client: {}", e2))
                     }
                 };
-                let mut insecure_req = insecure_client.get(&initial_url);
-                for header in &opts.custom_headers {
-                    if let Some((k, v)) = header.split_once(':') {
-                        insecure_req = insecure_req.header(k.trim(), v.trim());
-                    }
-                }
-                match insecure_req.send().await {
+                match build_request(&insecure_client).send().await {
                     Ok(resp) => resp,
-                    Err(e2) => return error_result(&opts.url, e2.to_string()),
+                    Err(e2) => return error_result(&opts.url, format_error_chain(&e2)),
                 }
             } else {
-                return error_result(&opts.url, e.to_string());
+                return error_result(&opts.url, full_err);
             }
         }
     };
@@ -392,11 +416,8 @@ pub async fn scan_url(opts: ScanOptions) -> ScanResult {
                             "secure".into(),
                         ));
                     } else {
-                        let err_msg = e.to_string().to_lowercase();
-                        if err_msg.contains("certificate")
-                            || err_msg.contains("ssl")
-                            || err_msg.contains("tls")
-                        {
+                        let err_msg = format_error_chain(&e).to_lowercase();
+                        if is_tls_or_cert_error(&err_msg) {
                             alt_discovery_status = Some((
                                 label.into(),
                                 "NOT SECURE (Invalid Certificate)".into(),
@@ -1261,5 +1282,43 @@ mod ipv4_first_tests {
         // IPv6-only and empty inputs must not be dropped.
         assert_eq!(ipv4_first(vec!["[::1]:443".parse().unwrap()]).len(), 1);
         assert!(ipv4_first(Vec::new()).is_empty());
+    }
+
+    #[derive(Debug)]
+    struct DummyErr {
+        msg: &'static str,
+        inner: Option<Box<DummyErr>>,
+    }
+    impl std::fmt::Display for DummyErr {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(self.msg)
+        }
+    }
+    impl std::error::Error for DummyErr {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.inner
+                .as_deref()
+                .map(|e| e as &(dyn std::error::Error + 'static))
+        }
+    }
+
+    #[test]
+    fn format_error_chain_surfaces_nested_tls_root_cause() {
+        let err = DummyErr {
+            msg: "error sending request for url (https://example.invalid/)",
+            inner: Some(Box::new(DummyErr {
+                msg: "client error (Connect)",
+                inner: Some(Box::new(DummyErr {
+                    msg: "invalid peer certificate: UnknownIssuer",
+                    inner: None,
+                })),
+            })),
+        };
+        let formatted = super::format_error_chain(&err);
+        assert_eq!(
+            formatted,
+            "error sending request for url (https://example.invalid/): client error (Connect): invalid peer certificate: UnknownIssuer"
+        );
+        assert!(super::is_tls_or_cert_error(&formatted.to_lowercase()));
     }
 }
